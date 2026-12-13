@@ -71,18 +71,12 @@ and rejected the smaller model's eight flowers for answer nine. Manual passes
 required a correct, clear single answer, age-four vocabulary and a prompt
 of at most 15 words. Both lost the two multi-pair memory tasks and two
 advanced geography prompts (landform and map scale). The smaller model
-also lost the counting item. Raw runs are in _codex/tools/final0.6b.jsonl
-and final1.7b.jsonl on the PC.
+also lost the counting item.
 
 ### Windows installation and lifecycle
 
-[Ollama v0.40.22 standalone Windows amd64](https://github.com/ollama/ollama/releases/download/v0.40.22/ollama-windows-amd64.zip)
-(MIT) was downloaded over HTTPS. Verified archive SHA-256
-`8c07d3b7cdc20d8d5a5e129b44f2001e1bd55a06623c448ddcfa91673103f0a8`.
-The core launches `C:\Guru\Learning\_codex\tools\ollama\ollama.exe serve`
-below normal priority on 127.0.0.1:11438 with OLLAMA_MODELS set to
-`C:\Guru\Learning\_codex\tools\ollama\models`. Check Setup or
-`/api/v1/health` for localProvider. Cold loading took 9.6 seconds in the
-smoke run, so the four-second request deadline allows fallback during warmup.
-Five distinct questions validated after warmup. Road Trip and Express pause
-refills and stop the server. Otherwise it stops after ten idle minutes.
+Install Ollama from [ollama.com](https://ollama.com/download/windows) and run
+`ollama pull qwen3:1.7b`. Core checks the local service on port 11434 and tries
+`ollama.exe serve` on demand if unreachable. Setup and `/api/v1/health` show
+model status. Games pause refills and unload the model with `keep_alive: 0`.
+The server stays running. Questions can fall back during model warmup.

@@ -1,8 +1,9 @@
-"""Loopback-only Ollama server owned by the question service."""
+"""Client for the shared local Ollama server."""
 
 import contextlib
 import json
 import os
+import shutil
 import subprocess
 import threading
 import time
@@ -11,14 +12,10 @@ import urllib.request
 from pathlib import Path
 from typing import Any
 
-import psutil
-
 from jaitra_core.api.models import GeneratedQuestion, QuestionRequest
-from jaitra_core.idle import IdleManager
 from jaitra_core.providers.variety import RNG, local_question_candidates
 
-HOME = Path(r"C:\Guru\Learning\_codex\tools\ollama")
-HOST = "127.0.0.1:11438"
+DEFAULT_ENDPOINT = "http://127.0.0.1:11434"
 MODEL = "qwen3:1.7b"
 
 
@@ -91,66 +88,80 @@ def assemble(example: GeneratedQuestion, response: str) -> str:
 
 
 class Ollama:
-    def __init__(self) -> None:
-        self.process: subprocess.Popen[bytes] | None = None
-        self.idle = IdleManager(600, self._start, self._stop)
+    def __init__(self, endpoint: str = DEFAULT_ENDPOINT) -> None:
+        self.endpoint = endpoint
         self.paused = threading.Event()
         self.busy = threading.Lock()
-        self.failed = False
+        self.next_start = 0.0
+
+    @staticmethod
+    def executable() -> Path | None:
+        found = shutil.which("ollama.exe")
+        if found:
+            return Path(found)
+        path = Path(os.environ["LOCALAPPDATA"]) / "Programs/Ollama/ollama.exe"
+        return path if path.is_file() else None
 
     @property
     def installed(self) -> bool:
-        return (HOME / "ollama.exe").is_file()
+        if self.executable():
+            return True
+        try:
+            return self._has_model()
+        except (OSError, ValueError, KeyError, TypeError):
+            return False
 
-    def _start(self) -> None:
-        if self.paused.is_set():
-            raise RuntimeError("game active")
-        (HOME / "cuda-cache").mkdir(exist_ok=True)
-        self.process = subprocess.Popen(
-            [str(HOME / "ollama.exe"), "serve"],
-            env={
-                **os.environ,
-                "USERPROFILE": str(HOME),
-                "CUDA_CACHE_PATH": str(HOME / "cuda-cache"),
-                "TEMP": str(HOME),
-                "TMP": str(HOME),
-                "OLLAMA_HOST": HOST,
-                "OLLAMA_MODELS": str(HOME / "models"),
-                "OLLAMA_NO_CLOUD": "1",
-                "OLLAMA_NUM_PARALLEL": "1",
-            },
-            creationflags=subprocess.BELOW_NORMAL_PRIORITY_CLASS | subprocess.CREATE_NO_WINDOW,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-        )
+    def _has_model(self) -> bool:
+        return any(m["name"] == MODEL for m in self.api("tags")["models"])
 
-    def _stop(self) -> None:
-        proc, self.process = self.process, None
-        if proc and proc.poll() is None:
-            try:
-                children = psutil.Process(proc.pid).children(recursive=True)
-                proc.terminate()
-                for child in children:
-                    with contextlib.suppress(psutil.NoSuchProcess):
-                        child.terminate()
-                proc.wait(timeout=3)
-            except psutil.NoSuchProcess:
-                pass
+    def _ensure_model(self) -> None:
+        try:
+            available = self._has_model()
+        except OSError:
+            exe = self.executable()
+            if not exe or time.monotonic() < self.next_start or self.paused.is_set():
+                raise
+            self.next_start = time.monotonic() + 10
+            subprocess.Popen(
+                [str(exe), "serve"],
+                env={**os.environ, "OLLAMA_HOST": self.endpoint},
+                creationflags=subprocess.CREATE_NO_WINDOW,
+                stdout=subprocess.DEVNULL,
+                stderr=subprocess.DEVNULL,
+            )
+            for _ in range(20):
+                if self.paused.wait(0.1):
+                    raise RuntimeError("game active") from None
+                try:
+                    available = self._has_model()
+                    break
+                except OSError:
+                    continue
+            else:
+                raise TimeoutError("Ollama startup") from None
+        if not available:
+            raise RuntimeError(f"Missing model. Run ollama pull {MODEL}")
+
+    def _unload(self) -> None:
+        with contextlib.suppress(OSError, ValueError):
+            self.api("generate", {"model": MODEL, "keep_alive": 0, "stream": False})
 
     def pause(self, active: bool) -> None:
-        if active:
-            self.paused.set()
-            self.idle.stop()
-        else:
+        if not active:
             self.paused.clear()
+        elif not self.paused.is_set():
+            self.paused.set()
+            if not self.busy.locked():
+                self._unload()
 
     def api(self, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         req = urllib.request.Request(
-            f"http://{HOST}/api/{path}",
+            f"{self.endpoint}/api/{path}",
             data=json.dumps(body).encode() if body else None,
             headers={"Content-Type": "application/json"},
         )
-        with urllib.request.urlopen(req, timeout=300 if body else 0.5) as response:
+        timeout = 0.5 if not body else 3 if body.get("keep_alive") == 0 else 300
+        with urllib.request.urlopen(req, timeout=timeout) as response:
             return dict(json.load(response))
 
     def generate(self, activity: str, request: QuestionRequest) -> str:
@@ -162,54 +173,37 @@ class Ollama:
     def complete(self, body: dict[str, Any]) -> str:
         # A first CUDA load can outlast the interactive deadline. Never queue
         # more work behind it while the caller uses another provider.
+        if self.paused.is_set():
+            raise RuntimeError("game active")
         if not self.busy.acquire(blocking=False):
             raise RuntimeError("Ollama busy")
         try:
-            return self._generate(body)
+            if self.paused.is_set():
+                raise RuntimeError("game active")
+            self._ensure_model()
+            if self.paused.is_set():
+                raise RuntimeError("game active")
+            return str(self.api("generate", body)["response"])
         finally:
             self.busy.release()
-
-    def _generate(self, body: dict[str, Any]) -> str:
-        try:
             if self.paused.is_set():
-                raise RuntimeError("game active")
-            self.idle.touch()
-            for _ in range(15):
-                if not self.process or self.process.poll() is not None or self.paused.is_set():
-                    raise RuntimeError("Ollama stopped")
-                try:
-                    self.api("version")
-                    break
-                except OSError:
-                    time.sleep(0.1)
-            else:
-                raise TimeoutError("Ollama startup")
-            if self.paused.is_set():
-                raise RuntimeError("game active")
-            result = self.api("generate", body)
-            self.failed = False
-            self.idle.touch()
-        except Exception:
-            self.failed = not self.paused.is_set()
-            self.idle.stop()
-            raise
-        return str(result["response"])
+                self._unload()
 
     def health(self) -> dict[str, object]:
-        status = (
-            "error" if self.failed else "idle" if (HOME / "ollama.exe").is_file() else "missing"
-        )
         vram = 0
         if self.paused.is_set():
             status = "paused"
         elif self.busy.locked():
             status = "generating"
-        if self.process and not self.paused.is_set():
+        else:
             try:
-                models = self.api("ps")["models"]
-                vram = sum(m["size_vram"] for m in models if m["name"] == MODEL)
-                if not self.busy.locked():
-                    status = "loaded" if vram else "ready"
+                if self._has_model():
+                    models = self.api("ps")["models"]
+                    loaded = [m for m in models if m["name"] == MODEL]
+                    vram = sum(m["size_vram"] for m in loaded)
+                    status = "loaded" if loaded else "ready"
+                else:
+                    status = "missing-model"
             except (OSError, ValueError, KeyError, TypeError):
-                status = "unavailable"
+                status = "unavailable" if self.executable() else "missing"
         return {"status": status, "model": MODEL, "vramBytes": vram}

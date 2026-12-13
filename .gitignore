@@ -31,6 +31,7 @@ JaitraPlay-SSH.bat
 node_modules/
 dist/
 dist-electron/
+dist-installer/
 *.tsbuildinfo
 build/
 coverage/

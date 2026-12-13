@@ -1,4 +1,5 @@
 schema_version: 1
+ollama_endpoint: "http://127.0.0.1:11434"
 child:
   display_name: "JAITRA"
 companion:

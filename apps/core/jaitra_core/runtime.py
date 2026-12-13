@@ -196,7 +196,7 @@ class CoreRuntime:
         )
         self.learner = Learner(self.people,config.face,self.database)
         self.catalog = ContentCatalog(self._resolve(config.paths.content_dir))
-        self.questions = AiQuestionService(repository_root)
+        self.questions = AiQuestionService(repository_root, config.ollama_endpoint)
         self.journal = Journal(self.database.path, config.child.display_name)
         self.refill = Refill(self.questions.local, self.journal)
         self.question_bank = QuestionBank(state_dir / "question-bank")
@@ -298,7 +298,8 @@ class CoreRuntime:
         self.refill.stop.set()
         self.backups.stop.set()
         self.scheduler.stopped.set()
-        self.questions.local.pause(True)
+        # Stop submitting work without evicting a shared server model on shutdown.
+        self.questions.local.paused.set()
         self.provider_availability.stop()
         self.idle.stop()
         self.storybooks.stop()

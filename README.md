@@ -16,3 +16,17 @@ For development, start Core with the smoke check in the setup guide, then run
 
 See [provider and runner operations](cloud.md) before using network services or submitting cards.
 Keep profiles, recordings, logs, local configuration and credentials out of version control.
+
+## Run without Codex
+
+Keep the checkout, config.yaml, builds and shortcuts' target scripts in
+`C:\Guru\Learning\JaitraPlay`. Installer output belongs in `dist-installer\`.
+Windows keeps personal data in `%LOCALAPPDATA%\JaitraPlay`. Use user installs
+of uv, Python, Node.js and Ollama. Follow [Windows setup](docs/WINDOWS_SETUP.md)
+to replace any old runner-based environment, then use the launcher above.
+
+## Stop using Codex
+
+Verify a standalone launch first. In Task Scheduler disable **JaitraPlay Codex Runner**.
+Wait for active jobs to finish, save any wanted cards or reports, then delete
+`C:\Guru\Learning\_codex`. Keep the checkout and Windows app data.

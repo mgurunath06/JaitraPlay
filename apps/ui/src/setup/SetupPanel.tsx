@@ -28,7 +28,9 @@ export function SetupPanel({ onClose, onRemember }: { onRemember?: () => void; o
         const info = window.jaitra?.localHealth
           ? await window.jaitra.localHealth()
           : (await (await fetch("/api/v1/health", { cache: "no-store" })).json()).localProvider;
-        setLocal(`${info.model} / ${info.status} / ${Math.round(info.vramBytes / 1048576)} MiB VRAM`);
+        setLocal(info.status === "missing-model"
+          ? "Local questions need a model. Run in PowerShell: ollama pull qwen3:1.7b"
+          : `${info.model} / ${info.status} / ${Math.round(info.vramBytes / 1048576)} MiB VRAM`);
       } catch { setLocal("Local questions unavailable"); }
     }
     void refresh();

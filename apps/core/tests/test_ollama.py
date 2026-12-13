@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
 from typing import Any
+from unittest.mock import Mock
 
 import anyio
 import pytest
@@ -18,14 +19,11 @@ def test_local_schema_and_answer_guard(tmp_path: Path, monkeypatch: pytest.Monke
     assert example.answer.startswith("b")
     monkeypatch.setattr(ollama, "select_example", lambda *_: example)
     local = service.local
-    monkeypatch.setattr(local.idle, "load", lambda: None)
-    monkeypatch.setattr(local.idle, "unload", lambda: None)
-    monkeypatch.setattr(local, "process", type("Running", (), {"poll": lambda self: None})())
     answer = example.answer
 
     def api(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
-        if path == "version":
-            return {}
+        if path == "tags":
+            return {"models": [{"name": ollama.MODEL}]}
         if path == "ps":
             return {"models": [{"name": ollama.MODEL, "size_vram": 123}]}
         assert path == "generate" and body
@@ -42,15 +40,12 @@ def test_local_schema_and_answer_guard(tmp_path: Path, monkeypatch: pytest.Monke
         }
 
     monkeypatch.setattr(local, "api", api)
-    try:
-        result = anyio.run(service.generate, "riddle_guess", req)
-        assert result.provider == "local" and result.answer == answer
-        assert local.health()["vramBytes"] == 123
-        answer = "wrong"
-        with pytest.raises(QuestionGenerationError):
-            anyio.run(service.generate_with, "local", "riddle_guess", req)
-    finally:
-        local.idle.stop()
+    result = anyio.run(service.generate, "riddle_guess", req)
+    assert result.provider == "local" and result.answer == answer
+    assert local.health()["vramBytes"] == 123
+    answer = "wrong"
+    with pytest.raises(QuestionGenerationError):
+        anyio.run(service.generate_with, "local", "riddle_guess", req)
 
 
 def test_game_pause_and_order(
@@ -95,3 +90,38 @@ def test_local_preserves_counts_and_rejects_answer_leaks() -> None:
         ollama.assemble(example, json.dumps({**data, "prompt": "How many? 🌼"}))
     with pytest.raises(ValueError, match="copied instructions"):
         ollama.assemble(example, json.dumps({**data, "hint": "Answer: two"}))
+
+
+def test_missing_model_and_pause(monkeypatch: pytest.MonkeyPatch) -> None:
+    local = ollama.Ollama()
+    requests = []
+
+    def api(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
+        if path == "tags":
+            return {"models": []}
+        requests.append((path, body))
+        return {}
+
+    monkeypatch.setattr(local, "api", api)
+    assert local.health()["status"] == "missing-model"
+    with pytest.raises(RuntimeError, match="ollama pull"):
+        local.complete({})
+    local.pause(True)
+    with pytest.raises(RuntimeError, match="game active"):
+        local.complete({})
+    local.pause(False)
+    assert requests == [("generate", {"model": ollama.MODEL, "keep_alive": 0, "stream": False})]
+
+
+def test_start_only_if_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
+    local = ollama.Ollama("http://localhost:11435")
+    exe = Path("Programs/Ollama/ollama.exe")
+    start = Mock()
+    monkeypatch.setattr(local, "executable", lambda: exe)
+    monkeypatch.setattr(ollama.subprocess, "Popen", start)
+    monkeypatch.setattr(local, "_has_model", Mock(side_effect=[OSError(), True, True]))
+    local._ensure_model()
+    local._ensure_model()
+    start.assert_called_once()
+    assert start.call_args.args[0] == [str(exe), "serve"]
+    assert start.call_args.kwargs["env"]["OLLAMA_HOST"] == local.endpoint

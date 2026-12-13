@@ -9,7 +9,12 @@ from jaitra_core.config import AppConfig
 @pytest.fixture(autouse=True)
 def isolate_local_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
     monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
-    monkeypatch.setattr("jaitra_core.providers.ollama.HOME", tmp_path / "ollama")
+
+    def offline(*args: object) -> None:
+        raise ConnectionRefusedError
+
+    monkeypatch.setattr("jaitra_core.providers.ollama.Ollama.api", offline)
+    monkeypatch.setattr("jaitra_core.providers.ollama.Ollama.executable", lambda self: None)
 
 
 @pytest.fixture

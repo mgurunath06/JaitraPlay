@@ -36,7 +36,7 @@ function Install-ElectronBinary($Root, $Log, $Label) {
     $Label.Text = 'First-time setup... (about a minute)'
     [Windows.Forms.Application]::DoEvents()
     $node = (Get-Command node.exe -ErrorAction SilentlyContinue).Source
-    if (-not $node) { throw 'Node.js was not found. Run C:\Guru\Learning\_codex\setup.cmd once, then try again.' }
+    if (-not $node) { throw 'Node.js was not found. Install Node.js from https://nodejs.org/, then try again.' }
     $install = Start-Process $node "`"$Root\node_modules\electron\install.js`"" -WindowStyle Hidden -PassThru `
         -WorkingDirectory "$Root\node_modules\electron" `
         -RedirectStandardOutput "$Log\electron-install.log" -RedirectStandardError "$Log\electron-install.err.log"
@@ -78,6 +78,7 @@ function Start-JaitraPlay {
     try {
         $splash.Show()
         $splash.Refresh()
+        . "$PSScriptRoot\require-uv.ps1"
         $core = $null
         if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -notcontains 8765) {
             $arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}\run-core.ps1"' -f $PSScriptRoot

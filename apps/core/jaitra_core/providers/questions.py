@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any, Literal
 
 from jaitra_core.api.models import GeneratedQuestion, QuestionChoice, QuestionRequest
-from jaitra_core.providers.ollama import Ollama
+from jaitra_core.providers.ollama import DEFAULT_ENDPOINT, Ollama
 
 logger = logging.getLogger(__name__)
 ProviderName = Literal["local", "mwapi", "startupapi", "openrouter"]
@@ -22,9 +22,9 @@ class QuestionGenerationError(RuntimeError):
 
 
 class AiQuestionService:
-    def __init__(self, repository_root: Path) -> None:
+    def __init__(self, repository_root: Path, endpoint: str = DEFAULT_ENDPOINT) -> None:
         self.repository_root = repository_root
-        self.local = Ollama()
+        self.local = Ollama(endpoint)
 
     async def generate(self, activity_id: str, request: QuestionRequest) -> GeneratedQuestion:
         errors: list[str] = []

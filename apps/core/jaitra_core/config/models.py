@@ -104,6 +104,10 @@ class FaceConfig(StrictModel):
 
 
 class AppConfig(StrictModel):
+    ollama_endpoint: str = Field(
+        default="http://127.0.0.1:11434",
+        pattern=r"^http://(127\.0\.0\.1|localhost):[1-9][0-9]{0,4}$",
+    )
     face: FaceConfig = FaceConfig()
     schema_version: Literal[1]
     child: ChildConfig
