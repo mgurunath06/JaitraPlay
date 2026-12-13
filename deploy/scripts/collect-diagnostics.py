@@ -6,6 +6,8 @@ import re
 from datetime import UTC, datetime
 from pathlib import Path
 
+from jaitra_core.paths import data_root, private
+
 
 def redact(text: str) -> str:
     text = re.sub(r"\x1b\[[0-?]*[ -/]*[@-~]", "", text)
@@ -29,8 +31,7 @@ def main() -> None:
         help="Also print the redacted report for copying into chat",
     )
     args = parser.parse_args()
-    root = Path(__file__).resolve().parents[2]
-    logs = root / ".local/logs"
+    logs = data_root() / "logs"
     try:
         name = (logs / "latest-run").read_text().strip()
         if not name.startswith("run-") or Path(name).name != name:
@@ -39,7 +40,7 @@ def main() -> None:
         if run.parent != logs.resolve() or not run.is_dir():
             raise ValueError("Latest run directory is missing or outside logs")
     except (OSError, ValueError) as error:
-        raise SystemExit(f"No readable launch logs: {error}. Run ./run.sh first.") from error
+        raise SystemExit(f"No launch logs: {error}. Run start-jaitraplay.ps1 first.") from error
 
     sections = [
         "JAITRA Play diagnostics",
@@ -48,8 +49,14 @@ def main() -> None:
         "No config, environment dump, profiles, recordings, or saved identity files included.",
         "Redaction is best effort. Review before sharing; logs may contain personal text.",
     ]
-    for filename in ("launcher.log", "core.log", "diagnostics.jsonl.1", "diagnostics.jsonl"):
+    for filename in (
+        "launcher.log", "startup.log", "ui.log", "ui.err.log", "build.log", "build.err.log",
+        "core.log", "core.err.log",
+        "diagnostics.jsonl.1", "diagnostics.jsonl",
+    ):
         path = run / filename
+        if filename.startswith("core.") and not path.exists():
+            path = logs / filename
         sections.append(f"\n--- {filename} ---")
         try:
             if path.is_symlink():
@@ -63,7 +70,7 @@ def main() -> None:
 
     output = logs / f"share-diagnostics-{datetime.now(UTC):%Y%m%dT%H%M%S%fZ}.txt"
     with output.open("x", encoding="utf-8") as target:
-        output.chmod(0o600)
+        private(output)
         target.write("\n".join(sections) + "\n")
     print(f"Report created: {output}")
     if args.print_report:

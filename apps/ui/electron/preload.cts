@@ -9,11 +9,24 @@ interface QuestionRequest {
 
 contextBridge.exposeInMainWorld("jaitra", {
   diagnostic: (event: string, data: Record<string, string | number | boolean>) => ipcRenderer.send("jaitra:diagnostic", event, data),
-  people: (action: "get" | "save" | "delete", payload?: unknown) => ipcRenderer.invoke("jaitra:people", action, payload),
+  people: (action: "get" | "save" | "rename" | "delete" | "family" | "album" | "backups" | "restore" | "export", payload?: unknown) => ipcRenderer.invoke("jaitra:people", action, payload),
+  faces: (crops: string[], enroll: boolean | {id:string; name:string; relationship?:string; nickname?:string|null; append?:boolean; angles?:number[]} | {verify:string} | {observation:unknown}) => ipcRenderer.invoke("jaitra:faces", crops, enroll),
   identity: (action: "get" | "save" | "delete", profile?: unknown) => ipcRenderer.invoke("jaitra:identity", action, profile),
   transcribe: (request: { audio: string; sampleRate: number; phrases?: string[] }) => ipcRenderer.invoke("jaitra:transcribe", request),
+  fullscreen: (value?: boolean) => ipcRenderer.invoke("jaitra:fullscreen", value),
+  onExitRequest: (callback: () => void) => {
+    const listener = () => callback();
+    ipcRenderer.on("jaitra:request-exit", listener);
+    return () => { ipcRenderer.removeListener("jaitra:request-exit", listener); };
+  },
   quit: () => ipcRenderer.invoke("jaitra:quit"),
   getSnapshot: () => ipcRenderer.invoke("jaitra:get-snapshot"),
+  learning: (method: string, item?: unknown) => ipcRenderer.invoke("jaitra:learning", method, item),
+  tuning: (method: string, item?: unknown) => ipcRenderer.invoke("jaitra:tuning", method, item),
+  gallery: (action: string, value?: string) => ipcRenderer.invoke("jaitra:gallery", action, value),
+  stickers: (id?: string) => ipcRenderer.invoke("jaitra:stickers", id),
+  localHealth: () => ipcRenderer.invoke("jaitra:local-health"),
+  gameFocus: (active: boolean) => ipcRenderer.invoke("jaitra:game-focus", active),
   noteActivity: () => ipcRenderer.invoke("jaitra:activity"),
   sendCommand: (type: CommandType) => ipcRenderer.invoke("jaitra:send-command", type),
   getQuestion: (activityId: string, request: QuestionRequest) =>

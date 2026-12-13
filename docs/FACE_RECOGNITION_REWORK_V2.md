@@ -221,7 +221,7 @@ when no usable face can be extracted.
 
 ## 8. Core architecture and transport measurement
 
-Target deployment: Ubuntu with RTX 3050 6 GB. CPU on Windows/WSL is for functional
+Target deployment: Windows with RTX 3050 6 GB. CPU on Windows is for functional
 checks, not a substitute for target GPU latency measurements.
 
 Promote the shared `Embedder` protocol and `InsightFaceEmbedder` from
@@ -325,7 +325,7 @@ near-zero-recall prediction or range estimate substitutes for an actual bucket t
   and avoid state flicker during ordinary room movement.
 - Measure false identifications and identity switches on held-out multi-person
   recordings; reject ambiguity. Do not promise “never wrong.”
-- Sustain at least 10 processed frames/second on the Ubuntu RTX 3050 target,
+- Sustain at least 10 processed frames/second on the Windows RTX 3050 target,
   reporting end-to-end percentiles, transport cost and actual backend.
 - Publish stratified held-out accuracy and the frozen threshold/margin artifact.
 

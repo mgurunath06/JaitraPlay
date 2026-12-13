@@ -62,7 +62,7 @@ it("does not use rejected detections or duplicate identities for relationship pr
   view.rerender(panel([person(0.1, 2), person(0.1, 3)]));
   view.rerender(panel([person(0.1, 2), person(0.1, 3)]));
   view.rerender(panel([person(0.1, 2), person(0.1, 3)]));
-  expect(screen.getByText("Say “Jaitra, go to Father”")).toBeDisabled();
+  expect(screen.getByText("Say “Jaitra, go to Dad”")).toBeDisabled();
   expect(screen.queryByLabelText("Live face: Arun")).not.toBeInTheDocument();
 });
 it("queues new faces while the first still is being named", async () => {
@@ -92,7 +92,7 @@ it("puts a manually corrected name on the live track immediately", async () => {
   await screen.findByAltText("Captured face awaiting a name");
   fireEvent.click(screen.getByText("Approve: this is Arun"));
   await waitFor(() => expect(onNamedTracks).toHaveBeenLastCalledWith({ 1: "Arun" }));
-  expect(screen.getByText("Say “Jaitra, go to Father”")).toBeEnabled();
+  expect(screen.getByText("Say “Jaitra, go to Dad”")).toBeEnabled();
 });
 it("turns a padded manual selection into the same frozen naming card", async () => {
   render(panel([]));

@@ -1,4 +1,4 @@
-# Step Zero — measure before reworking live recognition
+# Step Zero â€” measure before reworking live recognition
 
 This addendum takes precedence over the implementation order in
 [Brief v2](../../docs/FACE_RECOGNITION_REWORK_V2.md). Do not implement its live
@@ -41,14 +41,14 @@ a live session. Filenames include the requested width.
 
 ## Recording and labelling
 
-Record 15–20 clips of 20–30 seconds, at full capture resolution. Use three separate
+Record 15â€“20 clips of 20â€“30 seconds, at full capture resolution. Use three separate
 sittings (not minute subdivisions): A enrollment; B calibration; C held-out test,
 preferably another day. Include Jaitra and each parent, near/far views at measured
 positions, frontal/turned views, walking, floor play, entry, seated play, daylight,
 lamp light and two people together. If available with consent, include an unenrolled
 visitor in B or C. Without unknown faces, unknown-person false accepts are unmeasured.
 
-Use **Remember Jaitra → Camera experiment → Record 30-second evaluation clip**.
+Use **Remember Jaitra â†’ Camera experiment â†’ Record 30-second evaluation clip**.
 Save downloads under `.local/face-eval/`; browsers do not enforce this directory.
 Keep camera model, height, angle, position and distance/lighting notes beside clips.
 Do not upload raw clips or descriptors to source control.
@@ -75,15 +75,12 @@ The detector, CPU backend and default threshold stay unchanged. The added family
 benchmark stores all per-person scores and rejects exact identity ties; this is
 explicitly a multi-person extension, not a claim the old live app named everybody.
 
-On the RTX machine use the **existing admin2-owned evaluation environment**.
-See [claude.md](../../claude.md) for account and permission facts. From remoteadmin,
-run commands as admin2; remoteadmin cannot traverse the interpreter's uv-managed
-location under `/home/admin2`. Do not reinstall uv or chmod the home directory.
+Run `./deploy/windows/setup-face-eval.ps1` from the repository root.
 
 GPU inference command, after files and updated tools are present:
 
-```bash
-sudo -iu admin2 /opt/jaitraplay/.local/face-eval-venv/bin/python /opt/jaitraplay/deploy/face_eval/arcface.py /opt/jaitraplay/.local/face-eval/manifest.json /opt/jaitraplay/.local/face-eval/buffalo-1280.jsonl --analysis-width 1280 --threshold 0.4
+```powershell
+./.local/face-eval-venv/Scripts/python.exe deploy/face_eval/arcface.py .local/face-eval/manifest.json .local/face-eval/buffalo-1280.jsonl --analysis-width 1280 --threshold 0.4
 ```
 
 The starting .4 cosine threshold and zero margin are exploratory, not calibrated.
@@ -94,8 +91,8 @@ search a personal photo library automatically.
 
 From the repository directory, score each run on calibration only:
 
-```bash
-python3 deploy/face_eval/score.py .local/face-eval/manifest.json .local/face-eval/dataset-face-api-640.jsonl --split calibration --json > .local/face-eval/face-api-640.calibration.json
+```powershell
+uv run python deploy/face_eval/score.py .local/face-eval/manifest.json .local/face-eval/dataset-face-api-640.jsonl --split calibration --json > .local/face-eval/face-api-640.calibration.json
 ```
 
 Repeat with the 1280 and buffalo files, using distinct output names. The scorer
@@ -104,8 +101,8 @@ It reads the new session headers and remains compatible with old frame-only JSON
 
 Joint sweeps accept calibration only. For example (exploratory grid):
 
-```bash
-python3 deploy/face_eval/sweep.py .local/face-eval/manifest.json .local/face-eval/dataset-face-api-640.jsonl --thresholds=-0.5,-0.46,-0.42,-0.38 --margins=0,0.03,0.06,0.09 > .local/face-eval/face-api-640.sweep.csv
+```powershell
+uv run python deploy/face_eval/sweep.py .local/face-eval/manifest.json .local/face-eval/dataset-face-api-640.jsonl --thresholds=-0.5,-0.46,-0.42,-0.38 --margins=0,0.03,0.06,0.09 > .local/face-eval/face-api-640.sweep.csv
 ```
 
 ArcFace requires a cosine grid rather than negative Euclidean values. Choose both
@@ -116,8 +113,8 @@ until all choices are frozen.
 
 Combine the three JSON reports into one Markdown comparison:
 
-```bash
-python3 deploy/face_eval/compare.py .local/face-eval/face-api-640.calibration.json .local/face-eval/face-api-1280.calibration.json .local/face-eval/buffalo-1280.calibration.json > .local/face-eval/step-zero-results.md
+```powershell
+uv run python deploy/face_eval/compare.py .local/face-eval/face-api-640.calibration.json .local/face-eval/face-api-1280.calibration.json .local/face-eval/buffalo-1280.calibration.json > .local/face-eval/step-zero-results.md
 ```
 
 The comparison verifies identical manifest fingerprints and coverage, retains run
@@ -126,7 +123,7 @@ No synthetic or placeholder accuracy results are supplied as real measurements.
 
 ## Readout and decision
 
-For each source-width bucket (<40, 40–60, 60–90, 90–130, 130+), report:
+For each source-width bucket (<40, 40â€“60, 60â€“90, 90â€“130, 130+), report:
 
 - detected / all labelled faces;
 - correctly identified / detected enrolled faces (conditional identification recall);
@@ -156,13 +153,3 @@ privately under `.local/`; commit a reviewed, sanitized note and manifest refere
 only when requested. Never force-add raw private data merely to accompany a report.
 The original v2 acceptance figures remain provisional until measured, not silently
 replaced by estimates. Update v2's scope and acceptance from the completed note.
-
-## Execution status
-
-The owner's September 11 SSH output verified an RTX 3050 6144 MiB with driver
-595.84, and a CUDA kernel with ONNX Runtime 1.23.2 when invoked as admin2. This is
-installation evidence, not an accuracy/FPS run. The owner also verified that
-buffalo_l detection and recognition load with CUDA providers and produce a finite
-512-dimensional synthetic embedding. The roughly 574 ms cold synthetic smoke time
-is not steady-state latency. Recording location, labelled data, comparison results
-and architecture selection remain pending.

@@ -5,7 +5,15 @@ description = "Authoritative local core for JAITRA Play"
 requires-python = ">=3.12"
 dependencies = [
   "fastapi>=0.116,<1",
+  "mediapipe>=1.4.0",
+  "numpy>=2.5.5",
+  "nvidia-cublas-cu12==12.9.1.4",
+  "onnxruntime-gpu[cuda,cudnn]==1.23.2",
+  "pillow>=13.0.0",
+  "pillow-heif>=1.9.0",
+  "psutil>=7.2.2",
   "pydantic>=2.11,<3",
+  "pywin32>=312",
   "PyYAML>=6.0,<7",
   "uvicorn[standard]>=0.35,<1",
 ]
@@ -16,6 +24,7 @@ jaitra-content = "jaitra_core.content.cli:main"
 
 [project.optional-dependencies]
 voice = [
+    "sounddevice>=0.5,<1",
     "vosk>=0.3.45,<0.4",
 ]
 
@@ -26,6 +35,8 @@ dev = [
   "pytest>=8.4,<9",
   "pytest-cov>=6.2,<7",
   "ruff>=0.12,<1",
+  "types-psutil>=7.2.2.20261206",
+  "types-pywin32>=312.0.0.20261202",
   "types-PyYAML>=6.0,<7",
 ]
 

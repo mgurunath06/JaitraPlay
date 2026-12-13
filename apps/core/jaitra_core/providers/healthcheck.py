@@ -1,10 +1,12 @@
-"""Standalone, standard-library-only API probes for local provider profiles."""
+"""Scheduled and on-demand API probes for local provider profiles."""
 
 from __future__ import annotations
 
 import argparse
 import io
 import json
+import logging
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -19,7 +21,7 @@ def should_probe(activity_path: Path, status_path: Path, now: float | None = Non
     """Allow a scheduled probe only during recent use and until one provider works."""
     try:
         status = json.loads(status_path.read_text(encoding="utf-8"))
-        if status.get("available") is True:
+        if isinstance(status, dict) and status.get("available") is True:
             return False
     except (OSError, ValueError, TypeError, json.JSONDecodeError):
         pass
@@ -209,13 +211,46 @@ def check_directory(
     }
 
 
+class HealthScheduler(threading.Thread):
+    def __init__(self, repository: Path, state: Path, secrets: Path) -> None:
+        super().__init__(daemon=True, name="provider-health")
+        self.repository = repository
+        self.state = state
+        self.secrets = secrets
+        self.stopped = threading.Event()
+
+    def tick(self) -> None:
+        if not should_probe(
+            self.state / "app-activity", self.state / "question-provider-status.json"
+        ):
+            return
+        report = check_directory(
+            self.repository / ".claude", elevenlabs_env=self.secrets / "elevenlabs.env"
+        )
+        output = self.state / "provider-health.json"
+        temporary = output.with_suffix(".tmp")
+        temporary.write_text(json.dumps(report, indent=2), encoding="utf-8")
+        temporary.replace(output)
+
+    def run(self) -> None:
+        while not self.stopped.is_set():
+            try:
+                self.tick()
+            except Exception:
+                logging.exception("Provider health check failed")
+            self.stopped.wait(1800 - time.time() % 1800)
+
+
 def main() -> int:
+    from jaitra_core.paths import data_root
+
+    data = data_root()
     parser = argparse.ArgumentParser(description=__doc__)
     root = Path(__file__).resolve().parents[4]
     parser.add_argument("--profiles-dir", type=Path, default=root / ".claude")
-    parser.add_argument("--output", type=Path, default=root / ".local/state/provider-health.json")
+    parser.add_argument("--output", type=Path, default=data / "state/provider-health.json")
     parser.add_argument(
-        "--elevenlabs-env", type=Path, default=root / ".local/secrets/elevenlabs.env"
+        "--elevenlabs-env", type=Path, default=data / "secrets/elevenlabs.env"
     )
     parser.add_argument("--timeout", type=float, default=30)
     parser.add_argument("--require-recent-activity", action="store_true")
@@ -223,8 +258,8 @@ def main() -> int:
     if not 0 < args.timeout <= 120:
         parser.error("--timeout must be greater than 0 and at most 120 seconds")
     if args.require_recent_activity and not should_probe(
-        root / ".local/state/app-activity",
-        root / ".local/state/question-provider-status.json",
+        data / "state/app-activity",
+        data / "state/question-provider-status.json",
     ):
         print(json.dumps({"skipped": True, "reason": "IDLE_OR_ALREADY_HEALTHY"}))
         return 0

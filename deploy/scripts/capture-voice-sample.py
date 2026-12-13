@@ -6,39 +6,13 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import re
-import shutil
-import subprocess
+import os
 import sys
 import wave
 import zipfile
 from array import array
 from datetime import UTC, datetime
 from pathlib import Path
-
-
-def command_output(command: list[str]) -> str:
-    try:
-        return subprocess.run(command, check=False, capture_output=True, text=True).stdout.strip()
-    except OSError as exc:
-        return f"unavailable: {type(exc).__name__}"
-
-
-def detect_channels(device: str) -> int:
-    try:
-        result = subprocess.run(
-            [
-                "arecord", "-D", device, "--dump-hw-params", "-q", "-t", "raw",
-                "-f", "S16_LE", "-r", "48000", "-d", "1", "/dev/null",
-            ],
-            check=False, capture_output=True, text=True,
-        )
-    except OSError:
-        return 1
-    details = f"{result.stdout}\n{result.stderr}"
-    ranged = re.search(r"CHANNELS:\s*\[\s*\d+\s+(\d+)\s*\]", details)
-    fixed = re.search(r"CHANNELS:\s*(\d+)", details)
-    return max(1, min(8, int((ranged or fixed).group(1)))) if ranged or fixed else 1
 
 
 def read_wave(path: Path) -> tuple[list[array[int]], int, int, int]:
@@ -117,68 +91,59 @@ def transcribe_channels(path: Path, model_path: Path) -> list[str] | str:
     return transcripts
 
 
-def main() -> int:
+def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument(
-        "--device", default="default", help="ALSA capture device (default: default)"
-    )
+    parser.add_argument("--device", help="Windows input name or index (default: system input)")
     parser.add_argument("--seconds", type=int, default=10, choices=range(5, 31))
-    parser.add_argument(
-        "--channels", type=int, default=0, choices=range(0, 9),
-        help="channel count; 0 probes the selected ALSA device (default: 0)",
-    )
-    parser.add_argument(
-        "--model", default=".local/models/vosk-model-small-en-us-0.15",
-        help="Vosk model path relative to the repository",
-    )
-    args = parser.parse_args()
-    if not shutil.which("arecord"):
-        print(
-            "arecord is missing. Install the Ubuntu package alsa-utils, then retry.",
-            file=sys.stderr,
-        )
-        return 2
-    root = Path(__file__).resolve().parents[2]
-    target = root / ".local" / "voice-samples" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
-    target.mkdir(parents=True, exist_ok=False)
-    wav = target / "voice-sample.wav"
-    print("This opt-in diagnostic SAVES audio locally.")
-    if not args.channels:
-        print("Probing the selected device's channel layout for one second (audio is discarded)...")
-    channels = args.channels or detect_channels(args.device)
-    print("For the first 2 seconds stay quiet, then have the child say:")
-    print('  “Mimo. Blue. Red. Three. Elephant. Circle. A. Is. It. We. My. Go. He. Up.”')
-    print(
-        f"Recording {args.seconds} seconds from ALSA device {args.device!r} "
-        f"({channels} channel(s))..."
-    )
-    def record(channels: int) -> subprocess.CompletedProcess[str]:
-        return subprocess.run(
-            [
-                "arecord", "-D", args.device, "-q", "-t", "wav", "-f", "S16_LE",
-                "-r", "48000", "-c", str(channels), "-d", str(args.seconds), str(wav),
-            ],
-            check=False, capture_output=True, text=True,
-        )
+    parser.add_argument("--channels", type=int, default=0, choices=range(9),
+                        help="0 selects all available input channels up to eight")
+    parser.add_argument("--model", type=Path, help="Vosk model directory")
+    args = parser.parse_args(argv)
+    if args.device is not None:
+        args.device = args.device.strip()
+        if not args.device or args.device.startswith("-"):
+            parser.error("Expected an input name or nonnegative index")
+        if args.device.isdecimal():
+            args.device = int(args.device)
+        elif args.device == "default":
+            args.device = None
+    return args
 
-    result = record(channels)
-    while result.returncode and channels > 1:
-        channels -= 1
-        print(f"The device rejected the requested layout; retrying with {channels} channel(s).")
-        result = record(channels)
-    if result.returncode:
-        print(result.stderr.strip() or "Microphone recording failed.", file=sys.stderr)
-        return result.returncode
+
+def main() -> int:
+    args = parse_args()
+    try:
+        import sounddevice as sd
+    except ImportError:
+        print("Run with uv run --extra voice", file=sys.stderr)
+        return 2
+    root = Path(os.environ["LOCALAPPDATA"]) / "JaitraPlay"
+    model = args.model or root / "models/vosk-model-small-en-us-0.15"
+    target = root / "voice-samples" / datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    wav = target / "voice-sample.wav"
+    try:
+        info = sd.query_devices(args.device, "input")
+        channels = args.channels or min(8, info["max_input_channels"])
+        rate = int(info["default_samplerate"])
+        sd.check_input_settings(device=args.device, channels=channels,
+                                dtype="int16", samplerate=rate)
+        print("This opt-in diagnostic SAVES audio locally.")
+        print("Stay quiet for two seconds, then say Mimo, blue, red, three, elephant, circle.")
+        print(f"Recording {args.seconds} seconds from {info['name']}...", flush=True)
+        samples = sd.rec(args.seconds * rate, samplerate=rate, device=args.device,
+                         channels=channels, dtype="int16", blocking=True)
+        target.mkdir(parents=True, exist_ok=False)
+        with wave.open(str(wav), "wb") as output:
+            output.setparams((channels, 2, rate, 0, "NONE", "not compressed"))
+            output.writeframes(samples.tobytes())
+    except (sd.PortAudioError, ValueError, OSError) as exc:
+        print(f"Microphone recording failed: {exc}", file=sys.stderr)
+        return 2
     metadata = {
         "createdAt": datetime.now(UTC).isoformat(), "requestedDevice": args.device,
         "requestedChannels": args.channels or "auto", "capturedChannels": channels,
-        "analysis": analyse(wav),
-        "transcriptsPerChannel": transcribe_channels(
-            wav, (root / args.model).resolve()
-        ),
-        "pulseInfo": command_output(["pactl", "info"]),
-        "pulseSources": command_output(["pactl", "list", "short", "sources"]),
-        "alsaDevices": command_output(["arecord", "-l"]),
+        "analysis": analyse(wav), "inputDevice": info["name"],
+        "transcriptsPerChannel": transcribe_channels(wav, model.resolve()),
     }
     (target / "metadata.json").write_text(json.dumps(metadata, indent=2) + "\n", encoding="utf-8")
     bundle = target.with_suffix(".zip")

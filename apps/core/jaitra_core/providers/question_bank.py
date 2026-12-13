@@ -59,7 +59,12 @@ class QuestionBank:
         self._entries: list[dict[str, Any]] = []
         self._condition = threading.Condition(threading.RLock())
         self._stop_event = threading.Event()
+        self._paused = False
         self._worker: threading.Thread | None = None
+
+    @property
+    def running(self) -> bool:
+        return self._worker is not None and self._worker.is_alive()
 
     def start(self) -> None:
         if self._worker is not None:
@@ -80,6 +85,8 @@ class QuestionBank:
         if self._worker is not None:
             self._worker.join(timeout=5)
             self._worker = None
+            with self._condition:
+                self._entries.clear()
 
     def take(
         self, activity_id: str, history: list[GeneratedQuestion], topic: str | None = None
@@ -188,6 +195,11 @@ class QuestionBank:
                 "maximumQuestions": MAXIMUM_QUESTIONS,
             }
 
+    def pause(self, paused: bool) -> None:
+        with self._condition:
+            self._paused = paused
+            self._condition.notify_all()
+
     def _run(self) -> None:
         while not self._stop_event.is_set():
             with self._condition:
@@ -200,7 +212,7 @@ class QuestionBank:
                     self._save_locked()
 
     def _needs_refill_locked(self) -> bool:
-        return any(
+        return not self._paused and any(
             sum(
                 not entry["displayed"] and entry["question"]["activityId"] == activity
                 for entry in self._entries
@@ -210,6 +222,8 @@ class QuestionBank:
         )
 
     def _refill_locked(self) -> bool:
+        if self._paused:
+            return False
         changed = False
         for activity in QUESTION_ACTIVITIES:
             all_candidates = local_question_candidates(activity)

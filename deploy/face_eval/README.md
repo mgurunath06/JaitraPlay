@@ -33,8 +33,8 @@ gets a new number rather than silently transferring a family label.
 
 Only processed frames are logged: the baseline deliberately waits 200 ms after inference and is not a 25-fps recognizer. Video timestamps reveal sampling gaps. Metrics add overhead, included in latency; no instrumentation work runs when logging is off except a cheap inactive check. The in-memory buffer stops at 20,000 rows; stop/save periodically and before closing the app. It is not crash-persistent. Exports contain no descriptors or images and do not use the general application telemetry channel.
 
-```bash
-python3 deploy/face_eval/summarize.py .local/face-eval/evening-01-diagnostics.jsonl
+```powershell
+uv run python deploy/face_eval/summarize.py .local/face-eval/evening-01-diagnostics.jsonl
 ```
 
 Interpretation: small/missing detections suggest geometry, resolution, detector or occlusion issues; clean detections with poor matching can indicate alignment, gallery mismatch or embedder problems; wrong-person matches suggest threshold/gallery/association problems. These are hypotheses, may coexist, and require labelled observations. An empty detector result cannot reveal the size of a missed face; that requires annotation.
@@ -63,13 +63,11 @@ Boxes are normalized **source-image** xywh. Labels cover all visible faces, incl
 
 Pause live recognition. In **Benchmark manifest and clips**, select the manifest JSON and every referenced clip together. The browser builds a temporary face-api gallery only from labelled enrollment frames, evaluates calibration/test annotations, and exports `dataset-face-api.jsonl`. It does not overwrite the saved child profile. File basenames must be unique. **Replay evaluation clip** separately checks the currently saved profile; do not confuse that diagnostic with the session-separated model comparison.
 
-On the Ubuntu GPU machine:
+On the Windows GPU machine:
 
-```bash
-bash deploy/scripts/setup-face-eval.sh
-.local/face-eval-venv/bin/python deploy/face_eval/arcface.py \
-  .local/face-eval/manifest.json .local/face-eval/buffalo-calibration.jsonl \
-  --threshold 0.4
+```powershell
+./deploy/windows/setup-face-eval.ps1
+./.local/face-eval-venv/Scripts/python.exe deploy/face_eval/arcface.py .local/face-eval/manifest.json .local/face-eval/buffalo-calibration.jsonl --threshold 0.4
 ```
 
 `0.4` is an explicit exploratory starting threshold, not a validated operating point. The runner processes both calibration/test clips; only inspect calibration results while selecting thresholds. It uses L2-normalized embeddings and maximum cosine similarity over the enrollment gallery. face-api retains its actual mean-top-three Euclidean rule; this comparison measures complete detector/embedder/matcher pipelines, not an isolated embedder swap. Output records the gallery size because either detector may fail to enroll some annotated views.
@@ -80,11 +78,9 @@ The CUDA setup uses a separate Python 3.12 environment and pinned ONNX Runtime/C
 
 ## 3. Score and choose geometry from evidence
 
-```bash
-python3 deploy/face_eval/score.py .local/face-eval/manifest.json \
-  .local/face-eval/dataset-face-api.jsonl --split calibration
-python3 deploy/face_eval/score.py .local/face-eval/manifest.json \
-  .local/face-eval/buffalo-calibration.jsonl --split calibration --threshold 0.4
+```powershell
+uv run python deploy/face_eval/score.py .local/face-eval/manifest.json .local/face-eval/dataset-face-api.jsonl --split calibration
+uv run python deploy/face_eval/score.py .local/face-eval/manifest.json .local/face-eval/buffalo-calibration.jsonl --split calibration --threshold 0.4
 ```
 
 Scores use larger-is-better values: negative mean-top-three Euclidean for face-api and cosine for ArcFace. Sweep candidate thresholds on calibration only. Choose the operating point according to the cost of false identification versus misses. Then freeze it and score `--split test`. The CLI prints counts, miss rates, detection recall, unmatched accepted detections and latency. Face-width bins use labelled source pixels so both pipelines and detector misses share the same denominators: <40, 40–60, 60–90, 90–130, 130+. Compare analysis widths alongside that table.

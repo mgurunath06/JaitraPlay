@@ -14,10 +14,12 @@ export function spokenTime({ hour, minute }: ClockTime): string {
 export function clockAngles({ hour, minute }: ClockTime) {
   return { hour: (hour % 12) * 30 + minute / 2, minute: minute * 6 };
 }
-export function clockRound(level: ClockLevel, previous?: ClockTime): { time: ClockTime; choices: ClockTime[] } {
+export function clockRound(level: ClockLevel, previous?: ClockTime, seen: string[] = []): { time: ClockTime; choices: ClockTime[] } {
   const pool = Array.from({ length: 12 }, (_, i) => clockMinutes[level].map(minute => ({ hour: i + 1, minute }))).flat();
   const available = pool.filter(t => digitalTime(t) !== (previous && digitalTime(previous)));
-  const time = available[Math.floor(Math.random() * available.length)];
+  const fresh = available.filter(t=>!seen.includes(digitalTime(t)));
+  const time = fresh.length ? fresh[Math.floor(Math.random() * fresh.length)]
+    : available.reduce((a,b)=>seen.indexOf(digitalTime(a))>seen.indexOf(digitalTime(b)) ? a:b);
   const wrong = pool.filter(t => digitalTime(t) !== digitalTime(time));
   const choices = [time];
   while (choices.length < 4) choices.push(wrong.splice(Math.floor(Math.random() * wrong.length), 1)[0]);

@@ -1,3 +1,5 @@
+import { HoldButton } from "../states/HoldButton";
+import { warmFaces } from "../camera/facePipeline";
 import { useCallback, useEffect, useState } from "react";
 import type { StateSnapshot } from "../../../../packages/contracts/src";
 import { reactMimo } from "../components/mimo";
@@ -15,12 +17,30 @@ const RETRY_MILLISECONDS = 2000;
 const SPLASH_MILLISECONDS = 1600;
 
 export function App() {
+  useEffect(() => {
+    if (!window.requestIdleCallback) return;
+    const id = window.requestIdleCallback(() => warmFaces(!readSettings().roomMode), {timeout: 3000});
+    return () => window.cancelIdleCallback(id);
+  }, []);
   const [splashVisible, setSplashVisible] = useState(true);
   const [playing, setPlaying] = useState(false);
   const [homeRequest, setHomeRequest] = useState(0);
   const [confirmExit, setConfirmExit] = useState(false);
   const [setupOpen, setSetupOpen] = useState(false);
+  const [unlockSetup, setUnlockSetup] = useState(false);
+  useEffect(() => {
+    const syncMode = () => { document.documentElement.dataset.mode = readSettings().roomMode ? "room" : "desk"; };
+    syncMode();
+    window.addEventListener("jaitra:settings-changed", syncMode);
+    return () => window.removeEventListener("jaitra:settings-changed", syncMode);
+  }, []);
+  useEffect(() => window.jaitra?.onExitRequest?.(() => {
+    setUnlockSetup(false);
+    setSetupOpen(false);
+    setConfirmExit(true);
+  }), []);
   const [cameraView, setCameraView] = useState(false);
+  const [adult,setAdult] = useState(false);
   const [identityOpen, setIdentityOpen] = useState(false);
   useEffect(() => {
     let lastSent = 0;
@@ -39,17 +59,24 @@ export function App() {
     return () => window.clearTimeout(timer);
   }, []);
   useEffect(() => {
-    if (setupOpen || confirmExit) {
+    if (setupOpen || unlockSetup || confirmExit) {
       window.dispatchEvent(new Event("jaitra:pause-voice"));
       window.dispatchEvent(new Event("jaitra:pause-camera"));
     }
-  }, [setupOpen, confirmExit]);
+  }, [setupOpen, unlockSetup, confirmExit]);
   const [closed, setClosed] = useState(false);
   useEffect(() => { if (confirmExit) window.dispatchEvent(new Event("jaitra:pause-voice")); }, [confirmExit]);
   const [exitError, setExitError] = useState(false);
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      if (event.ctrlKey && event.shiftKey && !event.repeat) {
+        if (event.code === "KeyQ") { setSetupOpen(false); setUnlockSetup(false); setConfirmExit(true); }
+        if (event.code === "KeyS" && !playing && !confirmExit && !setupOpen) { setCameraView(false); setUnlockSetup(true); }
+      }
       if (event.key === "Escape") {
+        if (unlockSetup) { setUnlockSetup(false); return; }
+        if (confirmExit) { setConfirmExit(false); return; }
         if (setupOpen) setSetupOpen(false);
         else if (playing) setHomeRequest(value => value + 1);
         else setConfirmExit((open) => !open);
@@ -57,7 +84,7 @@ export function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [setupOpen, playing]);
+  }, [setupOpen, playing, confirmExit, unlockSetup]);
   const quit = async () => {
     try {
       if (window.jaitra) await window.jaitra.quit();
@@ -67,17 +94,17 @@ export function App() {
   if (closed) return <><img className="persistent-brand" src={jaitraLabsLogo} alt="Jaitra Labs" /><main className="stage"><section className="panel"><h1>See you next time!</h1><p>You can close this browser tab.</p><button className="primary" onClick={() => setClosed(false)}>Play again</button></section></main></>;
   return <>
     <img className={`persistent-brand ${playing ? "persistent-brand-playing" : ""}`} src={jaitraLabsLogo} alt="Jaitra Labs" />
-    {!playing && <nav className="app-controls" aria-label="App controls" inert={setupOpen || confirmExit || undefined}>
-      <button onClick={() => { setCameraView(false); setSetupOpen(true); }}>Setup</button>
+    {!playing && <nav className="app-controls" aria-label="App controls" inert={setupOpen || unlockSetup || confirmExit || undefined}>
+      <button onClick={() => { setCameraView(false); setUnlockSetup(true); }} title="Ctrl+Shift+S">Setup</button>
       <button onClick={() => setCameraView(value => !value)}>{cameraView ? "Hide camera view" : "Camera view"}</button>
-      <button onClick={() => { setIdentityOpen(v => !v); setCameraView(false); }}>Remember Jaitra</button>
-      <button onClick={() => setConfirmExit(true)}>Exit app</button>
+      <button onClick={() => { setAdult(false); setIdentityOpen(v => !v); setCameraView(false); }}>Remember people</button>
+      <button title="Ctrl+Shift+Q" onClick={() => setConfirmExit(true)}>Exit app</button>
     </nav>}
-    <IdentityRoom open={identityOpen && !setupOpen && !confirmExit && !cameraView} paused={setupOpen || confirmExit || cameraView} quiet={playing} onClose={() => setIdentityOpen(false)} />
-    {setupOpen && <SetupPanel onClose={() => setSetupOpen(false)} />}
-    {cameraView && !playing && !setupOpen && !confirmExit && <aside className="play-camera"><CameraPanel settings={readSettings()} /></aside>}
-    <div inert={confirmExit || setupOpen || undefined}><ChildApp onPlayingChange={setPlaying} homeRequest={homeRequest} /></div>
-    {confirmExit && <div className="exit-overlay">
+    <IdentityRoom adult={adult} open={identityOpen && !playing && !setupOpen && !unlockSetup && !confirmExit && !cameraView} paused={setupOpen || unlockSetup || confirmExit || cameraView} quiet={playing} onClose={() => setIdentityOpen(false)} />
+    {setupOpen && <SetupPanel onRemember={() => { setSetupOpen(false); setAdult(true); setIdentityOpen(true); }} onClose={() => setSetupOpen(false)} />}
+    {cameraView && !playing && !setupOpen && !unlockSetup && !confirmExit && <aside className="play-camera"><CameraPanel settings={readSettings()} /></aside>}
+    <div inert={confirmExit || unlockSetup || setupOpen || undefined}><ChildApp onPlayingChange={setPlaying} homeRequest={homeRequest} /></div>
+    {(confirmExit || unlockSetup) && <div className="exit-overlay">
       <section className="panel exit-dialog" role="alertdialog" aria-modal="true" aria-labelledby="exit-title" onKeyDown={(event) => {
         if (event.key !== "Tab") return;
         const buttons = event.currentTarget.querySelectorAll("button");
@@ -86,11 +113,14 @@ export function App() {
         if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus(); }
         else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus(); }
       }}>
-        <h1 id="exit-title">Finished playing?</h1>
-        <p>Exit JAITRA Play and return to your desktop.</p>
+        <h1 id="exit-title">{unlockSetup ? "Grown-up setup" : "Finished playing?"}</h1>
+        <p>Grown-ups, hold the button for two seconds with the mouse or Enter.</p>
         {exitError && <p role="alert">Could not close the app. Please try again.</p>}
-        <button className="primary" autoFocus onClick={() => setConfirmExit(false)}>Keep playing</button>
-        <button className="back-button" onClick={() => void quit()}>Exit now</button>
+        <button className="primary" autoFocus onClick={() => { setConfirmExit(false); setUnlockSetup(false); }}>Keep playing</button>
+        <HoldButton className="back-button" onHeld={() => {
+          if (unlockSetup) { setUnlockSetup(false); setSetupOpen(true); }
+          else void quit();
+        }}>{unlockSetup ? "Open setup" : "Exit now"}</HoldButton>
       </section>
     </div>}
     {splashVisible && <div className="brand-splash">

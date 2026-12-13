@@ -11,9 +11,10 @@ from pathlib import Path
 from typing import Any, Literal
 
 from jaitra_core.api.models import GeneratedQuestion, QuestionChoice, QuestionRequest
+from jaitra_core.providers.ollama import Ollama
 
 logger = logging.getLogger(__name__)
-ProviderName = Literal["mwapi", "startupapi", "openrouter"]
+ProviderName = Literal["local", "mwapi", "startupapi", "openrouter"]
 
 
 class QuestionGenerationError(RuntimeError):
@@ -23,23 +24,16 @@ class QuestionGenerationError(RuntimeError):
 class AiQuestionService:
     def __init__(self, repository_root: Path) -> None:
         self.repository_root = repository_root
+        self.local = Ollama()
 
     async def generate(self, activity_id: str, request: QuestionRequest) -> GeneratedQuestion:
         errors: list[str] = []
-        for name, profile_path in self.profile_paths():
+        providers: list[ProviderName] = ["local", *(name for name, _ in self.profile_paths())]
+        for name in providers:
             try:
-                profile = self._load_profile(profile_path)
-                raw = await asyncio.to_thread(
-                    self._request_provider, name, profile, activity_id, request
-                )
-                return self._validate(raw, activity_id, name, request)
-            except Exception as exc:
-                errors.append(f"{name}:{type(exc).__name__}")
-                logger.warning(
-                    "AI_QUESTION_PROVIDER_FAILED provider=%s error=%s",
-                    name,
-                    type(exc).__name__,
-                )
+                return await self.generate_with(name, activity_id, request)
+            except QuestionGenerationError as exc:
+                errors.append(str(exc))
         raise QuestionGenerationError(", ".join(errors) or "no AI provider profiles configured")
 
     async def generate_with(
@@ -47,6 +41,13 @@ class AiQuestionService:
     ) -> GeneratedQuestion:
         paths = dict(self.profile_paths())
         try:
+            if self.local.paused.is_set():
+                raise QuestionGenerationError("game active")
+            if provider == "local":
+                raw = await asyncio.wait_for(
+                    asyncio.to_thread(self.local.generate, activity_id, request), timeout=4
+                )
+                return self._validate(raw, activity_id, provider, request)
             profile = self._load_profile(paths[provider])
             raw = await asyncio.to_thread(
                 self._request_provider, provider, profile, activity_id, request

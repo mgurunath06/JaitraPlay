@@ -1,3 +1,4 @@
+import { completeRound } from "./island";
 import { diagnostic } from "../app/diagnostics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { StorybookLibraryItem, StorybookSnapshot } from "../../../../packages/contracts/src";
@@ -162,6 +163,14 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
   };
   const exit = () => { cancelRecording(); quietMimo(); onBack(); };
   const currentPage = story?.pages[pageIndex];
+  const finished = useRef(false);
+  useEffect(() => {
+    if (view !== "reading") finished.current = false;
+    else if (story && pageIndex === story.pages.length - 1 && !finished.current) {
+      finished.current = true;
+      completeRound();
+    }
+  }, [story, pageIndex, view]);
   const turnToPage = (nextIndex: number, direction: TurnDirection) => {
     window.clearTimeout(turnTimer.current);
     setMessage("");

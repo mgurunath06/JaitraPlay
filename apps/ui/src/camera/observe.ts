@@ -5,6 +5,7 @@ export interface Observation {
   position: string;
   zone: string;
   gesture: string;
+  hand?: "left" | "right" | "both";
 }
 export interface WristSample { time: number; left: number | null; right: number | null }
 const visible = (p?: Landmark) => Boolean(p && (p.visibility ?? 0) >= 0.45 && p.x >= 0 && p.x <= 1 && p.y >= 0 && p.y <= 1);
@@ -50,8 +51,13 @@ export function observe(poses: Landmark[][], zones: Zone[], history: WristSample
     const hits = zones.filter(z => foot.x >= z.x && foot.x <= z.x + z.width && foot.y >= z.y && foot.y <= z.y + z.height);
     zone = hits.length === 1 ? hits[0].name : hits.length > 1 ? "Overlapping zones — uncertain" : zones.length ? "Outside marked zones" : zone;
   }
+  const threshold = Math.max(.01, scale * .12);
+  const waveLeft = waving(history, "left", now, threshold);
+  const waveRight = waving(history, "right", now, threshold);
   return {
+    hand: waveLeft || waveRight ? (waveLeft && waveRight ? "both" : waveLeft ? "left" : "right")
+      : left && right ? "both" : left ? "left" : right ? "right" : undefined,
     presence: "One person visible", position: x < 1 / 3 ? "Left" : x > 2 / 3 ? "Right" : "Centre", zone,
-    gesture: waving(history, "left", now, Math.max(.01, scale * 0.12)) || waving(history, "right", now, Math.max(.01, scale * 0.12)) ? "Waving" : left && right ? "Both hands raised" : left || right ? "Hand raised" : "No gesture",
+    gesture: waveLeft || waveRight ? "Waving" : left && right ? "Both hands raised" : left || right ? "Hand raised" : "No gesture",
   };
 }

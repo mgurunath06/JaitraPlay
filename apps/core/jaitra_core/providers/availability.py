@@ -46,6 +46,17 @@ class ProviderAvailabilityService:
         with self._lock:
             return self._available_provider
 
+    def candidates(self) -> list[ProviderName]:
+        """Try healthy profiles and configured backups the monitor has yet to probe."""
+        with self._lock:
+            return [
+                name for name, path in self.questions.profile_paths()
+                if self._statuses[name] or (
+                    self._statuses[name] is None and path.is_file()
+                    and not path.name.endswith(".example.json")
+                )
+            ]
+
     def start(self) -> None:
         if self._worker is not None:
             return

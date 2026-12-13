@@ -1,9 +1,30 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { Hub } from "./Hub";
 import { speakMimo } from "../components/mimo";
 
 vi.mock("../components/mimo", () => ({ quietMimo: vi.fn(), reactMimo: vi.fn(), speakMimo: vi.fn(), clearMimoAnswer: vi.fn(), showMimoAnswer: vi.fn() }));
+
+it.each([/Express GO!/, /^(?!Jaitra).*GO!$/])("pauses questions before starting %s", async name => {
+  const previous = window.jaitra;
+  let release!: () => void;
+  const paused = new Promise<void>(resolve => { release = resolve; });
+  const gameFocus = vi.fn((active: boolean) => active ? paused : Promise.resolve());
+  window.jaitra = { gameFocus, stickers: async () => [] } as unknown as Window["jaitra"];
+  const view = render(<Hub activities={[]} onPlayingChange={vi.fn()} homeRequest={0} />);
+  try {
+    fireEvent.click(screen.getByRole("button", { name: "Road & Rail Town" }));
+    fireEvent.click(screen.getByRole("button", { name }));
+    await waitFor(() => expect(gameFocus).toHaveBeenLastCalledWith(true));
+    expect(screen.getByText("Getting ready...")).toBeVisible();
+    view.unmount();
+    release();
+    await waitFor(() => expect(gameFocus).toHaveBeenLastCalledWith(false));
+  } finally {
+    release();
+    window.jaitra = previous;
+  }
+});
 
 const activities = [
   { activityId: "picture_guess", title: "Look & Guess", description: "Pictures", icon: "🐘", availability: "AVAILABLE" as const },
@@ -18,12 +39,13 @@ afterEach(() => { vi.useRealTimers(); window.localStorage.clear(); vi.clearAllMo
 
 it("groups existing games with child titles and keeps future games off the shelf", () => {
   render(<Hub activities={activities} onPlayingChange={vi.fn()} homeRequest={0} />);
-  expect(screen.getByRole("heading", { name: /Guessing Games/ })).toBeVisible();
-  expect(screen.getByRole("heading", { name: /Letters & Numbers/ })).toBeVisible();
-  expect(screen.getByRole("heading", { name: /Stories & Time/ })).toBeVisible();
-  expect(screen.queryByRole("heading", { name: /Songs & Kindness/ })).not.toBeInTheDocument();
-  for (const title of ["Look & Guess", "Find the Pairs", "Guess It!", "ABC Play", "Storybook", "What's the Time?"]) {
-    expect(screen.getByRole("button", { name: `${title}, available` })).toBeVisible();
+  for (const name of ["Word Woods", "Number Garden", "Puzzle Tower", "Story Nook", "Move & Play Arena", "Make Studio", "Road & Rail Town"]) {
+    expect(screen.getByRole("button", { name })).toBeVisible();
+  }
+  fireEvent.click(screen.getByRole("button", { name: "Puzzle Tower" }));
+  vi.clearAllMocks();
+  for (const title of ["Look & Guess", "Find the Pairs", "Guess It!"]) {
+    expect(screen.getByRole("button", { name: title + ", available" })).toBeVisible();
   }
   expect(screen.queryByRole("button", { name: /Count It!/ })).not.toBeInTheDocument();
   expect(within(screen.getByRole("button", { name: "Find the Pairs, available" })).getByText("🃏")).toBeVisible();
@@ -40,14 +62,16 @@ it("honours saved game and section visibility and lets a grown-up change it", ()
   window.localStorage.setItem("jaitra-hidden-sections", JSON.stringify(["stories"]));
   render(<Hub activities={activities} onPlayingChange={vi.fn()} homeRequest={0} />);
   expect(screen.queryByRole("button", { name: "Find the Pairs, available" })).not.toBeInTheDocument();
-  expect(screen.queryByRole("heading", { name: /Stories & Time/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Story Nook/ })).not.toBeInTheDocument();
   const gear = screen.getByRole("button", { name: /Hold for two seconds/ });
   fireEvent.pointerDown(gear, { button: 0 });
   act(() => vi.advanceTimersByTime(2000));
   fireEvent.click(screen.getByRole("checkbox", { name: "Show Find the Pairs" }));
-  fireEvent.click(screen.getByRole("checkbox", { name: "Show Stories & Time section" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Show Story Nook section" }));
+  fireEvent.click(screen.getByRole("button", { name: "Done" }));
+  expect(screen.getByRole("button", { name: "Story Nook" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Puzzle Tower" }));
   expect(screen.getByRole("button", { name: "Find the Pairs, available" })).toBeVisible();
-  expect(screen.getByRole("heading", { name: /Stories & Time/ })).toBeVisible();
 });
 
 it("shows all six new local games in their shelf sections and opens a quiz", () => {
@@ -60,10 +84,11 @@ it("shows all six new local games in their shelf sections and opens a quiz", () 
     ["daily_routine", "My Day", "🌞"],
   ].map(([activityId, title, icon]) => ({ activityId, title, icon, description: "Tap to play", availability: "AVAILABLE" as const }));
   render(<Hub activities={newGames} onPlayingChange={vi.fn()} homeRequest={0} />);
-  expect(screen.getByRole("heading", { name: /Letters & Numbers/ })).toBeVisible();
-  expect(screen.getByRole("heading", { name: /Songs & Kindness/ })).toBeVisible();
-  expect(screen.getByRole("heading", { name: /Stories & Time/ })).toBeVisible();
-  for (const game of newGames) expect(screen.getByRole("button", { name: `${game.title}, available` })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: "Story Nook" }));
+  for (const game of newGames.slice(2, 5)) expect(screen.getByRole("button", { name: game.title + ", available" })).toBeVisible();
+  fireEvent.click(screen.getByRole("button", { name: /Exit to home/ }));
+  fireEvent.click(screen.getByRole("button", { name: "Number Garden" }));
+  for (const game of [newGames[0], newGames[1], newGames[5]]) expect(screen.getByRole("button", { name: game.title + ", available" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Count It!, available" }));
   expect(screen.getByText("Count It!")).toBeVisible();
 });

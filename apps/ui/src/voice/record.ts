@@ -94,8 +94,8 @@ export function captureQuality(samples: Float32Array, sampleRate: number): Captu
   const noiseRms = percentile(.2), speechRms = percentile(.97);
   const snrDb = Math.min(60, Math.max(0, 20 * Math.log10((speechRms + 1e-7) / (noiseRms + 1e-7))));
   const clippedPercent = samples.length ? clipped / samples.length * 100 : 0;
-  const message = clippedPercent >= 1 ? "Input is clipping. Lower the Ubuntu microphone input volume."
-    : speechRms < .003 ? "The recording is very quiet. Check the selected input, mute and Ubuntu input volume."
+  const message = clippedPercent >= 1 ? "Input is clipping. Lower the Windows microphone input volume."
+    : speechRms < .003 ? "The recording is very quiet. Check the selected input, mute and Windows input volume."
     : snrDb < 6 ? "Speech is close to the background-noise level. Move nearer to the microphone or reduce room noise."
     : "Audio level looks usable.";
   return { peak, rms: Math.sqrt(squareSum / Math.max(1, samples.length)), speechRms, noiseRms, snrDb, clippedPercent,
@@ -106,7 +106,7 @@ export function speechRegion(samples: Float32Array, sampleRate: number, noiseRms
   const frameSize = Math.max(1, Math.round(sampleRate * .02));
   const candidates: { offset: number; level: number }[] = [];
   const active: number[] = [], levels: number[] = [];
-  const threshold = Math.max(noiseRms * 2.5, noiseRms + .0002);
+  const threshold = Math.max(noiseRms * 2.5, noiseRms + .001);
   for (let offset = 0; offset < samples.length; offset += frameSize) {
     const frame = samples.subarray(offset, Math.min(samples.length, offset + frameSize));
     let squares = 0;
@@ -259,7 +259,7 @@ export async function recordVoice(signal: AbortSignal, onLevel?: (rms: number) =
           selectedChannel: selected + 1, channels: channelCount, gain,
           durationMs: Math.round(samples / context.sampleRate * 1000), quality: quality.message,
         });
-        onQuality?.({ ...resultQuality, message: rawQuality.clippedPercent >= 1 ? "Input is clipping. Lower the Ubuntu microphone input volume." : quality.message });
+        onQuality?.({ ...resultQuality, message: rawQuality.clippedPercent >= 1 ? "Input is clipping. Lower the Windows microphone input volume." : quality.message });
         return { audio: encodePcm([normalised], normalised.length, gain), sampleRate: 16000 };
       },
     };
@@ -268,5 +268,5 @@ export async function recordVoice(signal: AbortSignal, onLevel?: (rms: number) =
 
 // Bounded amplification improves quiet PCM without clipping or amplifying digital silence.
 export function captureGain(rms: number, peak: number): number {
-  return rms > 0.0001 && peak > 0 ? Math.max(1, Math.min(8, 0.06 / rms, 0.9 / peak)) : 1;
+  return rms > 0.0001 && peak > 0 ? Math.max(1, Math.min(4, 0.06 / rms, 0.9 / peak)) : 1;
 }

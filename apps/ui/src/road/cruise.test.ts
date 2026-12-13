@@ -1,0 +1,102 @@
+import { it, expect, vi } from "vitest";
+import { Controls } from "./events";
+import { Cruise } from "./cruise";
+import { trackX } from "../rail/journey";
+vi.mock("../components/mimo", () => ({ speakMimo: vi.fn() }));
+vi.mock("../camera/tuning", () => ({ log: vi.fn(), metrics: () => ({}) }));
+it.each(["road", "express"] as const)(
+  "fires once, cruises through a dropout and re-arms after release in %s",
+  (game) => {
+    const controls = new Controls(game),
+      c = new Cruise(game === "express");
+    function read(t: number, sign: string) {
+      controls.read(
+        { aspect: 1, scores: {}, signs: sign ? [{ categoryName: sign, score: 0.51 }] : [] },
+        t,
+        false,
+        false,
+        false,
+        (k) => c.action(k, t),
+      );
+      c.advance(0.05, t);
+    }
+    for (let i = 0; i < 80; i++) read(i * 50, i < 30 ? "Thumb_Up" : "");
+    expect(c.target).toBe(20);
+    expect(c.speed).toBe(20);
+    for (let i = 80; i < 90; i++) read(i * 50, "Thumb_Up");
+    expect(c.target).toBe(40);
+    for (let i = 90; i < 100; i++) read(i * 50, "Open_Palm");
+    expect(c.target).toBe(0);
+  },
+);
+it("steps, pumps, limits nitro to a gear and caps both dashboards at 220", () => {
+  for (const rail of [false, true]) {
+    const c = new Cruise(rail);
+    c.action("pump", 0);
+    c.action("go", 1);
+    expect(c.target).toBe(60);
+    c.action("turbo", 2);
+    expect(c.target).toBe(80);
+    expect(c.action("turbo", 500)).toBe(false);
+    for (let i = 0; i < 10; i++) c.action("go", 600 + i);
+    expect(c.target).toBe(220);
+    expect(c.advance(0.05, 700)).toBeLessThan(12);
+    for (let i = 1; i < 600; i++) c.advance(1 / 60, 700 + i * 16);
+    expect(c.speed).toBe(220);
+    c.action("slow", 11000);
+    expect(c.target).toBe(200);
+    c.action("stop", 12000);
+    c.advance(0.05, 12050);
+    expect(c.speed).toBeGreaterThan(0);
+  }
+});
+it("bounds car lanes and interpolates the selected track through the switch", () => {
+  const c = new Cruise();
+  c.action("right", 0);
+  c.action("right", 100);
+  c.advance(0.05, 150);
+  expect(c.lane).toBe(1);
+  expect(c.x).toBeGreaterThan(0);
+  expect(c.x).toBeLessThan(3.15);
+  expect([200, 216, 232].map((n) => trackX(n, 1, -1, 200))).toEqual([-2.4, 0, 2.4]);
+});
+it("awards one persistent unlock per completed goal", () => {
+  const c = new Cruise();
+  const old = c.rewards;
+  c.buses = 3;
+  c.missions(100, false);
+  c.missions(200, false);
+  expect(new Cruise(true).rewards).toBe(old + 1);
+  localStorage.removeItem("drive.sticker.🚌3");
+  localStorage.removeItem("drive.rewards");
+});
+
+it("uses a short mirrored flick or a sustained head tilt without auto-repeat", () => {
+  const ctrl = new Controls("road"),
+    action = vi.fn();
+  const hand = Array.from({ length: 9 }, () => ({ x: 0.45, y: 0.5 }));
+  hand[8].x = 0.41;
+  for (const t of [0, 80, 100, 170])
+    ctrl.read({ aspect: 1, hands: [hand], scores: {} }, t, false, false, false, action);
+  for (let t = 500; t < 1450; t += 50)
+    ctrl.read({ aspect: 1, matrix: [0.97, -0.25], scores: {} }, t, false, false, false, action);
+  expect(action.mock.calls).toEqual([["right"], ["left"]]);
+});
+it("distinguishes a two-fist push from closing the gap to clap", () => {
+  const ctrl = new Controls("express"),
+    action = vi.fn();
+  for (let t = 0; t < 800; t += 50) {
+    const hands = [0.3, t < 500 ? 0.7 : 0.38].map((x) =>
+      Array.from({ length: 21 }, (_, i) => ({ x, y: i === 9 ? (t < 150 ? 0.56 : 0.58) : 0.5 })),
+    );
+    ctrl.read(
+      { aspect: 1, hands, signs: hands.map(() => ({ categoryName: "Closed_Fist", score: 0.5 })), scores: {} },
+      t,
+      false,
+      false,
+      false,
+      action,
+    );
+  }
+  expect(action.mock.calls).toEqual([["pump"], ["lights"]]);
+});

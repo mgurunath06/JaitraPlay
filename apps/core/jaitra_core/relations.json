@@ -1,0 +1,44 @@
+{
+  "mother": [
+    "Mother"
+  ],
+  "father": [
+    "Father"
+  ],
+  "sister": [
+    "Sister"
+  ],
+  "brother": [
+    "Brother"
+  ],
+  "grandmother": [
+    "Grandmother"
+  ],
+  "grandfather": [
+    "Grandfather"
+  ],
+  "aunt": [
+    "Aunt"
+  ],
+  "uncle": [
+    "Uncle"
+  ],
+  "cousin": [
+    "Cousin"
+  ],
+  "friend": [
+    "Friend"
+  ],
+  "teacher": [
+    "Teacher"
+  ],
+  "helper": [
+    "Helper / Nanny"
+  ],
+  "driver": [
+    "Driver"
+  ],
+  "other": [
+    "Other"
+  ]
+}

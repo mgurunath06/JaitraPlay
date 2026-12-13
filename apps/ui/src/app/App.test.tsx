@@ -35,6 +35,7 @@ describe("child shell", () => {
     vi.useFakeTimers();
     window.jaitra = {
       identity: vi.fn().mockResolvedValue(null),
+      stickers: vi.fn().mockResolvedValue([]),
       noteActivity: vi.fn().mockResolvedValue(undefined),
       transcribe: vi.fn().mockResolvedValue({ text: "elephant" }),
       quit: vi.fn().mockResolvedValue(undefined),
@@ -104,7 +105,7 @@ describe("child shell", () => {
     expect(screen.getByRole("status")).toHaveTextContent("tiny moment");
   });
 
-  it("uses the Vite proxy when viewed in a WSL development browser", async () => {
+  it("uses the Vite proxy when viewed in a development browser", async () => {
     delete window.jaitra;
     vi.stubGlobal(
       "fetch",
@@ -113,7 +114,9 @@ describe("child shell", () => {
     render(<App />);
     await act(async () => Promise.resolve());
     expect(screen.getByRole("heading", { name: "Ready to play?" })).toBeVisible();
-    expect(fetch).toHaveBeenCalledWith("/api/v1/snapshot", { cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/api/v1/snapshot?connect=true", { cache: "no-store" });
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(fetch).toHaveBeenLastCalledWith("/api/v1/snapshot", { cache: "no-store" });
   });
 
   it("shows multiple playable apps and completes a game round", async () => {
@@ -124,7 +127,8 @@ describe("child shell", () => {
     render(<App />);
     await act(async () => Promise.resolve());
 
-    expect(screen.getByRole("heading", { name: "Choose an app" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Mimo’s Island" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Puzzle Tower" }));
     expect(screen.getByRole("button", { name: "Look & Guess, available" })).toBeEnabled();
     expect(screen.getByRole("button", { name: "Find the Pairs, available" })).toBeEnabled();
 
@@ -136,12 +140,13 @@ describe("child shell", () => {
     expect(screen.queryByRole("button", { name: "Exit app" })).toBeNull();
     expect(screen.getByRole("button", { name: "Exit to home" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Option 2: 🐘" }));
+    expect(window.jaitra!.stickers).toHaveBeenCalledWith("picture_guess");
     expect(screen.getByRole("status")).toHaveTextContent("Brilliant");
     expect(screen.getByLabelText("1 stars")).toBeVisible();
     expect(screen.getByText("Hooray! Great thinking!")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Exit to home" }));
     expect(screen.getByRole("button", { name: "Setup" })).toBeVisible();
-    expect(screen.getByRole("heading", { name: "Choose an app" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Mimo’s Island" })).toBeVisible();
   });
   it("can exit even when the core is unavailable", async () => {
     window.jaitra!.getSnapshot = vi.fn().mockRejectedValue(new Error("offline"));
@@ -153,7 +158,9 @@ describe("child shell", () => {
     expect(window.jaitra!.quit).not.toHaveBeenCalled();
     fireEvent.keyDown(window, { key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Exit now" }));
-    await act(async () => Promise.resolve());
+    expect(window.jaitra!.quit).not.toHaveBeenCalled();
+    fireEvent.keyDown(screen.getByText("Exit now"), { key: "Enter" });
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
     expect(window.jaitra!.quit).toHaveBeenCalledOnce();
   });
 
@@ -168,12 +175,17 @@ describe("child shell", () => {
     });
     render(<App />);
     await act(async () => Promise.resolve());
+    fireEvent.click(screen.getByRole("button", { name: "Puzzle Tower" }));
     fireEvent.click(screen.getByRole("button", { name: "Look & Guess, available" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(document.documentElement.dataset.mode).toBe("room");
+    fireEvent.click(screen.getByText(/ready$/i));
     expect(screen.getByRole("button", { name: "Skip this hunt" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "I found one!" }));
     expect(screen.getByRole("status")).toHaveTextContent("Thanks for exploring blue!");
     expect(screen.getByLabelText("0 stars")).toBeVisible();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(document.documentElement.dataset.mode).toBe("desk");
   });
 
   it("requests only one initial round under StrictMode", async () => {
@@ -182,11 +194,12 @@ describe("child shell", () => {
     });
     render(<StrictMode><App /></StrictMode>);
     await act(async () => Promise.resolve());
+    fireEvent.click(screen.getByRole("button", { name: "Puzzle Tower" }));
     fireEvent.click(screen.getByRole("button", { name: "Look & Guess, available" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(window.jaitra!.getQuestion).toHaveBeenCalledOnce();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.getByRole("heading", { name: "Choose an app" })).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Mimo’s Island" })).toBeVisible();
     expect(screen.queryByRole("alertdialog")).toBeNull();
   });
 
@@ -194,7 +207,18 @@ describe("child shell", () => {
     window.jaitra!.getSnapshot = vi.fn().mockRejectedValue(new Error("offline"));
     render(<App />);
     await act(async () => Promise.resolve());
+    window.jaitra!.fullscreen = vi.fn(async (value?: boolean) => value ?? true);
     fireEvent.click(screen.getByRole("button", { name: "Setup" }));
+    fireEvent.keyDown(screen.getByText("Open setup"), { key: "Enter" });
+    await act(async () => vi.advanceTimersByTimeAsync(2000));
+    fireEvent.click(screen.getByText("Switch to windowed"));
+    await act(async () => Promise.resolve());
+    expect(screen.getByText("Switch to fullscreen")).toBeVisible();
+    const mode = screen.getByLabelText(/Default to room mode/);
+    fireEvent.click(mode);
+    expect(document.documentElement.dataset.mode).toBe("room");
+    fireEvent.click(mode);
+    expect(document.documentElement.dataset.mode).toBe("desk");
     await act(async () => Promise.resolve());
     expect(screen.getByRole("dialog", { name: "Voice & camera setup" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Test camera" })).toBeVisible();

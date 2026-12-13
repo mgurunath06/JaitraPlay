@@ -26,11 +26,14 @@ class ActivityDescriptor(StrictModel):
     title: str
     description: str
     icon: str
+    requires_room_mode: bool = Field(default=False, alias="requiresRoomMode")
     availability: Literal["AVAILABLE", "COMING_SOON"]
 
 
 class QuestionRequest(StrictModel):
+    fresh: bool = False
     previous_prompt: str | None = Field(default=None, alias="previousPrompt", max_length=200)
+    weekly_letters: str = Field(default="", alias="weeklyLetters", pattern="^[a-z]{0,26}$")
     needed_hint: bool = Field(default=False, alias="neededHint")
     recent_prompts: list[str] = Field(default=[], alias="recentPrompts", max_length=10)
     topic: Literal["riddles", "objects", "colours", "geography", "patterns"] | None = None
@@ -43,6 +46,7 @@ class QuestionChoice(StrictModel):
 
 
 class GeneratedQuestion(StrictModel):
+    visit: str | None = None
     activity_id: str = Field(alias="activityId")
     prompt: str = Field(min_length=1, max_length=180)
     hint: str = Field(min_length=1, max_length=140)

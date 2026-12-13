@@ -2,12 +2,12 @@ import type { PersonProfile } from "./types";
 import type { Face } from "./faces";
 import { distance } from "./tracker";
 
-export async function peopleRequest(action: "get" | "save" | "delete", payload?: PersonProfile | string): Promise<unknown> {
+export async function peopleRequest(action: "get" | "save" | "rename" | "delete", payload?: Pick<PersonProfile, "id" | "name" | "relationship"> | string): Promise<unknown> {
   if (window.jaitra?.people) return window.jaitra.people(action, payload);
   if (!import.meta.env.DEV) throw new Error("App bridge unavailable");
   const response = await fetch(`/api/v1/identity/people${action === "delete" ? `/${encodeURIComponent(String(payload))}` : ""}`, {
-    method: action === "get" ? "GET" : action === "save" ? "PUT" : "DELETE",
-    headers: { "Content-Type": "application/json" }, body: action === "save" ? JSON.stringify(payload) : undefined,
+    method: action === "get" ? "GET" : action === "rename" ? "PATCH" : action === "save" ? "PUT" : "DELETE",
+    headers: { "Content-Type": "application/json" }, body: action === "save" || action === "rename" ? JSON.stringify(payload) : undefined,
     signal: AbortSignal.timeout(5000), cache: "no-store",
   });
   if (!response.ok) throw new Error("Could not access saved people");

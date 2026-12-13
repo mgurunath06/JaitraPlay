@@ -1,0 +1,107 @@
+.garden {
+  text-align: center;
+  font-size: clamp(32px, 4vh, 62px);
+  user-select: none;
+  background: linear-gradient(#eefaff, #fff9dc);
+}
+.garden header,
+.garden-row,
+.garden-objects {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 16px;
+}
+.garden header {
+  justify-content: space-between;
+  margin-bottom: 2vh;
+}
+.garden button {
+  min-width: 120px;
+  min-height: 120px;
+  border: 0;
+  border-radius: 32px;
+  background: white;
+  color: #503697;
+  box-shadow: 0 7px #c5b9ed;
+  font-size: 64px;
+  font-weight: bold;
+  touch-action: none;
+  cursor: pointer;
+}
+.garden button:focus-visible,
+.garden button:hover {
+  outline: 6px solid #ffbd31;
+}
+.garden button:disabled {
+  background: #def6e9;
+  box-shadow: none;
+}
+.garden button span,
+.garden span.garden-demo {
+  position: relative;
+  display: inline-block;
+  pointer-events: none;
+}
+.garden-path {
+  display: inline-block;
+  width: min(50vh, 70%);
+  vertical-align: middle;
+  touch-action: none;
+  cursor: crosshair;
+}
+.garden-bin {
+  margin: 4vh auto 0;
+  width: 65%;
+  background: #ffeab7;
+  font-size: 10vh;
+  border-radius: 80px;
+}
+.garden-objects {
+  font-size: min(7vw, 9vh);
+  min-height: 12vh;
+  background: #dcf3de;
+  border-radius: 48px;
+  margin-bottom: 1vh;
+}
+.garden .garden-big {
+  display: block;
+  margin: 3vh auto;
+  font-size: min(18vw, 26vh);
+  padding: 2vh;
+}
+.garden-hand {
+  position: absolute;
+  bottom: 0;
+  right: -20%;
+  z-index: 4;
+  font-size: 7vw;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .garden:not([data-still="true"]) .garden-demo,
+  .garden-hand:not([data-still="true"]) {
+    animation: garden-wave 1s ease-in-out infinite alternate;
+    transform-origin: center;
+    transform-box: fill-box;
+  }
+  .garden:not([data-still="true"]) .garden-spin {
+    animation: garden-roll 1.1s ease-in-out;
+  }
+}
+@keyframes garden-wave {
+  from {
+    transform: rotate(-14deg);
+  }
+  to {
+    transform: rotate(14deg) scale(1.1);
+  }
+}
+@keyframes garden-roll {
+  50% {
+    transform: translateY(-12%) scale(0.65) rotate(180deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}

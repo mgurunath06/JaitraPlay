@@ -54,6 +54,11 @@ class VoiceService:
             # A missing package/model must not prevent touch-based games from starting.
             self.available = False
 
+    def stop(self) -> None:
+        with self._lock:
+            self.available = False
+            self._model = None
+
     def transcribe(self, encoded: str, sample_rate: int, phrases: list[str] | None = None) -> str:
         started = time.monotonic()
         log_event(

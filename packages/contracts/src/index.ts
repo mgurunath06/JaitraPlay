@@ -25,12 +25,14 @@ export interface StateSnapshot {
       title: string;
       description: string;
       icon: string;
+      requiresRoomMode?: boolean;
       availability: "AVAILABLE" | "COMING_SOON";
     }>;
   };
 }
 
 export interface GeneratedQuestion {
+  visit?: string | null;
   activityId: string;
   prompt: string;
   hint: string;
@@ -45,6 +47,8 @@ export interface GeneratedQuestion {
 export type RiddleTopic = "riddles" | "objects" | "colours" | "geography" | "patterns";
 
 export interface QuestionRequest {
+  fresh?: boolean;
+  weeklyLetters?: string;
   previousPrompt: string | null;
   neededHint: boolean;
   recentPrompts: string[];

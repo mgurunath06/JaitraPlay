@@ -1,0 +1,141 @@
+﻿<!doctype html><script type="module">
+async function run() {
+  const img = new Image();
+  img.src = "/portrait";
+  await img.decode();
+  const canvas = new OffscreenCanvas(640,480);
+  const ctx = canvas.getContext("2d", {willReadFrequently:true});
+  const worker = new Worker("/camera/face-worker.js");
+  function send(data, transfer = []) {
+    return new Promise((resolve,reject) => {
+      worker.onmessage = ({data}) => data.type === "error" ? reject(Error(data.message)) : resolve(data);
+      worker.onerror = e => reject(Error(e.message));
+      worker.postMessage(data,transfer);
+    });
+  }
+  async function post(path,crops) {
+    const res = await fetch("/api/v1/identity/"+path,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify(path==="embed"?{crops}:{name:"Jaitra",crops})});
+    if (!res.ok) throw Error(await res.text());
+    return res.json();
+  }
+
+  const params = new URLSearchParams(location.search);
+  const short = params.get("short") === "1";
+  const burst = params.get("burst");
+  const ready = send({type:"init", warmHands:!!burst || params.get("hands")==="1", cpuOnly:params.get("cpu")==="1"});
+  const fixtures = [];
+  if (burst || params.get("hands") === "1") {
+    for (const [file,name] of [["thumb_up","thumbs up"],["victory","victory"],["pointing_up","pointing up"]]) {
+      if (burst && file !== burst) continue;
+      const image = new Image();
+      image.src = "/hand/"+file;
+      await image.decode();
+      fixtures.push({image,name});
+    }
+  }
+  function drawHand({image}) {
+    const scale = Math.min(226/image.width, 460/image.height);
+    ctx.drawImage(image,0,80,image.width*scale,image.height*scale);
+  }
+  const module = fixtures.length && await import("/gestures.js");
+  const {backend} = await ready;
+  let handBackend;
+  if (burst) {
+    const gate = new module.GestureGate();
+    const onset = performance.now();
+    let count = 0, hits = 0, latency, label;
+    window.addEventListener("jaitra:gesture", ({detail}) => {
+      if (detail.name === fixtures[0].name) latency = detail.timestamp-onset;
+    });
+    do {
+      const capture = performance.now();
+      ctx.fillStyle="#999";
+      ctx.fillRect(0,0,640,480);
+      ctx.drawImage(img,228,128,184,224);
+      drawHand(fixtures[0]);
+      const frame = canvas.transferToImageBitmap();
+      const data = await send({type:"frame",time:capture,frame},[frame]);
+      handBackend = data.handBackend;
+      const items = module.candidates(data.result,data.faces,640,480);
+      if (items.some(item=>item.name===fixtures[0].name)) hits++;
+      label = gate.update(items,capture);
+      count++;
+    } while (performance.now()-onset < 430);
+    return {backend,handBackend,burst,hits,count,label,latency,fps:count*1000/(performance.now()-onset),replay:[]};
+  }
+  const scores = {}, delays = [];
+  const replay = [];
+  const timings = [];
+  let provider, changes=0, jitter=0, last, start, count=0;
+  for (let i=0; count<(short ? 36 : 1800); i++) {
+    const time = 1+i*1000/30;
+    ctx.fillStyle="#999";
+    ctx.fillRect(0,0,640,480);
+    ctx.drawImage(img,228+Math.round(2*Math.sin(i*7)),128+Math.round(2*Math.cos(i*3)),184,224);
+    if (fixtures.length) drawHand(fixtures[0]);
+    const frame = canvas.transferToImageBitmap();
+    const {faces,handBackend:delegate} = await send({type:"frame",time,frame,room:!fixtures.length},[frame]);
+    handBackend = delegate;
+    const face = faces[0];
+    if (short && face) replay.push([face.x,face.y,face.w,face.h]);
+    if (!face && !start) throw Error("No face in fixture");
+    if (face?.crop) {
+      if (!i) {
+        await post("people/jaitra/enroll",Array(5).fill(face.crop));
+        if (short) await fetch("/fixture",{method:"POST",body:face.crop});
+      }
+      const before = performance.now();
+      const {results:[match]} = await post("embed",[face.crop]);
+      if (start) timings.push(performance.now()-before);
+      provider = match.provider;
+      worker.postMessage({type:"vote",id:face.id,time,name:match.name});
+    }
+    if (!start && face?.name==="Jaitra") start=performance.now();
+    if (!start && i>60) throw Error("No initial lock");
+    if (start) {
+      if (count && last!==face?.name) changes++;
+      last=face?.name;
+      jitter+= (face?.jitter||0)**2;
+      count++;
+    }
+  }
+  const fps = count*1000/(performance.now()-start);
+  if (fixtures.length) {
+    const {GestureGate,candidates} = module;
+    let expected, onset, hit;
+    window.addEventListener("jaitra:gesture", ({detail}) => {
+      if (!hit && detail.name === expected) {
+        hit = true;
+        delays.push(detail.timestamp-onset);
+      }
+    });
+    let previous = 1+ (count+100)*1000/30;
+    for (let i=0;i<21;i++) {
+      const fixture = fixtures[i%fixtures.length];
+      expected = fixture.name;
+      const gate = new GestureGate();
+      hit = false;
+      onset = performance.now();
+      for (let j=0;j<14;j++) {
+        const wait = onset+j*1000/30-performance.now();
+        if (wait>0) await new Promise(resolve=>setTimeout(resolve,wait));
+        const capture = performance.now();
+        ctx.fillStyle="#999";
+        ctx.fillRect(0,0,640,480);
+        ctx.drawImage(img,228,128,184,224);
+        drawHand(fixture);
+        const frame = canvas.transferToImageBitmap();
+        const {result,faces} = await send({type:"frame",time:previous+capture,frame},[frame]);
+        gate.update(candidates(result,faces,640,480),capture);
+        if (hit) break;
+      }
+      scores[expected] = (scores[expected] || 0) + Number(hit);
+    }
+  }
+  return {backend,handBackend,scores,gestureSamples:delays.length,
+    gestureP95:delays.sort((a,b)=>a-b)[Math.ceil(.95*delays.length)-1],provider,fps,count,replay,changes,rmsPx:Math.sqrt(jitter/count),
+    p95:timings.sort((a,b)=>a-b)[Math.ceil(.95*timings.length)-1],samples:timings.length};
+}
+fetch("/done",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(await run().catch(e=>({error:String(e)})))});
+</script>

@@ -6,7 +6,7 @@ import { identifyPerson, peopleRequest, suggestPerson } from "./people";
 import { speakMimo } from "../components/mimo";
 import { LIVE_FACE_CONFIG } from "./config";
 
-const relationships: PersonProfile["relationship"][] = ["father", "mother", "sibling", "grandparent", "relative", "friend", "caregiver", "other"];
+import { blank, metadata, related, Relationship } from "./Relationship";
 export function PeoplePanel({ people, running, video, frame, childProfile, onNamedTracks }: { people: Person[]; running: boolean; video: RefObject<HTMLVideoElement | null>; frame: RefObject<HTMLCanvasElement | null>; childProfile?: IdentityProfile | null; onNamedTracks: (names: Record<number, string>) => void }) {
   const livePeople = useRef(people); livePeople.current = people;
   const [profiles, setProfiles] = useState<PersonProfile[]>([]);
@@ -17,7 +17,7 @@ export function PeoplePanel({ people, running, video, frame, childProfile, onNam
   const retryAfter = useRef(new Map<number, number>());
   const [ready, setReady] = useState(false);
   const [name, setName] = useState("");
-  const [relationship, setRelationship] = useState<PersonProfile["relationship"]>("father");
+  const [relation, setRelation] = useState(related(blank,"father"));
   const [editing, setEditing] = useState<string>("");
   const [selected, setSelected] = useState<number | null>(null);
   const [rejected, setRejected] = useState<number[]>([]);
@@ -108,7 +108,7 @@ export function PeoplePanel({ people, running, video, frame, childProfile, onNam
     const existing = approved ?? profiles.find(p => p.id === editing);
     const descriptors = [...(existing?.descriptors ?? []), ...samples].slice(-48);
     if (!(approved?.name ?? name).trim() || descriptors.length < 1) { setStatus("Enter a name and capture a clear face view."); return; }
-    const profile: PersonProfile = { id: existing?.id || crypto.randomUUID(), name: approved?.name ?? name.trim(), relationship: approved?.relationship ?? relationship, descriptors, version: 1, model: "face-api-1.7.15-recognition" };
+    const profile: PersonProfile = { id: existing?.id || crypto.randomUUID(), name: approved?.name ?? name.trim(), relationship: (approved ?? relation).relationship, nickname: (approved ?? relation).nickname, side: (approved ?? relation).side, descriptors, version: 1, model: "face-api-1.7.15-recognition" };
     setBusy(true);
     try { await peopleRequest("save", profile);
       // Publish the explicit confirmation immediately only while the same face is still on this track.
@@ -124,6 +124,7 @@ export function PeoplePanel({ people, running, video, frame, childProfile, onNam
     finally { setBusy(false); }
   };
   const father = Object.values(recognized).filter(p => p.relationship === "father");
+  const fatherName = (father.length===1 && father[0].nickname?.trim()) || "Dad";
   return <fieldset className="people-panel" disabled={busy}>
     <legend>Frozen faces to name</legend>
     <p>Each new face appears here while the live video keeps running. Name it and choose its relationship to Jaitra. After saving, its name appears on the tracked face in the video.</p>
@@ -134,7 +135,7 @@ export function PeoplePanel({ people, running, video, frame, childProfile, onNam
         <button disabled={!ready} onClick={() => void save(suggestion.profile)}>Approve: this is {suggestion.profile.name}</button>
       </div>}
       <label>Correct identity <select value={editing} onChange={e => {
-        const p = profiles.find(p => p.id === e.target.value); setEditing(p?.id ?? ""); setName(p?.name ?? ""); setRelationship(p?.relationship ?? "father");
+        const p = profiles.find(p => p.id === e.target.value); setEditing(p?.id ?? ""); setName(p?.name ?? ""); setRelation(p ? metadata(p) : related(blank,"father"));
       }}><option value="">Someone new — enter name below</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.name} — {p.relationship}</option>)}</select></label>
       <button onClick={() => { if (selected !== null) setRejected(current => [...current, selected]); setPortrait(""); resetCapture(); setSelected(null); }}>Not a person / discard face</button>
       <button onClick={() => { if (selected !== null) { reviewed.current.delete(selected); retryAfter.current.set(selected, Date.now() + 3000); } setPortrait(""); resetCapture(); setSelected(null); setStatus("Skipped. A fresh view of this face can be offered again shortly."); }}>Try another view shortly</button>
@@ -142,10 +143,10 @@ export function PeoplePanel({ people, running, video, frame, childProfile, onNam
     {pending.length > 0 && <div aria-label="Faces waiting for review"><p>{pending.length} more captured {pending.length === 1 ? "face" : "faces"} waiting for review. The live video continues.</p>{pending.map(p => <img key={p.trackId} src={p.portrait} alt="Queued face awaiting review" width={96} />)}</div>}
     {!ready && <button onClick={() => void load()}>Retry loading people</button>}
     {!portrait && <label>Saved person <select value={editing} onChange={e => {
-      const p = profiles.find(p => p.id === e.target.value); setEditing(p?.id ?? ""); setName(p?.name ?? ""); setRelationship(p?.relationship ?? "father"); resetCapture(); setSelected(null); setPortrait("");
+      const p = profiles.find(p => p.id === e.target.value); setEditing(p?.id ?? ""); setName(p?.name ?? ""); setRelation(p ? metadata(p) : related(blank,"father")); resetCapture(); setSelected(null); setPortrait("");
     }}><option value="">New person</option>{profiles.map(p => <option key={p.id} value={p.id}>{p.name} — {p.relationship} ({p.descriptors.length} views)</option>)}</select></label>}
     <label>Name <input maxLength={64} value={name} onChange={e => setName(e.target.value)} /></label>
-    <label>Relationship to Jaitra <select value={relationship} onChange={e => setRelationship(e.target.value as PersonProfile["relationship"])}>{relationships.map(r => <option key={r}>{r}</option>)}</select></label>
+    <Relationship person={relation} change={setRelation}/>
     {running && people.filter(p => recognized[p.id]).map(p => <div key={p.id}>
       <button aria-pressed={selected === p.id} disabled={rejected.includes(p.id)} onClick={() => { setSelected(selected === p.id ? null : p.id); resetCapture(); }}>Select {recognized[p.id].name} ({recognized[p.id].relationship})</button>
       <button onClick={() => { setRejected(current => current.includes(p.id) ? current.filter(id => id !== p.id) : [...current, p.id]); if (selected === p.id) { setSelected(null); resetCapture(); } }}>{rejected.includes(p.id) ? "Restore selection" : "Not a person / ignore"}</button>
@@ -183,7 +184,7 @@ export function PeoplePanel({ people, running, video, frame, childProfile, onNam
     <button onClick={resetCapture} disabled={!samples.length}>Discard captured views</button>
     <button disabled={!ready || !name.trim() || (!editing && samples.length < 1)} onClick={() => void save()}>Save person and relationship</button>
     {editing && <button onClick={async () => { setBusy(true); try { await peopleRequest("delete", editing); setProfiles(current => current.filter(p => p.id !== editing)); setEditing(""); setName(""); resetCapture(); setStatus("Saved person deleted."); } catch { setStatus("Delete failed. Retry."); } finally { setBusy(false); } }}>Forget this person</button>}
-    <button disabled={father.length !== 1 || !running} onClick={() => speakMimo("Jaitra, go to Father.")}>Say “Jaitra, go to Father”</button>
+    <button disabled={father.length !== 1 || !running} onClick={() => speakMimo("Jaitra, go to "+fatherName+".")}>Say “Jaitra, go to {fatherName}”</button>
     <p>Recognition needs three matching observations. Ignored selections apply to the current track; new tracks need review. Manual face crops save descriptors only. Uncertain or missing people are not used for the Father prompt.</p>
     <p role="status">{status}</p>
   </fieldset>;

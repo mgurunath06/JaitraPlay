@@ -1,10 +1,12 @@
 import importlib.util
-import subprocess
 import sys
 import wave
 from array import array
 from pathlib import Path
 from types import ModuleType
+from unittest.mock import Mock
+
+import pytest
 
 
 def load_script(repository_root: Path) -> ModuleType:
@@ -38,14 +40,23 @@ def test_voice_sample_reports_format_levels_and_clipping(
 
 
 def test_channel_probe_uses_reported_maximum(
-    repository_root: Path, monkeypatch
+    repository_root: Path, tmp_path: Path, monkeypatch
 ) -> None:
     module = load_script(repository_root)
-    monkeypatch.setattr(
-        module.subprocess, "run",
-        lambda *_args, **_kwargs: subprocess.CompletedProcess([], 0, "", "CHANNELS: [1 4]\n"),
+    device = Mock()
+    device.query_devices.return_value = {
+        "max_input_channels": 4, "default_samplerate": 16000, "name": "EMEET",
+    }
+    device.rec.return_value = array("h", [0] * 640)
+    monkeypatch.setitem(sys.modules, "sounddevice", device)
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path))
+    monkeypatch.setattr(sys, "argv", ["capture", "--device", "2"])
+    assert module.main() == 0
+    device.rec.assert_called_once_with(
+        160000, samplerate=16000, device=2, channels=4, dtype="int16", blocking=True
     )
-    assert module.detect_channels("plughw:EMEET") == 4
+    with wave.open(str(next(tmp_path.rglob("*.wav"))), "rb") as recorded:
+        assert recorded.getnchannels() == 4
 
 
 def test_diagnostic_transcription_streams_bounded_chunks(
@@ -83,3 +94,22 @@ def test_diagnostic_transcription_streams_bounded_chunks(
 
     assert load_script(repository_root).transcribe_channels(sample, model) == ["blue circle"]
     assert chunks == [8000, 8000, 2000]
+
+
+def test_capture_defaults_and_windows_devices(repository_root: Path) -> None:
+    parse_args = load_script(repository_root).parse_args
+    args = parse_args([])
+    assert (args.device, args.channels, args.seconds) == (None, 0, 10)
+    assert parse_args(["--device", "0"]).device == 0
+    args = parse_args(["--device", "EMEET USB", "--seconds", "5", "--channels", "2"])
+    assert (args.device, args.channels, args.seconds) == ("EMEET USB", 2, 5)
+
+
+@pytest.mark.parametrize("flag,value", [
+    ("--seconds", "4"), ("--seconds", "31"), ("--channels", "9"), ("--device", "-1"),
+])
+def test_invalid_capture_arguments(flag: str, value: str, repository_root: Path) -> None:
+    parse_args = load_script(repository_root).parse_args
+    with pytest.raises(SystemExit) as error:
+        parse_args([flag, value])
+    assert error.value.code == 2

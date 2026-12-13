@@ -8,7 +8,6 @@ export function loadFaces(): Promise<void> {
   ready ??= (async () => {
     // The bundled runtime exposes these APIs; its published declaration omits them.
     const tf = faceapi.tf as unknown as { setBackend(name: string): Promise<boolean>; ready(): Promise<void> };
-    await tf.setBackend("cpu");
     await tf.ready();
     const root = new URL("camera/vendor/", new URL(import.meta.env.BASE_URL, window.location.href)).href;
     await Promise.all([faceapi.nets.tinyFaceDetector.loadFromUri(root), faceapi.nets.faceLandmark68Net.loadFromUri(root), faceapi.nets.faceRecognitionNet.loadFromUri(root)]);

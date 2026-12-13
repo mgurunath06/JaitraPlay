@@ -1,3 +1,13 @@
+import { learning } from "./learning";
+import { Workshop } from "../road/Workshop";
+import { Studio, studioGames } from "../studio/Studio";
+import { GardenGame, miniGames } from "./GardenGame";
+import { Express } from "../rail/Express";
+import { RoadTrip } from "../road/RoadTrip";
+import { IslandScene } from "./IslandScene";
+import { places, playlist, stickers, type Sticker } from "./island";
+import { readSettings } from "../setup/settings";
+import "./island.css";
 import { clearMimoAnswer, quietMimo, speakMimo } from "../components/mimo";
 import { useEffect, useRef, useState } from "react";
 import { PlayApp, type PlayableActivity } from "./PlayApp";
@@ -7,6 +17,16 @@ import { MemoryApp } from "./MemoryApp";
 import { LettersWorld } from "./LettersWorld";
 import { GrownUpGate } from "./GrownUpGate";
 import { readGrownUpSettings } from "./grownUpSettings";
+
+// Serialize focus changes across quick exits, remounts and the next game.
+let focusQueue = Promise.resolve();
+function setGameFocus(active: boolean) {
+  focusQueue = focusQueue.then(async () => {
+    if (window.jaitra?.gameFocus) await window.jaitra.gameFocus(active);
+    else await fetch("/api/v1/game-focus?active=" + active, { method: "POST" });
+  }).catch(() => undefined); // Games also work when the core is offline.
+  return focusQueue;
+}
 
 interface Activity extends PlayableActivity {
   activityId: string;
@@ -18,81 +38,167 @@ interface Activity extends PlayableActivity {
 
 const LETTER_IDS = new Set(["air_writing", "body_letters", "sound_hunt", "co_reading", "two_letter_words", "letter_labels", "word_cards"]);
 const ABC_ACTIVITY: Activity = { activityId: "abc_play", title: "ABC Play", description: "Find letters, hear sounds and build words.", icon: "🔤", availability: "AVAILABLE" };
-const SHELF_SECTIONS = [
-  { id: "guessing", title: "Guessing Games", icon: "✨", games: ["picture_guess", "memory_cards", "riddle_guess"] },
-  { id: "letters", title: "Letters & Numbers", icon: "🔤", games: ["abc_play", "counting_numbers", "shapes_sorting"] },
-  { id: "songs", title: "Songs & Kindness", icon: "🎵", games: ["rhyme_time", "good_manners", "animal_sounds"] },
-  { id: "stories", title: "Stories & Time", icon: "📖", games: ["storybook", "tell_time", "daily_routine"] },
-];
-
 export function Hub({ activities, voiceAvailable = false, onPlayingChange, onStoryReadingChange, homeRequest }: { activities: Activity[]; voiceAvailable?: boolean; onPlayingChange: (playing: boolean) => void; onStoryReadingChange?: (reading: boolean) => void; homeRequest: number }) {
   const [selected, setSelected] = useState<Activity | null>(null);
+  const playing = !!selected;
+  const [gameReady, setGameReady] = useState(false);
+  useEffect(() => {
+    let current = true;
+    void Promise.all([setGameFocus(playing), playing ? learning().catch(() => {}) : undefined]).then(() => {
+      if (current) setGameReady(playing);
+    });
+    return () => {
+      current = false;
+      if (playing) {
+        setGameReady(false);
+        void setGameFocus(false);
+      }
+    };
+  }, [playing]);
   const [grownUpSettings, setGrownUpSettings] = useState(readGrownUpSettings);
   const lastSpoken = useRef({ id: "", time: 0 });
   const letterActivities = activities.filter(activity => LETTER_IDS.has(activity.activityId));
-  const shelfActivities = activities.filter(activity => !LETTER_IDS.has(activity.activityId));
-  if (letterActivities.length && !shelfActivities.some(activity => activity.activityId === "abc_play")) shelfActivities.push(ABC_ACTIVITY);
-  const sections = SHELF_SECTIONS.map(section => ({ ...section, activities: section.games.map(id => shelfActivities.find(activity => activity.activityId === id)).filter((activity): activity is Activity => Boolean(activity)) }));
-  const visibleSections = sections.filter(section => !grownUpSettings.hiddenSections.includes(section.id)).map(section => ({ ...section, activities: section.activities.filter(activity => !grownUpSettings.hiddenGames.includes(activity.activityId)) })).filter(section => section.activities.length);
-  const visibleCount = visibleSections.reduce((count, section) => count + section.activities.length, 0);
+  const [place, visit] = useState("");
+  const [target, fly] = useState(-1);
+  const landing = useRef<number | undefined>(undefined);
+  useEffect(() => () => clearTimeout(landing.current), []);
+  function travel(index: number) {
+    clearTimeout(landing.current);
+    const p = open[index];
+    fly(index);
+    speakMimo(p.id === "rail" ? "Road and Rail Town! Drive, wash your car, build a track, or tap the moon for a night ride!" : p.title);
+    if (setup.reducedMotion || !window.WebGL2RenderingContext) visit(p.id);
+    else landing.current = window.setTimeout(() => visit(p.id), 550);
+  }
+  const [book, setBook] = useState<Sticker[]>([]);
+  const [offline, setOffline] = useState(false);
+  const [adventure, setAdventure] = useState(false);
+  const [trip, setTrip] = useState<Activity[]>([]);
+  const [earned, setEarned] = useState(false);
+  const [setup, setSetup] = useState(readSettings);
+  const [day, setDay] = useState(() => new Date().toLocaleDateString("sv-SE"));
+  const version = useRef(0);
+  useEffect(() => {
+    const refresh = () => setSetup(readSettings());
+    const tick = window.setInterval(() => setDay(new Date().toLocaleDateString("sv-SE")), 60000);
+    window.addEventListener("jaitra:settings-changed", refresh);
+    return () => { clearInterval(tick); window.removeEventListener("jaitra:settings-changed", refresh); };
+  }, []);
+  function sync(id?: string) {
+    const request = ++version.current;
+    void stickers(id).then(data => {
+      if (request === version.current) { setBook(data); setOffline(false); }
+    }).catch(() => { if (request === version.current) setOffline(true); });
+  }
+  useEffect(() => { sync(); }, [day]);
+  useEffect(() => {
+    if (!selected) return;
+    const complete = () => { sync(selected.activityId); setEarned(true); };
+    window.addEventListener("jaitra:round-complete", complete);
+    return () => window.removeEventListener("jaitra:round-complete", complete);
+  }, [selected]);
+  const total = book.reduce((n, item) => n + item.amount, 0);
+  const catalog: Activity[] = letterActivities.length ? [...activities, ABC_ACTIVITY] : [...activities];
+  for (const [activityId, title, icon] of [["wash","Car Wash","🧽"],["builder","Build a Track","🛤️"],["night","Night Drive","🌙"]])
+    catalog.push({ activityId, title, icon, description:"", availability:"AVAILABLE" });
+  catalog.push({ activityId:"road_trip", title:"GO!", icon:"🚙", description:"", availability:"AVAILABLE" });
+  catalog.push({ activityId:"jaitra_express", title:"Jaitra Express", icon:"🚂", description:"", availability:"AVAILABLE" });
+  catalog.push({activityId:"thumbs_quiz", title:"Thumbs Quiz", icon:"👍", description:"", availability:"AVAILABLE"});
+  catalog.push(...miniGames, ...studioGames);
+  const sections = places.map(p => ({ ...p, activities: catalog.filter(a => p.games.includes(a.activityId)) }));
+  function visible(a: Activity) {
+    if (grownUpSettings.hiddenGames.includes(a.activityId)) return false;
+    if (!LETTER_IDS.has(a.activityId)) return true;
+    return ["letter_labels", "word_cards"].includes(a.activityId) ? grownUpSettings.physicalLetters : grownUpSettings.advancedInput;
+  }
+  const open = sections.filter(p => !grownUpSettings.hiddenSections.includes(p.id))
+    .map(p => ({ ...p, activities: p.activities.filter(visible) }));
+  const current = open.find(p => p.id === place);
+  const eligible = open.flatMap(p => p.activities).filter(a => !a.requiresRoomMode && a.availability === "AVAILABLE");
+  const today = playlist(eligible.map(a => a.activityId), book, setup.weeklyFocus ?? "", day)
+    .map(id => eligible.find(a => a.activityId === id)!);
   const announce = (activity: Activity) => {
     const now = Date.now();
     if (lastSpoken.current.id === activity.activityId && now - lastSpoken.current.time < 900) return;
     lastSpoken.current = { id: activity.activityId, time: now };
     speakMimo(activity.title);
   };
-
-  useEffect(() => { onPlayingChange(Boolean(selected)); return () => onPlayingChange(false); }, [selected, onPlayingChange]);
-  useEffect(() => { setSelected(null); quietMimo(); clearMimoAnswer(); }, [homeRequest]);
-  if (selected) {
-    if (selected.activityId === "abc_play") return <LettersWorld activities={letterActivities} settings={grownUpSettings} voiceAvailable={voiceAvailable} onBack={() => { quietMimo(); setSelected(null); }} />;
-    if (selected.activityId === "tell_time") return <ClockApp voiceAvailable={voiceAvailable} onBack={() => { quietMimo(); setSelected(null); }} />;
-    if (selected.activityId === "storybook") {
-      return <StorybookApp voiceAvailable={voiceAvailable} onReadingChange={onStoryReadingChange} onBack={() => { quietMimo(); setSelected(null); }} />;
-    }
-    if (selected.activityId === "memory_cards") return <MemoryApp onBack={() => { quietMimo(); setSelected(null); }} />;
-    return <PlayApp voiceAvailable={voiceAvailable} activity={selected} onBack={() => { quietMimo(); clearMimoAnswer(); setSelected(null); }} />;
+  function home() {
+    clearTimeout(landing.current); quietMimo(); clearMimoAnswer(); setSelected(null); setAdventure(false); setTrip([]); setEarned(false); visit(""); fly(-1);
   }
-
-  return (
-    <section className="panel hub" aria-labelledby="games-title">
-      <div className="hub-heading">
-        <div>
-          <p className="eyebrow">Mimo’s playroom</p>
-          <h1 id="games-title">Choose an app</h1>
-        </div>
-        <span className="app-count" aria-label={`${visibleCount} apps`}>
-          {visibleCount} apps
-        </span>
+  function start(list: Activity[]) {
+    clearTimeout(landing.current); clearMimoAnswer(); announce(list[0]); setTrip(list.slice(1)); setSelected(list[0]); setEarned(false);
+  }
+  useEffect(() => { onPlayingChange(Boolean(selected || place)); return () => onPlayingChange(false); }, [selected, place, onPlayingChange]);
+  useEffect(home, [homeRequest]);
+  function game(a: Activity) {
+    if (!gameReady && (window.jaitra?.learning || miniGames.some(g=>g.activityId===a.activityId) ||
+        ["road_trip","jaitra_express","night","wash","builder"].includes(a.activityId))) return <p>Getting ready...</p>;
+    if (studioGames.some(g => g.activityId === a.activityId)) return <Studio key={a.activityId} id={a.activityId} home={home} />;
+    if (miniGames.some(g => g.activityId === a.activityId)) return <GardenGame key={a.activityId} id={a.activityId} home={home} />;
+    if (a.activityId === "jaitra_express") return <Express unlocked={total >= 6} home={home} />;
+    if (a.activityId === "wash" || a.activityId === "builder") return <Workshop wash={a.activityId === "wash"} home={home} unlocked={total >= 6} />;
+    if (a.activityId === "night") return <RoadTrip night unlocked={total >= 6} home={home} />;
+    if (a.activityId === "road_trip") return <RoadTrip unlocked={total >= 6} home={home} />;
+    if (a.activityId === "abc_play" || LETTER_IDS.has(a.activityId)) {
+      return <LettersWorld key={a.activityId} initial={a.activityId === "abc_play" ? undefined : a.activityId} activities={a.activityId === "abc_play" ? [] : [a]} settings={grownUpSettings} voiceAvailable={voiceAvailable} onBack={home} />;
+    }
+    if (a.activityId === "tell_time") return <ClockApp voiceAvailable={voiceAvailable} onBack={home} />;
+    if (a.activityId === "storybook") return <StorybookApp voiceAvailable={voiceAvailable} onReadingChange={onStoryReadingChange} onBack={home} />;
+    if (a.activityId === "memory_cards") return <MemoryApp onBack={home} />;
+    return <PlayApp key={a.activityId} voiceAvailable={voiceAvailable} activity={a} onBack={home} />;
+  }
+  const point = open[target];
+  const hidden = !!(place || selected);
+  return <>
+    <section className="island" hidden={hidden} data-still={setup.reducedMotion}>
+      <header><h1>Mimo’s Island</h1>
+        <button onClick={() => { clearTimeout(landing.current); visit("book"); }}>⭐ Sticker book · {total}</button>
+        <GrownUpGate settings={grownUpSettings} onChange={setGrownUpSettings} sections={sections.filter(p => p.games.length).map(p => ({ id: p.id, title: p.title, activities: p.activities.map(a => ({ id: a.activityId, title: a.title })) }))} />
+      </header>
+      <div className="sea">
+        <IslandScene paused={hidden} reduced={!!setup.reducedMotion} decorated={total >= 3} />
+        {open.map((p, index) => <button key={p.id} className="landmark" style={{ left: p.x + "%", top: p.y + "%" }}
+          onPointerEnter={() => fly(index)} onFocus={() => fly(index)} onClick={() => travel(index)}>
+          <span>{p.title}</span></button>)}
       </div>
-      <GrownUpGate settings={grownUpSettings} onChange={setGrownUpSettings} sections={sections.map(section => ({ id: section.id, title: section.title, activities: section.activities.map(activity => ({ id: activity.activityId, title: activity.title })) }))} />
-      {visibleSections.map(section => <section className="shelf-section" aria-labelledby={`shelf-${section.id}`} key={section.id}>
-        <h2 id={`shelf-${section.id}`}>{section.icon} {section.title}</h2>
-        <div className="activity-grid shelf-grid">{section.activities.map((activity, index) => {
-          const available = activity.availability === "AVAILABLE";
-          return (
-            <button
-              className={`activity-card activity-card-${index + 1}`}
-              key={activity.activityId}
-              type="button"
-              disabled={!available}
-              onFocus={() => announce(activity)}
-              onClick={() => { announce(activity); setSelected(activity); }}
-              aria-label={`${activity.title}, ${available ? "available" : "coming soon"}`}
-            >
-              <span className="activity-card-top">
-                <span className="activity-icon" aria-hidden="true">{activity.icon}</span>
-                <span className={`availability ${available ? "available" : "soon"}`}>
-                  {available ? "Open" : "Soon"}
-                </span>
-              </span>
-              <span className="activity-title">{activity.title}</span>
-              <span className="activity-description">{activity.description}</span>
-            </button>
-          );
-        })}</div>
-      </section>)}
-      {!visibleCount && <p className="shelf-empty">No games are showing. A grown-up can use ⚙️ to turn them on.</p>}
+      <footer><div><strong>Today with Mimo</strong><br />{today.map(a => a.title).join(" · ")}</div>
+        {!!today.length && <button onClick={() => { setAdventure(true); start(today); }}>▶ Play today’s adventure</button>}
+      </footer>
     </section>
-  );
+    {!hidden && !setup.reducedMotion && point && <style>{`.stage-hub .companion-wrap { position:relative; z-index:3; pointer-events:none; transform:translate(${6 + point.x * .76}vw,${(point.y - 50) * .65 - 6}vh) scale(.46); }`}</style>}
+    {selected ? game(selected) : place && <section className="panel destination" data-still={setup.reducedMotion}>
+      <button className="back-button game-back" onClick={home}>← Exit to home</button>
+      <h1>{current?.title ?? "Sticker book"}</h1>
+      {place === "book" ? <>
+        {offline && <p role="status">Sticker book offline. <button onClick={() => sync()}>Try again</button></p>}
+        <p>{total ? "You collected " + total + " stickers!" : "Finish a round to collect your first sticker!"}</p>
+        {total >= 3 && <p>🚩 Island flags unlocked!</p>}
+        {total >= 6 && <p>🚙 Ocean blue unlocked for Road & Rail Town!</p>}
+        <div className="island-cards">{book.map(item => {
+          const a = catalog.find(a => a.activityId === item.activity);
+          return <div className="stamp" key={item.activity}><b>{a?.icon ?? "⭐"}</b>{a?.title} × {item.amount}</div>;
+        })}</div>
+      </> : !current?.activities.length ? <p className="soon-island">
+        A grown-up can turn on more games in settings.
+      </p> : <div className="island-cards">{current.activities.map(a => {
+        const available = a.availability === "AVAILABLE";
+        if (a.activityId === "jaitra_express") return <button className="road-go" aria-label="Jaitra Express GO!" key={a.activityId} onClick={() => start([a])}>🚂 GO!</button>;
+        if (["wash","builder","night"].includes(a.activityId)) return <button className="road-go" aria-label={a.title} onFocus={() => announce(a)} onPointerEnter={() => announce(a)} key={a.activityId} onClick={() => start([a])}>{a.icon}</button>;
+        if (a.activityId === "road_trip") return <button className="road-go" key={a.activityId} onClick={() => start([a])}>🚙 GO!</button>;
+        const mic = !studioGames.some(g => g.activityId === a.activityId) && voiceAvailable && !miniGames.some(g => g.activityId === a.activityId) && !["memory_cards", "air_writing", "body_letters", "word_cards", "letter_labels", "abc_play"].includes(a.activityId);
+        return <button key={a.activityId} className="activity-card" disabled={!available}
+          aria-label={a.title + (available ? ", available" : ", coming soon")}
+          onPointerEnter={() => announce(a)} onFocus={() => announce(a)} onClick={() => start([a])}>
+          <b>{a.icon}</b><strong>{a.title}</strong><small>{a.description}</small>
+          <span>{a.requiresRoomMode ? "🧍" : "🖱️"}{["air_writing", "body_letters"].includes(a.activityId) && " ✋"}{mic && " 🎤"}</span>
+        </button>;
+      })}</div>}
+    </section>}
+    {selected && earned && <aside className="island-reward" aria-live="polite">
+      {offline ? "Sticker book offline" : "⭐ Sticker!"}
+      {adventure && !trip.length && <button onClick={home}>Adventure complete! Back to Mimo’s Island</button>}
+      {!!trip.length && <button onClick={() => start(trip)}>Next stop · {trip[0].title} →</button>}
+    </aside>}
+  </>;
 }

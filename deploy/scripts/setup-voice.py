@@ -1,18 +1,22 @@
 """Download the official English Vosk model. Run from any directory with Python 3."""
 
+import os
 import shutil
 import tempfile
 import urllib.request
 import zipfile
 from pathlib import Path
 
-root = Path(__file__).resolve().parents[2]
+root = Path(os.environ["LOCALAPPDATA"]) / "JaitraPlay"
 model_name = "vosk-model-small-en-us-0.15"
-target = root / ".local/models" / model_name
-if target.is_dir():
+target = root / "models" / model_name
+if (target / "am/final.mdl").is_file():
     print(f"Model already installed: {target}")
+elif target.exists():
+    raise SystemExit(f"Incomplete model at {target}. Move it aside before retrying.")
 else:
-    with tempfile.TemporaryDirectory() as temp:
+    target.parent.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=target.parent) as temp:
         archive = Path(temp) / "model.zip"
         print("Downloading the official English speech model (about 40 MB)...", flush=True)
         with (
@@ -28,7 +32,8 @@ else:
                 if not (unpack / member.filename).resolve().is_relative_to(unpack.resolve()):
                     raise ValueError("Unsafe model archive")
             bundle.extractall(unpack)
-        target.parent.mkdir(parents=True, exist_ok=True)
+        if not (unpack / model_name / "am/final.mdl").is_file():
+            raise ValueError("Missing acoustic model")
         shutil.move(str(unpack / model_name), target)
         print(f"Installed: {target}")
-print("Run uv sync --extra voice, enable voice in config.yaml, and restart the core.")
+print("To opt in, enable voice in config.yaml, and restart the core.")

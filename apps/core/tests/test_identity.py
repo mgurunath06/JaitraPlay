@@ -1,8 +1,8 @@
-import os
 from pathlib import Path
 
 import anyio
 import pytest
+import win32security as security
 from httpx import ASGITransport, AsyncClient
 from jaitra_core.api.app import create_app
 from jaitra_core.config import AppConfig
@@ -20,7 +20,12 @@ def test_profile_survives_new_store_and_can_be_deleted(tmp_path: Path) -> None:
     assert store.read() is None
     store.save(profile())
     assert IdentityStore(tmp_path).read() == profile()
-    assert os.stat(store.path).st_mode & 0o777 == 0o600
+    info = security.GetFileSecurity(
+        str(store.path), security.OWNER_SECURITY_INFORMATION | security.DACL_SECURITY_INFORMATION
+    )
+    acl = info.GetSecurityDescriptorDacl()
+    assert acl.GetAceCount() == 1
+    assert acl.GetAce(0)[2] == info.GetSecurityDescriptorOwner()
     assert list(store.path.parent.iterdir()) == [store.path]
     store.delete()
     assert IdentityStore(tmp_path).read() is None
@@ -114,7 +119,9 @@ def test_people_api(config: AppConfig, repository_root: Path) -> None:
                 "relationship": "father",
             }
             assert (await client.put("/api/v1/identity/people", json=payload)).status_code == 200
-            assert (await client.get("/api/v1/identity/people")).json() == [payload]
+            assert (await client.get("/api/v1/identity/people")).json() == [
+                {**payload, "recognition": "needsViews"}
+            ]
             assert (await client.get("/api/v1/identity/jaitra")).json() is None
             assert (await client.delete("/api/v1/identity/people/dad")).status_code == 200
             assert (await client.get("/api/v1/identity/people")).json() == []

@@ -3,9 +3,13 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import threading
 from pathlib import Path
 
-from jaitra_core import __version__
+import psutil
+
+from jaitra_core import __version__, tuning
+from jaitra_core.album import Learner
 from jaitra_core.api.models import (
     ActivityDescriptor,
     CapabilitySnapshot,
@@ -22,8 +26,12 @@ from jaitra_core.api.models import (
 )
 from jaitra_core.config import AppConfig
 from jaitra_core.content import ContentCatalog
+from jaitra_core.face_worker import FaceWorker
 from jaitra_core.identity import IdentityStore, PeopleStore
+from jaitra_core.idle import IdleManager
+from jaitra_core.learning import Journal
 from jaitra_core.observability import ComponentHealth, HealthModel, HealthState, log_event
+from jaitra_core.paths import data_root
 from jaitra_core.persistence import Database
 from jaitra_core.providers import (
     AiQuestionService,
@@ -32,6 +40,9 @@ from jaitra_core.providers import (
     QuestionGenerationError,
     StorybookService,
 )
+from jaitra_core.providers.fresh import deliver
+from jaitra_core.providers.healthcheck import HealthScheduler
+from jaitra_core.providers.refill import GAMES, Refill
 from jaitra_core.providers.variety import repeats_question, shuffle_question_choices
 from jaitra_core.state import StateMachine, TransitionError
 from jaitra_core.voice import VoiceService
@@ -173,12 +184,21 @@ class CoreRuntime:
         self.state_machine = StateMachine()
         state_dir = self._resolve(config.paths.state_dir)
         self.identity = IdentityStore(state_dir)
-        self.people = PeopleStore(state_dir)
+        self.backups = self.identity.backups
+        self.people = PeopleStore(state_dir, self.backups)
+        self.faces = FaceWorker()
+        self.process = psutil.Process()
+        self.process.cpu_percent()
+        self.scheduler = HealthScheduler(repository_root, state_dir, data_root() / "secrets")
+        self.idle = IdleManager(config.server.idle_seconds, self._load, self._unload)
         self.database = Database(
             state_dir / "jaitra.db", self._resolve(config.paths.migrations_dir)
         )
+        self.learner = Learner(self.people,config.face,self.database)
         self.catalog = ContentCatalog(self._resolve(config.paths.content_dir))
         self.questions = AiQuestionService(repository_root)
+        self.journal = Journal(self.database.path, config.child.display_name)
+        self.refill = Refill(self.questions.local, self.journal)
         self.question_bank = QuestionBank(state_dir / "question-bank")
         self.provider_availability = ProviderAvailabilityService(self.questions, state_dir)
         self.storybooks = StorybookService(repository_root, state_dir)
@@ -187,14 +207,21 @@ class CoreRuntime:
 
     def start(self) -> None:
         try:
-            self.voice.start()
+            existing_db = self.database.path.exists()
+            if existing_db or (self.backups.state / "identity").exists():
+                self.backups.snapshot()
             self.database.open()
             self.database.migrate(__version__)
+            tuning.prune(self.database)
             self.database.record_settings(self.config.digest(), self.config.normalized_json())
             if not self.database.integrity_check():
                 raise RuntimeError("database integrity check failed")
+            if not existing_db:
+                self.backups.snapshot()
+            self.people.migrate_relations()
+            if self.people.needs_migration():
+                self.idle.touch()
             self.health.storage = ComponentHealth(state=HealthState.HEALTHY)
-            self.question_bank.start()
 
             reports = self.catalog.load()
             valid_reports = [report for report in reports if report.valid]
@@ -223,14 +250,57 @@ class CoreRuntime:
 
     def start_background_services(self) -> None:
         if self.health.ready:
+            threading.Thread(target=self.backups.daily, daemon=True).start()
             self.provider_availability.start()
+            self.scheduler.start()
+            self.refill.start()
+
+    def _load(self) -> None:
+        self.question_bank.start()
+        self.voice.start()
+        self.faces.start()
+        self.people.migrate(self.faces.embed)
+
+    def _unload(self) -> None:
+        self.faces.close()
+        self.voice.stop()
+        self.question_bank.stop()
+        try:
+            self.learner.idle()
+        except Exception:
+            logger.exception("Album review failed")
+
+    def resources(self) -> dict[str, object]:
+        memory = self.process.memory_info().rss
+        cpu = self.process.cpu_percent()
+        worker = self.faces.process
+        if worker:
+            try:
+                memory += worker.memory_info().rss
+                cpu += worker.cpu_percent()
+            except psutil.NoSuchProcess:
+                worker = None
+        return {
+            "memoryBytes": memory,
+            "cpuPercent": cpu,
+            "loaded": {
+                "face": worker is not None,
+                "voice": self.voice.available,
+                "questionBank": self.question_bank.running,
+            },
+        }
 
     def note_activity(self) -> None:
         self.provider_availability.note_activity()
+        self.idle.touch()
 
     def stop(self) -> None:
+        self.refill.stop.set()
+        self.backups.stop.set()
+        self.scheduler.stopped.set()
+        self.questions.local.pause(True)
         self.provider_availability.stop()
-        self.question_bank.stop()
+        self.idle.stop()
         self.storybooks.stop()
         self.database.close()
 
@@ -250,6 +320,8 @@ class CoreRuntime:
                         description=item["description"],
                         icon=item["icon"],
                         availability="AVAILABLE",
+                        requiresRoomMode=item["activity_id"]
+                        in {"body_letters", "air_writing", "letter_labels", "sound_hunt"},
                     )
                     for item in APP_CATALOG
                 ],
@@ -259,10 +331,21 @@ class CoreRuntime:
     async def generate_question(
         self, activity_id: str, request: QuestionRequest
     ) -> GeneratedQuestion:
+        if request.fresh and activity_id in GAMES:
+            if request.topic and activity_id != "riddle_guess":
+                raise QuestionGenerationError("topics are only supported for riddles")
+            if activity_id == "riddle_guess" and not request.topic:
+                request = request.model_copy(update={"topic": "patterns"})
+            if request.previous_prompt and request.needed_hint:
+                self.database.record_hint_used(activity_id, request.previous_prompt)
+            return await asyncio.to_thread(
+                deliver, self.journal, activity_id, request, self.refill.ready[activity_id]
+            )
         if activity_id not in QUESTION_ACTIVITY_IDS:
             raise QuestionGenerationError("unsupported activity")
         if request.topic is not None and activity_id != "riddle_guess":
             raise QuestionGenerationError("topics are only supported for riddles")
+        await asyncio.to_thread(self.idle.touch)
         async with self._question_lock:
             history = [
                 GeneratedQuestion.model_validate_json(raw)
@@ -273,21 +356,24 @@ class CoreRuntime:
             # History belongs to the appliance, including questions from other games.
             recent = list(dict.fromkeys([item.prompt for item in history] + request.recent_prompts))
             adapted = request.model_copy(update={"recent_prompts": recent})
-            provider = (
-                None
-                if activity_id in LOCAL_ONLY_ACTIVITIES
-                else self.provider_availability.available_provider
-            )
-            if provider is not None:
+            providers = self.provider_availability.candidates()
+            if activity_id in LOCAL_ONLY_ACTIVITIES:
+                providers.clear()
+            if self.questions.local.installed:
+                providers.insert(0, "local")
+            for provider in providers:
+                if self.questions.local.paused.is_set():
+                    question = self.question_bank.take(activity_id, history, request.topic)
+                    break
                 try:
                     question = await self.questions.generate_with(provider, activity_id, adapted)
-                    if repeats_question(question, history, recent):
-                        question = self.question_bank.take(activity_id, history, request.topic)
-                    else:
-                        self.question_bank.record_displayed(question)
                 except QuestionGenerationError:
-                    self.provider_availability.mark_failed(provider)
-                    question = self.question_bank.take(activity_id, history, request.topic)
+                    if provider != "local":
+                        self.provider_availability.mark_failed(provider)
+                    continue
+                if not repeats_question(question, history, recent):
+                    self.question_bank.record_displayed(question)
+                    break
             else:
                 question = self.question_bank.take(activity_id, history, request.topic)
             # Stored local riddles deliberately keep a canonical order. Randomize at

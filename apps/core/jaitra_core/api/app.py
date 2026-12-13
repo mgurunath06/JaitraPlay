@@ -3,14 +3,24 @@ from __future__ import annotations
 import asyncio
 import logging
 import re
+import sqlite3
 import time
 from collections.abc import AsyncIterator, Awaitable, Callable
-from contextlib import asynccontextmanager
+from contextlib import asynccontextmanager, closing
 from uuid import uuid4
 
-from fastapi import FastAPI, HTTPException, Request, Response, WebSocket, WebSocketDisconnect
+from fastapi import (
+    BackgroundTasks,
+    FastAPI,
+    HTTPException,
+    Request,
+    Response,
+    WebSocket,
+    WebSocketDisconnect,
+)
 from fastapi.responses import FileResponse, JSONResponse
 
+from jaitra_core import tuning
 from jaitra_core.api.models import (
     CommandEnvelope,
     ErrorEnvelope,
@@ -18,10 +28,19 @@ from jaitra_core.api.models import (
     StorybookCreateRequest,
     TranscriptionRequest,
 )
-from jaitra_core.identity import IdentityProfile, PersonProfile
+from jaitra_core.api.recognition import recognition_router
+from jaitra_core.identity import (
+    CURRENT_MODEL,
+    ArcProfile,
+    IdentityProfile,
+    PersonProfile,
+    ProtectedProfile,
+    migration_crops,
+)
+from jaitra_core.learning import Visit
 from jaitra_core.observability.logging import log_event, request_id
 from jaitra_core.providers import QuestionGenerationError, StorybookNotFound
-from jaitra_core.runtime import CoreRuntime
+from jaitra_core.runtime import APP_CATALOG, CoreRuntime
 from jaitra_core.voice import VoiceUnavailable
 
 
@@ -31,11 +50,15 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
         if manage_lifecycle:
             runtime.start()
             runtime.start_background_services()
-        yield
-        if manage_lifecycle:
-            runtime.stop()
+        try:
+            yield
+        finally:
+            if manage_lifecycle:
+                runtime.stop()
 
     app = FastAPI(title="JAITRA Core", version="1.0", lifespan=lifespan)
+
+    app.include_router(recognition_router(runtime))
 
     @app.middleware("http")
     async def trace_request(
@@ -67,6 +90,29 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
             )
             request_id.reset(token)
 
+    @app.exception_handler(ProtectedProfile)
+    async def protected_profile(_: Request, exc: ProtectedProfile) -> JSONResponse:
+        return JSONResponse({"detail": "PROFILE_PROTECTED"}, status_code=409)
+
+    @app.get("/api/v1/identity/backups")
+    def backup_dates() -> list[str]:
+        return runtime.backups.dates()
+
+    @app.post("/api/v1/identity/backups/{name}/restore")
+    def restore(name: str) -> dict[str, bool]:
+        with runtime.people.lock:
+            try:
+                runtime.backups.restore(name, runtime.database.migrations_dir)
+            except (OSError, RuntimeError, ValueError, sqlite3.Error) as exc:
+                raise HTTPException(409, "RESTORE_FAILED") from exc
+            runtime.people.cache.clear()
+            runtime.learner.tracks.clear()
+            runtime.people.migrate_relations()
+            if runtime.people.needs_migration():
+                runtime.faces.start()
+                runtime.people.migrate(runtime.faces.embed)
+            return {"restored": True}
+
     @app.get("/api/v1/identity/jaitra")
     async def get_identity() -> IdentityProfile | None:
         try:
@@ -85,11 +131,31 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
         return {"deleted": True}
 
     @app.get("/api/v1/identity/people")
-    async def get_people() -> list[PersonProfile]:
-        try:
-            return await asyncio.to_thread(runtime.people.read)
-        except RuntimeError:
-            raise HTTPException(503, "PEOPLE_PROFILES_UNREADABLE") from None
+    def get_people() -> list[dict[str, object]]:
+        result = []
+        for profile in runtime.people.read():
+            record = profile.model_dump(
+                exclude={"album", "crops", "imported", "photo_seed"}, exclude_none=True
+            )
+            if profile.model == CURRENT_MODEL:
+                record["recognition"] = "ready"
+                if isinstance(profile, ArcProfile):
+                    views = (profile.imported or []) + (
+                        profile.album.views if profile.album else []
+                    )
+                    record["thumbnail"] = next(iter(profile.crops or []), None) or next(
+                        (v.photo for v in views if v.photo), None
+                    )
+                    record["count"] = (
+                        len(profile.embeddings) - int(bool(profile.photo_seed)) + len(views)
+                    )
+                    record["angles"] = sorted({v.key[0] for v in views} | set(profile.angles or []))
+            elif migration_crops(profile):
+                record["recognition"] = "pending"
+            else:
+                record["recognition"] = "needsViews"
+            result.append(record)
+        return result
 
     @app.put("/api/v1/identity/people")
     async def save_person(profile: PersonProfile) -> dict[str, bool]:
@@ -107,6 +173,7 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
     @app.post("/api/v1/voice/transcribe")
     async def transcribe(request: TranscriptionRequest) -> dict[str, str]:
         try:
+            await asyncio.to_thread(runtime.idle.touch)
             text = await asyncio.to_thread(
                 runtime.voice.transcribe, request.audio, request.sample_rate, request.phrases
             )
@@ -116,19 +183,96 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
         except ValueError:
             raise HTTPException(status_code=422, detail="INVALID_AUDIO") from None
 
+    @app.get("/api/v1/learning")
+    def learning() -> dict[str, object]:
+        with closing(runtime.journal.connect()) as db:
+            return runtime.journal.summary(db)
+
+    @app.post("/api/v1/learning")
+    def record_visit(visit: Visit) -> None:
+        with closing(runtime.journal.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            if visit.signature:
+                runtime.journal.show(db, visit)
+            else:
+                db.execute(
+                    "UPDATE learning SET correct=coalesce(correct,?) "
+                    "WHERE token=? AND child=? AND archived=0",
+                    (visit.correct, visit.token, runtime.journal.child),
+                )
+
+    @app.delete("/api/v1/learning")
+    def reset_learning() -> dict[str, object]:
+        with closing(runtime.journal.connect()) as db, db:
+            db.execute("BEGIN IMMEDIATE")
+            runtime.backups.snapshot()
+            db.execute(
+                "UPDATE learning SET archived=1 WHERE child=? AND archived=0",
+                (runtime.journal.child,),
+            )
+            return runtime.journal.summary(db)
+
+    @app.post("/api/v1/game-focus")
+    async def game_focus(active: bool) -> dict[str, bool]:
+        await asyncio.to_thread(runtime.questions.local.pause, active)
+        await asyncio.to_thread(runtime.question_bank.pause, active)
+        return {"paused": active}
+
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:
         return {
             "apiVersion": "1.0",
             "ready": runtime.health.ready,
+            **runtime.resources(),
+            "localProvider": await asyncio.to_thread(runtime.questions.local.health),
             "questionProvider": runtime.provider_availability.snapshot(),
             "questionBank": runtime.question_bank.stats(),
             **runtime.health.model_dump(mode="json"),
         }
 
     @app.get("/api/v1/snapshot")
-    async def snapshot() -> dict[str, object]:
+    async def snapshot(background: BackgroundTasks, connect: bool = False) -> dict[str, object]:
+        if connect and runtime.health.ready:
+            background.add_task(runtime.idle.touch)
         return runtime.snapshot().model_dump(mode="json", by_alias=True)
+
+    @app.get("/api/v1/tuning")
+    async def tuning_summary() -> dict[str, object]:
+        return tuning.summary(runtime.database)
+
+    @app.post("/api/v1/tuning")
+    async def log_tuning(item: tuning.Event | tuning.Check) -> None:
+        tuning.save(runtime.database, item)
+
+    @app.delete("/api/v1/tuning")
+    async def clear_tuning() -> None:
+        with runtime.database.transaction() as conn:
+            conn.execute("DELETE FROM tuning")
+
+    @app.get("/api/v1/stickers")
+    async def stickers() -> list[dict[str, object]]:
+        return runtime.database.stickers()
+
+    @app.post("/api/v1/stickers/{activity_id}")
+    async def earn_sticker(activity_id: str) -> list[dict[str, object]]:
+        if activity_id not in {
+            "abc_play",
+            "road_trip",
+            "jaitra_express",
+            "letter_trace",
+            "wash",
+            "builder",
+            "night",
+            "count_drop",
+            "mimo_says",
+            "show_fingers",
+            "thumbs_quiz",
+            "colouring_book",
+            "music_pads",
+        } and not any(item["activity_id"] == activity_id for item in APP_CATALOG):
+            raise HTTPException(status_code=404)
+        runtime.database.earn_sticker(activity_id)
+        return runtime.database.stickers()
 
     @app.post("/api/v1/activity")
     async def activity() -> dict[str, bool]:
@@ -191,10 +335,12 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
     @app.websocket("/api/v1/events")
     async def events(websocket: WebSocket) -> None:
         await websocket.accept()
+        await asyncio.to_thread(runtime.idle.touch)
         await websocket.send_json(runtime.snapshot().model_dump(mode="json", by_alias=True))
         try:
             while True:
                 await websocket.receive_text()
+                await asyncio.to_thread(runtime.idle.touch)
         except WebSocketDisconnect:
             return
 

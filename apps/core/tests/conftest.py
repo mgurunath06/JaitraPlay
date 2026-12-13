@@ -6,6 +6,12 @@ import pytest
 from jaitra_core.config import AppConfig
 
 
+@pytest.fixture(autouse=True)
+def isolate_local_server(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setenv("LOCALAPPDATA", str(tmp_path / "appdata"))
+    monkeypatch.setattr("jaitra_core.providers.ollama.HOME", tmp_path / "ollama")
+
+
 @pytest.fixture
 def repository_root() -> Path:
     return Path(__file__).resolve().parents[3]

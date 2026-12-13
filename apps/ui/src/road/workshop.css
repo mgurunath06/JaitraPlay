@@ -1,0 +1,154 @@
+.road.workshop {
+  background: linear-gradient(150deg, #57bdb7, #196485);
+  user-select: none;
+}
+.work-home,
+.wash-camera,
+.wash-star,
+.suds,
+.piece,
+.board span {
+  position: absolute;
+  top: 2vh;
+  left: 2vw;
+}
+.wash-camera {
+  left: auto;
+  right: 3vw;
+  font-size: 50px;
+}
+.wash-star {
+  left: 50%;
+  transform: translateX(-50%);
+  font-size: 13vh;
+  filter: drop-shadow(0 5px 4px #894d0a);
+}
+.suds {
+  inset: 0;
+  pointer-events: none;
+}
+.suds i {
+  position: absolute;
+  left: 21%;
+  top: 26%;
+  width: 10%;
+  height: 60%;
+  border-radius: 35%;
+  background: repeating-linear-gradient(120deg, #d94e91, #ff9abb 28px, #ffe38c 30px, #ffc73e 60px);
+  box-shadow: inset -2vw 0 2vw #661a7344;
+}
+.suds i + i {
+  left: 69%;
+}
+.suds b {
+  position: absolute;
+  width: 11vh;
+  height: 11vh;
+  border-radius: 50%;
+  background: radial-gradient(circle at 26% 22%, white 8%, #d7fbffca 18%, #abddffab 56%, white 75%);
+  box-shadow: 0 0 15px white;
+}
+.suds span,
+.suds em {
+  position: absolute;
+  left: 45%;
+  top: 50%;
+  font-size: 10vh;
+  transform: translate(-50%, -50%);
+}
+.suds em {
+  top: 20%;
+  font-style: normal;
+}
+.suds progress {
+  position: absolute;
+  bottom: 5%;
+  width: 42%;
+  left: 29%;
+  height: 5vh;
+  accent-color: #36e991;
+}
+.builder {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4vw;
+  height: calc(100% - 165px);
+}
+.tools,
+.shelf {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  width: 145px;
+  max-height: 100%;
+  overflow: auto;
+}
+.shelf {
+  touch-action: pan-y;
+}
+.shelf button {
+  flex: none;
+}
+.board {
+  position: relative;
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  width: clamp(480px, min(60vw, 74vh), 1100px);
+  aspect-ratio: 1;
+  background: radial-gradient(#e1f5a2, #90db87);
+  border-radius: 34px;
+  box-shadow: 0 12px #43755b;
+}
+.board svg {
+  inset: 0;
+  position: absolute;
+  width: 100%;
+  pointer-events: none;
+}
+.workshop .board button {
+  position: relative;
+  z-index: 1;
+  border-radius: 22px;
+  border: 2px dashed #fff9;
+  background: transparent;
+  box-shadow: none;
+}
+.workshop .board button:hover {
+  background: #fff4;
+}
+.board span,
+.piece {
+  pointer-events: none;
+  font-size: 84px;
+  z-index: 2;
+  transform: translate(-50%, -50%);
+}
+.board span {
+  left: 35%;
+  top: 45%;
+}
+.workshop[data-still="false"] :is(.suds em, .board span) {
+  animation: rub 1.3s ease-in-out infinite alternate;
+}
+.workshop[data-still="false"] .suds b {
+  animation: float-foam 2s ease-in-out infinite alternate;
+}
+.workshop[data-still="false"] .suds i {
+  animation: brush 0.85s linear infinite;
+}
+@keyframes rub {
+  to {
+    translate: 14vw 0;
+  }
+}
+@keyframes float-foam {
+  to {
+    translate: 0 -3vh;
+  }
+}
+@keyframes brush {
+  to {
+    background-position: 69.28px 0;
+  }
+}

@@ -59,7 +59,9 @@ def test_failure_does_not_prevent_other_profiles(tmp_path: Path) -> None:
     assert "secret-test-token" not in json.dumps(report)
 
 
-@pytest.mark.parametrize("body", [b"{}", b'{"content":[]}', b"not JSON"])
+@pytest.mark.parametrize(
+    "body",
+    [b"{}", b'{"content":[]}', b"not JSON"])
 def test_invalid_responses_fail(tmp_path: Path, body: bytes) -> None:
     opener = MagicMock()
     opener.open.return_value.__enter__.return_value = io.BytesIO(body)
@@ -129,7 +131,10 @@ def test_invalid_elevenlabs_key_never_contacts_provider(tmp_path: Path, content:
         opener.assert_not_called()
 
 
-@pytest.mark.parametrize("body", [b"{}", b'{"text":null}', b"not JSON", b"x" * 1_048_577])
+@pytest.mark.parametrize(
+    "body",
+    [b"{}", b'{"text":null}', b"not JSON", pytest.param(b"x" * 1_048_577, id="oversized")],
+)
 def test_elevenlabs_invalid_response(tmp_path: Path, body: bytes) -> None:
     path = tmp_path / "elevenlabs.env"
     path.write_text("ELEVENLABS_API_KEY=test-eleven-secret")

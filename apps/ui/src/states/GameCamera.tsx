@@ -1,0 +1,40 @@
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { camera } from "../road/camera";
+import type { Sample } from "../road/drive";
+import { readSettings } from "../setup/settings";
+import { matches } from "./garden";
+
+type Observe = (sample: Sample, time: number) => void;
+
+export function GameCamera({ observe, model = "hands" }: { observe: Observe; model?: "hands" | "face" }) {
+  const [on, setOn] = useState(false);
+  const latest = useRef(observe);
+  useLayoutEffect(() => {
+    latest.current = observe;
+  });
+  useEffect(
+    () => camera(readSettings().cameraId, false, (s, t) => latest.current(s, t), setOn, undefined, model),
+    [model],
+  );
+  return on ? <span aria-label="Camera on">🟢 📷</span> : null;
+}
+
+export function Thumbs({ answer }: { answer: (yes: boolean) => void }) {
+  const hold = useRef({ value: "", since: 0, last: 0 });
+  return (
+    <div>
+      👍 / 👎{" "}
+      <GameCamera
+        observe={(s, t) => {
+          const value = matches(s, "Thumb_Up") ? "yes" : matches(s, "Thumb_Down") ? "no" : "";
+          const h = hold.current;
+          if (h.value !== value || t - h.last > 300) hold.current = { value, since: t, last: t };
+          else {
+            h.last = t;
+            if (value && t - h.since >= 250) answer(value === "yes");
+          }
+        }}
+      />
+    </div>
+  );
+}

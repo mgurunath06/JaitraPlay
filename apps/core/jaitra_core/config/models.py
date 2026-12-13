@@ -3,10 +3,12 @@ from __future__ import annotations
 import hashlib
 import json
 from pathlib import Path
-from typing import Literal
+from typing import Annotated, Literal
 
 import yaml
-from pydantic import BaseModel, ConfigDict, Field, ValidationError, model_validator
+from pydantic import AfterValidator, BaseModel, ConfigDict, Field, ValidationError, model_validator
+
+from jaitra_core.paths import data_root, runtime_path
 
 
 class ConfigError(RuntimeError):
@@ -63,6 +65,7 @@ class LoggingConfig(StrictModel):
 
 
 class ServerConfig(StrictModel):
+    idle_seconds: int = Field(default=600, ge=1)
     host: str = "127.0.0.1"
     port: int = Field(default=8765, ge=1024, le=65535)
 
@@ -74,17 +77,34 @@ class ServerConfig(StrictModel):
 
 
 class PathsConfig(StrictModel):
-    state_dir: Path = Path(".local/state")
+    state_dir: Annotated[Path, AfterValidator(runtime_path)] = Field(
+        default_factory=lambda: data_root() / "state"
+    )
     content_dir: Path = Path("content/packs")
     migrations_dir: Path = Path("migrations")
 
 
 class VoiceConfig(StrictModel):
     enabled: bool = False
-    model_path: Path = Path(".local/models/vosk-model-small-en-us-0.15")
+    model_path: Annotated[Path, AfterValidator(runtime_path)] = Field(
+        default_factory=lambda: data_root() / "models/vosk-model-small-en-us-0.15"
+    )
+
+
+class FaceConfig(StrictModel):
+    accept: float = Field(default=0.45, ge=-1, le=1)
+    reject: float = Field(default=0.30, ge=-1, le=1)
+    margin: float = Field(default=0.08, ge=0, le=2)
+
+    @model_validator(mode="after")
+    def ordered(self) -> FaceConfig:
+        if self.reject >= self.accept:
+            raise ValueError("reject must be below accept")
+        return self
 
 
 class AppConfig(StrictModel):
+    face: FaceConfig = FaceConfig()
     schema_version: Literal[1]
     child: ChildConfig
     companion: CompanionConfig
@@ -94,8 +114,8 @@ class AppConfig(StrictModel):
     limits: LimitsConfig = LimitsConfig()
     logging: LoggingConfig = LoggingConfig()
     server: ServerConfig = ServerConfig()
-    paths: PathsConfig = PathsConfig()
-    voice: VoiceConfig = VoiceConfig()
+    paths: PathsConfig = Field(default_factory=PathsConfig)
+    voice: VoiceConfig = Field(default_factory=VoiceConfig)
 
     @model_validator(mode="after")
     def companion_is_distinct(self) -> AppConfig:

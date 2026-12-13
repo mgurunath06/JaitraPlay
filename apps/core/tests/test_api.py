@@ -19,6 +19,13 @@ def test_api_boot_and_idempotent_commands(config: AppConfig, repository_root: Pa
             health = await client.get("/api/v1/health")
             assert health.status_code == 200
             assert health.json()["ready"] is True
+            local = health.json()["localProvider"]
+            assert local["status"] == "missing" and local["vramBytes"] == 0
+            assert local["model"]
+            assert (await client.post("/api/v1/game-focus?active=true")).json()["paused"]
+            paused = (await client.get("/api/v1/health")).json()["localProvider"]
+            assert paused["status"] == "paused"
+            assert not (await client.post("/api/v1/game-focus?active=false")).json()["paused"]
 
             snapshot = (await client.get("/api/v1/snapshot")).json()
             assert snapshot["payload"]["appState"] == "IDLE"

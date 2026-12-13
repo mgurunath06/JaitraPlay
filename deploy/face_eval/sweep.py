@@ -25,6 +25,7 @@ def main():
     if any(m < 0 for m in args.margins):
         parser.error("Margins must be nonnegative")
     data, predictions = load_manifest(args.manifest), read_predictions([args.predictions])
+    sys.stdout.reconfigure(newline="")
     writer = csv.DictWriter(
         sys.stdout,
         fieldnames=[

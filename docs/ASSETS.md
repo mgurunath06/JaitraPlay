@@ -1,0 +1,27 @@
+# Mimo’s Island
+
+All new scenery is original procedural geometry in `apps/ui/src/states/IslandScene.tsx`. The island, water, rail loop, locomotive, cars, clouds, birds, flags, tree grove, flowers, tower, arena, cottages and station use project code under the same terms as JaitraPlay. No third-party models, textures, fonts or sound files are bundled. The renderer is [Three.js](https://github.com/mrdoob/three.js/blob/r180/LICENSE), MIT. Mimo reuses the existing project companion. Icons and stickers are Unicode text drawn by the system font. Narration uses the existing volume-capped local voice.
+
+## Activity placement
+
+Story Nook includes Kind Words for conversational practice and Animal Sounds for listening. Number Garden includes My Day for sequencing and time. Word Woods retains ABC Play alongside the literacy activities enabled by the grown-up. Move & Play Arena needs the camera games setting. Make Studio and Road & Rail Town are previews.
+
+A finished quiz attempt, matched board, solved clock, final story page or completed practice round earns a sticker. At three stickers the island gains flags. At six the book shows the ocean-blue car colour for the future town. The local total determines both unlocks.
+
+## Measuring frame rate
+
+Run `npm run dev` and open `/island-bench.html` in the foreground at the desired viewport. The harness runs the island with the pose worker on synthetic 640 × 480 frames, waits four seconds, then counts animation frames for ten seconds. It reports viewport, WebGL renderer, drawing buffer width, worker backend and completed samples. Zero samples means the result measures the scene alone. Synthetic frames cannot establish live camera performance.
+
+## Road Trip
+Three.js primitive cars, scenery, canvas signs and Web Audio sounds are generated locally. Emoji use system fonts. MediaPipe Face Landmarker float16 v1 from Google is hash-pinned in setup-camera.mjs. No frames are stored.
+
+Jaitra Express uses original procedural Three.js engines, coaches, tracks, stations and passengers, system emoji and synthesized whistle tones.
+
+## Make Studio (T-017)
+Original Canvas paths for the car, train, cat and Mimo. Stamps and controls use system emoji. All pad sounds are original Web Audio synthesis. No external art or recordings.
+
+## Road and rail overhaul (T-018a2)
+
+The steam, electric and bullet engines, vehicles, crossings, skyline and balloons use original geometry. The sky reflection map is a locally generated floating-point HDR panorama with a sun and horizon. The screen-space shading pass and synthesized horns use no external artwork or recordings.
+
+For comparable benchmarks open /road-bench.html and /rail-bench.html separately at 2560 × 1440. Both send blank 640 × 480 frames to the camera worker at up to 30 Hz. Compare actual drawing buffer width alongside frame rate because adaptive rendering can reduce resolution. The optional ?live mode uses the camera.

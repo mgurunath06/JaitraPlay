@@ -71,7 +71,7 @@ it("selects from the whole recording so late speech beats an initially noisy cha
 
 it("boosts quiet speech without boosting silence or clipping peaks", async () => {
   const { captureGain, encodePcm } = await import("./record");
-  expect(captureGain(.004, .02)).toBe(8);
+  expect(captureGain(.004, .02)).toBe(4);
   expect(captureGain(0, 0)).toBe(1);
   expect(captureGain(.002, .8)).toBeCloseTo(1.125);
   const bytes = atob(encodePcm([new Float32Array([.02])], 1, 8));

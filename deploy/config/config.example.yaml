@@ -23,13 +23,19 @@ logging:
   level: INFO
   retention_days: 14
 server:
+  idle_seconds: 600
   host: 127.0.0.1
   port: 8765
 paths:
-  state_dir: .local/state
+  # State defaults to %LOCALAPPDATA%\JaitraPlay\state
   content_dir: content/packs
   migrations_dir: migrations
 
 voice:
-  enabled: true
-  model_path: .local/models/vosk-model-small-en-us-0.15
+  enabled: false
+  # Models default to %LOCALAPPDATA%\JaitraPlay\models
+
+face:
+  accept: 0.45
+  reject: 0.30
+  margin: 0.08

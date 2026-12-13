@@ -1,6 +1,9 @@
-import { app, BrowserWindow, ipcMain, session } from "electron";
+import { gallery } from "./gallery.js";
+import { restoreBounds } from "./bounds.js";
+import { app, BrowserWindow, dialog, ipcMain, screen, session } from "electron";
+import { cp } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
-import { appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
+import { readFileSync, writeFileSync, appendFileSync, mkdirSync, renameSync, statSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -16,22 +19,14 @@ const coreUrl = process.env.JAITRA_CORE_URL ?? "http://127.0.0.1:8765";
 const developmentUrl = process.env.JAITRA_UI_DEV_URL;
 let mainWindow: BrowserWindow | null = null;
 
-const isWsl = process.platform === "linux" && Boolean(process.env.WSL_DISTRO_NAME);
-// Pose preprocessing needs WebGL even with CPU inference. SwiftShader supplies it
-// on GPU-less WSL; the Ubuntu appliance keeps its native graphics driver.
-if (isWsl || process.env.JAITRA_SOFTWARE_RENDERING === "1") {
-  app.commandLine.appendSwitch("use-angle", "swiftshader");
-  app.commandLine.appendSwitch("enable-unsafe-swiftshader");
-}
-
 function trace(event: string, data: Record<string, unknown> = {}) {
   const record = JSON.stringify({ ts: new Date().toISOString(), component: "electron", event, ...data });
   try {
-    const root = process.env.JAITRA_RUN_LOG_DIR ?? join(directory, "../.local/logs");
-    mkdirSync(root, { recursive: true, mode: 0o700 });
+    const root = process.env.JAITRA_RUN_LOG_DIR ?? join(process.env.LOCALAPPDATA!, "JaitraPlay", "logs");
+    mkdirSync(root, { recursive: true });
     const path = join(root, "diagnostics.jsonl");
     try { if (statSync(path).size > 2 * 1024 * 1024) renameSync(path, `${path}.1`); } catch { /* First event. */ }
-    appendFileSync(path, record + "\n", { mode: 0o600 });
+    appendFileSync(path, record + "\n");
   } catch { console.error("JAITRA_DIAGNOSTIC_WRITE_FAILED"); }
 }
 
@@ -94,14 +89,58 @@ function installIpcHandlers(): void {
     }
     trace(name, safe);
   });
-  ipcMain.handle("jaitra:people", (event, action: unknown, payload: unknown) => {
+  ipcMain.handle("jaitra:faces", (event, crops: unknown, enroll: boolean | {id:string; name:string; relationship?:string; nickname?:string|null; append?:boolean; angles?:number[]} | {verify:string} | {observation:unknown}) => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error("Unknown sender");
-    if (action !== "get" && action !== "save" && action !== "delete") throw new Error("Invalid operation");
+    if (!Array.isArray(crops) || crops.length < 1 || crops.length > 10 ||
+      crops.some(c => typeof c !== "string" || c.length > 87380)) throw new Error("Invalid crops");
+    const options = enroll === true ? {id:"jaitra", name:"Jaitra"} : enroll || {};
+    const id = "id" in options ? options.id : undefined;
+    if (id !== undefined && (typeof id !== "string" || !/^[a-zA-Z0-9-]{1,64}$/.test(id))) throw Error("Invalid ID");
+    const body = {...options, crops, id:undefined};
+    return coreRequest("/api/v1/identity/" + (id ? `people/${id}/enroll` : "embed"), {
+      method: "POST", redirect: "error", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(body),
+    }, 15000);
+  });
+  ipcMain.handle("jaitra:people", async (event, action: unknown, payload: unknown) => {
+    if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error("Unknown sender");
+    if (action === "family" && payload && typeof payload === "object" && "action" in payload) {
+      let paths: string[] = [];
+      if (payload.action === "preview") {
+        const files = "mode" in payload && payload.mode === "files";
+        const selected = await dialog.showOpenDialog(files ? {
+          properties:["openFile","multiSelections"],
+          filters:[{name:"Photos",extensions:["jpg","jpeg","png","heic","heif","webp"]}]
+        } : {properties:["openDirectory"]});
+        if (selected.canceled) return null;
+        paths = selected.filePaths;
+      }
+      return coreRequest("/api/v1/identity/family", {
+        method:"POST",redirect:"error",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({...payload,paths})
+      },120000);
+    }
+    const backups = "/api/v1/identity/backups";
+    if (action === "backups") return coreRequest(backups);
+    if (action === "restore" || action === "export") {
+      if (typeof payload !== "string" || !/^\d{4}-\d\d-\d\d_\d{4}(-\d{6})?$/.test(payload)) throw new Error("Invalid backup");
+      if (action === "restore") return coreRequest(backups + "/" + payload + "/restore", {method:"POST", redirect:"error"}, 120000);
+      const folder = await dialog.showOpenDialog({properties:["openDirectory", "createDirectory"]});
+      if (folder.canceled) return false;
+      const source = join(process.env.LOCALAPPDATA!, "JaitraPlay", "backups", payload);
+      await cp(source, join(folder.filePaths[0], "JaitraPlay-" + payload), {recursive:true, force:false, errorOnExist:true});
+      return true;
+    }
+    if (action === "album" && payload === "learning") return coreRequest("/api/v1/identity/learning");
+    if (action === "album" && typeof payload === "string" && /^[a-zA-Z0-9-]{1,64}\/album\/[a-z0-9-]{1,48}$/.test(payload)) {
+      return coreRequest("/api/v1/identity/people/"+payload, {method:"POST",redirect:"error"});
+    }
+    if (action !== "get" && action !== "save" && action !== "rename" && action !== "delete") throw new Error("Invalid operation");
     if (action === "delete" && (typeof payload !== "string" || !/^[a-zA-Z0-9-]{1,64}$/.test(payload))) throw new Error("Invalid ID");
-    const body = action === "save" ? JSON.stringify(payload) : undefined;
-    if (action === "save" && (!body || body.length > 200000)) throw new Error("Invalid profile");
+    const body = action === "save" || action === "rename" ? JSON.stringify(payload) : undefined;
+    if ((action === "save" || action === "rename") && (!body || body.length > 200000)) throw new Error("Invalid profile");
     return coreRequest(`/api/v1/identity/people${action === "delete" ? `/${payload}` : ""}`, {
-      method: action === "get" ? "GET" : action === "save" ? "PUT" : "DELETE",
+      method: action === "get" ? "GET" : action === "rename" ? "PATCH" : action === "save" ? "PUT" : "DELETE",
       headers: { "Content-Type": "application/json" }, body,
     });
   });
@@ -126,8 +165,52 @@ function installIpcHandlers(): void {
       body: JSON.stringify({ audio, sampleRate: normalizedSampleRate, phrases } satisfies TranscriptionRequest),
     }, 30000);
   });
-  ipcMain.handle("jaitra:quit", () => app.quit());
-  ipcMain.handle("jaitra:get-snapshot", () => coreRequest("/api/v1/snapshot"));
+  ipcMain.handle("jaitra:fullscreen", (event, value: unknown) => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) throw new Error("Unknown sender");
+    if (typeof value === "boolean") mainWindow.setFullScreen(value);
+    return mainWindow.isFullScreen();
+  });
+  ipcMain.handle("jaitra:quit", event => {
+    if (!mainWindow || event.sender !== mainWindow.webContents || event.senderFrame !== event.sender.mainFrame) return;
+    quitting = true;
+    app.quit();
+  });
+  let connected = false;
+  ipcMain.handle("jaitra:get-snapshot", async () => {
+    try {
+      const snapshot = await coreRequest(connected ? "/api/v1/snapshot" : "/api/v1/snapshot?connect=true");
+      connected = true;
+      return snapshot;
+    } catch (error) {
+      connected = false;
+      throw error;
+    }
+  });
+  ipcMain.handle("jaitra:learning", (_, method: string, item?: unknown) => {
+    if (!["GET","POST","DELETE"].includes(method)) throw new Error("Invalid learning request");
+    return coreRequest("/api/v1/learning", {
+      method, headers: { "Content-Type":"application/json" }, body: JSON.stringify(item),
+    }, method === "DELETE" ? 120000 : 5000);
+  });
+  ipcMain.handle("jaitra:tuning", (_, method: string, item?: unknown) => {
+    if (!["GET","POST","DELETE"].includes(method)) throw new Error("Invalid tuning request");
+    return coreRequest("/api/v1/tuning", {
+      method, headers: { "Content-Type": "application/json" },
+      body: method === "POST" ? JSON.stringify(item) : undefined,
+    });
+  });
+  ipcMain.handle("jaitra:gallery", (_, action, value) => gallery(join(process.env.LOCALAPPDATA!, "JaitraPlay", "Gallery"), action, value));
+  ipcMain.handle("jaitra:stickers", (_, id?: string) => {
+    if (id === undefined) return coreRequest("/api/v1/stickers");
+    if (typeof id !== "string" || !/^[a-z_]{1,40}$/.test(id)) throw new Error("Invalid activity");
+    return coreRequest("/api/v1/stickers/" + id, { method: "POST" });
+  });
+  ipcMain.handle("jaitra:local-health", async () => {
+    const health = await coreRequest("/api/v1/health") as { localProvider: unknown };
+    return health.localProvider;
+  });
+  ipcMain.handle("jaitra:game-focus", (_, active: boolean) =>
+    coreRequest("/api/v1/game-focus?active=" + Boolean(active), { method: "POST" }, 10000));
   ipcMain.handle("jaitra:activity", () => coreRequest("/api/v1/activity", { method: "POST" }));
   ipcMain.handle("jaitra:send-command", (_event, type: unknown) => {
     if (type !== "BEGIN_INTERACTION" && type !== "WELCOME_COMPLETE") {
@@ -140,7 +223,10 @@ function installIpcHandlers(): void {
     });
   });
   ipcMain.handle("jaitra:get-question", (_event, activityId: unknown, request: unknown) => {
-    if (typeof activityId !== "string" || !["picture_guess", "colours_shapes", "memory_cards", "riddle_guess"].includes(activityId)) {
+    if (typeof activityId !== "string" || ![
+      "thumbs_quiz", "picture_guess", "colours_shapes", "memory_cards", "riddle_guess", "rhyme_time",
+      "good_manners", "counting_numbers", "shapes_sorting", "animal_sounds", "daily_routine",
+    ].includes(activityId)) {
       throw new Error("Unsupported activity");
     }
     const body = request as QuestionRequest;
@@ -172,7 +258,18 @@ function installIpcHandlers(): void {
   });
 }
 
+let quitting = false;
+
 function createWindow(): BrowserWindow {
+  const path = join(app.getPath("userData"), "window.json");
+  let bounds = {};
+  let fullscreen = true;
+  try {
+    const saved = JSON.parse(readFileSync(path, "utf8"));
+    const displays = screen.getAllDisplays();
+    bounds = restoreBounds(saved, displays.find(d => d.id === saved.display)?.workArea ?? screen.getPrimaryDisplay().workArea);
+    fullscreen = saved.fullscreen !== false;
+  } catch { /* First launch or unreadable preferences. */ }
   const window = new BrowserWindow({
     title: "JAITRA Play",
     width: 1280,
@@ -180,8 +277,8 @@ function createWindow(): BrowserWindow {
     minWidth: 960,
     minHeight: 540,
     backgroundColor: "#10253f",
-    fullscreen: !developmentUrl,
-    kiosk: !developmentUrl,
+    ...bounds,
+    fullscreen,
     autoHideMenuBar: true,
     show: Boolean(developmentUrl),
     webPreferences: {
@@ -194,6 +291,23 @@ function createWindow(): BrowserWindow {
     },
   });
 
+  window.removeMenu();
+  const remember = () => {
+    const normal = window.getNormalBounds();
+    const display = screen.getDisplayMatching(window.getBounds()).id;
+    try {
+      writeFileSync(path, JSON.stringify({ ...normal, display, fullscreen: window.isFullScreen() }));
+    } catch { trace("window.save.failed"); }
+  };
+  window.on("moved", remember);
+  window.on("resized", remember);
+  window.on("enter-full-screen", remember);
+  window.on("leave-full-screen", remember);
+  window.on("close", event => {
+    if (quitting || window.webContents.isCrashed()) return;
+    event.preventDefault();
+    window.webContents.send("jaitra:request-exit");
+  });
   window.webContents.on("render-process-gone", (_event, details) => trace("renderer.gone", { reason: details.reason, exitCode: details.exitCode }));
   window.on("unresponsive", () => trace("renderer.unresponsive"));
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
@@ -217,7 +331,6 @@ function createWindow(): BrowserWindow {
   else void window.loadFile(join(directory, "../dist/ui/index.html"));
 
   if (developmentUrl) {
-    window.center();
     window.show();
     window.focus();
   }

@@ -1,0 +1,65 @@
+import { learnDuringPlay } from "../camera/facePipeline";
+import type { Sample } from "./drive";
+
+export function camera(
+  id: string,
+  room: boolean,
+  onSample: (s: Sample, t: number) => void,
+  indicator: (on: boolean) => void,
+  onFrame?: (presented: number, time: number) => void,
+  model?: "hands" | "face",
+) {
+  const video = document.createElement("video");
+  let stream: MediaStream | undefined,
+    worker: Worker | undefined,
+    closed = false;
+  let stopLearning: (()=>void) | undefined;
+  function stop() {
+    stopLearning?.();
+    window.removeEventListener("jaitra:pause-camera", stop);
+    closed = true;
+    stream?.getTracks().forEach((t) => t.stop());
+    worker?.terminate();
+    video.srcObject = null;
+    indicator(false);
+  }
+  async function start() {
+    stream = await navigator.mediaDevices.getUserMedia({
+      video: { width: 640, height: 480, frameRate: 30, ...(id ? { deviceId: { exact: id } } : {}) },
+    });
+    if (closed) return stop();
+    indicator(true);
+    stream.getVideoTracks()[0].onended = stop;
+    video.srcObject = stream;
+    await video.play();
+    if (closed) return;
+    if (!onFrame) stopLearning=learnDuringPlay(video,room);
+    if (onFrame) {
+      const count: VideoFrameRequestCallback = (time, frame) => {
+        if (closed) return;
+        onFrame(frame.presentedFrames, time);
+        video.requestVideoFrameCallback(count);
+      };
+      video.requestVideoFrameCallback(count);
+    }
+    worker = new Worker(new URL("camera/face-worker.js", new URL(import.meta.env.BASE_URL, location.href)));
+    worker.onerror = stop;
+    worker.onmessage = ({ data }) => {
+      if (data.type === "error") return stop();
+      if (data.drive) onSample(data.drive, data.time);
+      video.requestVideoFrameCallback(async (time) => {
+        try {
+          const frame = await createImageBitmap(video);
+          if (closed) return frame.close();
+          worker?.postMessage({ type: "frame", frame, time, room, drive: true, check: !!onFrame, model }, [frame]);
+        } catch {
+          stop();
+        }
+      });
+    };
+    worker.postMessage({ type: "init", model, warmHands: !room && model !== "face" });
+  }
+  window.addEventListener("jaitra:pause-camera", stop);
+  void start().catch(stop);
+  return stop;
+}

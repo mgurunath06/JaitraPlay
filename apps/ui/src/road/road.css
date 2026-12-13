@@ -1,0 +1,275 @@
+.road {
+  position: fixed;
+  inset: 0;
+  z-index: 80;
+  background: #77d5fa;
+  touch-action: none;
+  color: #132d51;
+}
+.road canvas,
+.rush {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.road button,
+.road-go {
+  min-width: 120px;
+  min-height: 120px;
+  border: 6px solid white;
+  background: #fff9df;
+  font: bold 60px system-ui;
+  border-radius: 40px;
+  box-shadow: 0 7px #19346540;
+  color: #163662;
+  padding: 6px;
+  cursor: pointer;
+}
+.road button:active,
+.road button[aria-pressed="true"],
+.road-go {
+  background: #7bedae;
+  border-color: #07535e;
+}
+.road-go {
+  width: 350px;
+  height: 210px;
+  font-size: 82px;
+}
+.road header,
+.road footer,
+.road aside,
+.park {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  left: 2vw;
+  top: 2vh;
+}
+.road aside {
+  top: 50%;
+  transform: translateY(-50%);
+  flex-direction: column;
+  gap: 8px;
+}
+.road footer,
+.park,
+.demo {
+  left: 50%;
+  transform: translateX(-50%);
+}
+.road footer {
+  top: auto;
+  bottom: 2vh;
+  background: #173558;
+  padding: 14px 30px;
+  border-radius: 72px;
+}
+.road strong,
+.demo,
+.park {
+  background: #fff9df;
+  border-radius: 55px;
+  padding: 10px 30px;
+  font: bold 48px system-ui;
+  white-space: nowrap;
+}
+.road footer strong {
+  font-size: 70px;
+  min-width: 255px;
+}
+.road footer span {
+  display: inline-block;
+}
+.road .demo {
+  position: absolute;
+  top: 19%;
+  font-size: 88px;
+  animation: teach 1.5s infinite alternate;
+}
+.road .demo:empty,
+.road strong:empty {
+  display: none;
+}
+.road .park {
+  top: 38%;
+  font-size: 90px;
+  padding: 50px;
+}
+.rush {
+  background: repeating-conic-gradient(#fff9 0deg 0.35deg, transparent 0.45deg 7deg);
+  mask-image: radial-gradient(transparent 50%, black);
+  pointer-events: none;
+}
+@keyframes teach {
+  to {
+    transform: translateX(-50%) rotate(10deg) scale(1.12);
+  }
+}
+.road[data-still="true"] .demo {
+  animation: none;
+}
+
+.island-cards > .road-go {
+  grid-column: 1/-1;
+  justify-self: center;
+  background: #7bedae;
+  font-size: 82px;
+}
+
+.cluster,
+.guide,
+.extras {
+  position: absolute;
+  background: #112747ed;
+  color: white;
+  border: 4px solid #fff9;
+  border-radius: 36px;
+  font: bold 28px system-ui;
+  text-align: center;
+}
+.cluster {
+  right: 2vw;
+  bottom: 16vh;
+  width: 260px;
+  padding: 8px;
+  pointer-events: none;
+}
+.cluster svg {
+  display: block;
+}
+.cluster progress {
+  width: 175px;
+  accent-color: #71f2b9;
+}
+.cluster progress:last-of-type {
+  accent-color: #ffc95f;
+}
+.cluster div {
+  font-size: 44px;
+}
+.guide {
+  left: 50%;
+  bottom: calc(2vh + 158px);
+  transform: translateX(-50%);
+  padding: 4px 20px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.guide span {
+  display: inline-block;
+}
+.road[data-still="false"] .guide span {
+  animation: demoHands 1s infinite alternate;
+}
+@keyframes demoHands {
+  to {
+    transform: translateY(-5px) rotate(10deg);
+  }
+}
+.extras {
+  right: 2vw;
+  top: 2vh;
+  display: flex;
+  gap: 6px;
+  padding: 6px;
+}
+.road .extras button {
+  font-size: 38px;
+}
+.express .extras {
+  right: 50%;
+  transform: translateX(50%);
+  top: 12vh;
+}
+.rain {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  overflow: hidden;
+  background: repeating-linear-gradient(105deg, transparent 0 26px, #ccedff36 27px 28px);
+}
+.rain i {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  height: 68%;
+  width: 15px;
+  background: #213447;
+  transform-origin: bottom;
+}
+.road[data-still="false"] .rain i {
+  animation: wipe 0.85s alternate infinite;
+}
+@keyframes wipe {
+  from {
+    transform: rotate(-65deg);
+  }
+  to {
+    transform: rotate(65deg);
+  }
+}
+@media (max-width: 2100px) {
+  .road .extras {
+    right: 1vw;
+    top: 18vh;
+    display: grid;
+    grid-template-columns: repeat(2, 120px);
+    transform: none;
+  }
+  .road .cluster {
+    right: auto;
+    left: 15vw;
+    bottom: 25vh;
+    transform: scale(0.8);
+    transform-origin: left bottom;
+  }
+  .express .guard {
+    display: none;
+  }
+  .road header strong {
+    font-size: 28px;
+  }
+}
+@media (max-height: 950px) {
+  .road aside {
+    display: grid;
+    grid-template-columns: repeat(2, 120px);
+  }
+  .road .cluster {
+    left: 19vw;
+    bottom: 27vh;
+    transform: scale(0.63);
+  }
+  .road .extras {
+    top: 1vh;
+  }
+  .express header {
+    right: 24vw;
+  }
+}
+
+.road .demo {
+  pointer-events: none;
+}
+.road[data-still="false"] .rain {
+  animation: drizzle 0.55s linear infinite;
+}
+@keyframes drizzle {
+  to {
+    background-position: 29px 0;
+  }
+}
+@media (min-width: 2101px) {
+  .express .extras {
+    top: 2vh;
+  }
+  .road .cluster {
+    width: 330px;
+  }
+  .express .demo {
+    top: 16%;
+  }
+}

@@ -8,5 +8,7 @@ export interface IdentityProfile {
 export interface PersonProfile extends Omit<IdentityProfile, "name"> {
   id: string;
   name: string;
-  relationship: "father" | "mother" | "sibling" | "grandparent" | "relative" | "friend" | "caregiver" | "other";
+  relationship: string;
+  side?: "father" | "mother" | null;
+  nickname?: string | null;
 }

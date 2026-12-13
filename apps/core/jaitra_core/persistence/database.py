@@ -59,6 +59,19 @@ class Database:
                 connection.rollback()
                 raise MigrationError(f"migration failed: {path.name}") from exc
 
+    def earn_sticker(self, activity_id: str) -> None:
+        with self.transaction() as connection:
+            connection.execute("INSERT INTO stickers(activity_id) VALUES (?)", (activity_id,))
+
+    def stickers(self) -> list[dict[str, object]]:
+        rows = self._required_connection().execute(
+            "SELECT activity_id AS activity, COUNT(*) AS amount, "
+            "MAX(earned_day) AS latest, "
+            "MAX(CASE WHEN earned_day < date('now', 'localtime') THEN earned_day END) AS prior "
+            "FROM stickers GROUP BY activity_id"
+        )
+        return [dict(row) for row in rows]
+
     def record_settings(self, config_hash: str, normalized_json: str) -> None:
         with self.transaction() as connection:
             connection.execute(

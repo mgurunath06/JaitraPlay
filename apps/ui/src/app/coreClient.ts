@@ -1,12 +1,17 @@
+import { readSettings } from "../setup/settings";
 import type { GeneratedQuestion, QuestionRequest, StateSnapshot, StorybookLibraryItem, StorybookSnapshot } from "../../../../packages/contracts/src";
 
 type CommandType = "BEGIN_INTERACTION" | "WELCOME_COMPLETE";
 
+let connected = false;
 async function getSnapshot(): Promise<StateSnapshot> {
   if (window.jaitra) return window.jaitra.getSnapshot();
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
 
-  const response = await fetch("/api/v1/snapshot", { cache: "no-store" });
+  const path = connected ? "/api/v1/snapshot" : "/api/v1/snapshot?connect=true";
+  connected = false;
+  const response = await fetch(path, { cache: "no-store" });
+  connected = response.ok;
   if (!response.ok) throw new Error(`Core snapshot failed: ${response.status}`);
   return (await response.json()) as StateSnapshot;
 }
@@ -36,6 +41,9 @@ async function sendCommand(type: CommandType): Promise<unknown> {
 }
 
 async function getQuestion(activityId: string, request: QuestionRequest): Promise<GeneratedQuestion> {
+  request = { ...request, fresh: true };
+  const letters = (readSettings().weeklyFocus ?? "").toLowerCase().match(/\b[a-z]\b/g);
+  if (letters) request = { ...request, weeklyLetters: [...new Set(letters)].join("") };
   if (window.jaitra) return window.jaitra.getQuestion(activityId, request);
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
 

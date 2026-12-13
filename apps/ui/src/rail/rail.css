@@ -1,0 +1,52 @@
+.express footer button {
+  white-space: nowrap;
+}
+.express header {
+  left: auto;
+  right: 2vw;
+  flex-direction: row-reverse;
+}
+.express aside {
+  top: 2vh;
+  transform: none;
+  flex-direction: row;
+  flex-wrap: wrap;
+  max-width: 50vw;
+}
+.express .demo {
+  pointer-events: none;
+  top: 22%;
+}
+@media (max-width: 1250px) {
+  .express aside {
+    max-width: 260px;
+  }
+  .express footer {
+    gap: 6px;
+    padding: 8px;
+  }
+  .express footer button {
+    font-size: 44px;
+  }
+}
+.express .guard {
+  position: absolute;
+  right: 5%;
+  top: 23%;
+  width: 148px;
+  border-width: 6px;
+  pointer-events: none;
+  animation: none;
+}
+.guard .cap,
+.guard .toot {
+  position: absolute;
+  top: -52%;
+  left: 8%;
+  font-size: 90px;
+}
+.guard .toot {
+  top: 48%;
+  left: 58%;
+  font-size: 62px;
+}

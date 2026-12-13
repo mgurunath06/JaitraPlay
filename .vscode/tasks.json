@@ -2,111 +2,20 @@
   "version": "2.0.0",
   "tasks": [
     {
-      "label": "JAITRA: Core",
-      "type": "shell",
-      "command": "if [ ! -f config.yaml ]; then cp deploy/config/config.example.yaml config.yaml; fi; exec uv run --no-sync jaitra-core",
-      "options": {
-        "cwd": "${workspaceFolder}",
-        "env": {
-          "JAITRA_CONFIG": "${workspaceFolder}/config.yaml",
-          "JAITRA_REPOSITORY_ROOT": "${workspaceFolder}"
-        },
-        "shell": {
-          "executable": "/bin/bash",
-          "args": ["-lc"]
-        }
-      },
-      "isBackground": true,
-      "problemMatcher": {
-        "owner": "jaitra-core",
-        "pattern": {
-          "regexp": ".*"
-        },
-        "background": {
-          "activeOnStart": true,
-          "beginsPattern": ".*",
-          "endsPattern": "Uvicorn running on.*127\\.0\\.0\\.1:8765"
-        }
-      },
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "group": "jaitra",
-        "clear": true,
-        "showReuseMessage": false
-      },
-      "runOptions": {
-        "instanceLimit": 1
-      }
-    },
-    {
-      "label": "JAITRA: Vite",
-      "type": "shell",
-      "command": "source \"$HOME/.nvm/nvm.sh\" && exec npm run dev",
-      "options": {
-        "cwd": "${workspaceFolder}",
-        "shell": {
-          "executable": "/bin/bash",
-          "args": ["-lc"]
-        }
-      },
-      "isBackground": true,
-      "problemMatcher": {
-        "owner": "jaitra-vite",
-        "pattern": {
-          "regexp": ".*"
-        },
-        "background": {
-          "activeOnStart": true,
-          "beginsPattern": ".*",
-          "endsPattern": "Local:.*127\\.0\\.0\\.1:5173"
-        }
-      },
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "group": "jaitra",
-        "clear": true,
-        "showReuseMessage": false
-      },
-      "runOptions": {
-        "instanceLimit": 1
-      }
-    },
-    {
-      "label": "JAITRA: Electron",
-      "type": "shell",
-      "command": "if [ -n \"$WSL_DISTRO_NAME\" ]; then source \"$HOME/.nvm/nvm.sh\" && npm run electron:build && exec /mnt/c/Windows/System32/WindowsPowerShell/v1.0/powershell.exe -NoProfile -ExecutionPolicy Bypass -File \"$(wslpath -w \"$PWD/deploy/scripts/run-windows-electron.ps1\")\"; else source \"$HOME/.nvm/nvm.sh\" && unset ELECTRON_RUN_AS_NODE && exec npm run electron:dev; fi",
-      "options": {
-        "cwd": "${workspaceFolder}",
-        "shell": {
-          "executable": "/bin/bash",
-          "args": ["-lc"]
-        }
-      },
-      "dependsOn": ["JAITRA: Core", "JAITRA: Vite"],
-      "dependsOrder": "sequence",
-      "problemMatcher": [],
-      "presentation": {
-        "reveal": "always",
-        "panel": "dedicated",
-        "group": "jaitra",
-        "clear": true,
-        "showReuseMessage": false
-      },
-      "runOptions": {
-        "instanceLimit": 1
-      }
-    },
-    {
       "label": "JAITRA Play: Run all",
-      "dependsOn": ["JAITRA: Electron"],
-      "dependsOrder": "sequence",
-      "problemMatcher": [],
-      "group": {
-        "kind": "build",
-        "isDefault": true
-      }
-    }
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-File", "deploy/windows/start-jaitraplay.ps1"],
+      "problemMatcher": []
+    },
+    {
+      "label": "JAITRA: Core",
+      "type": "process",
+      "command": "powershell.exe",
+      "args": ["-NoProfile", "-File", "deploy/windows/run-core.ps1"],
+      "problemMatcher": []
+    },
+    { "label": "JAITRA: Vite", "type": "npm", "script": "dev", "problemMatcher": [] },
+    { "label": "JAITRA: Electron", "type": "npm", "script": "electron:dev", "problemMatcher": [] }
   ]
 }

@@ -1,7 +1,10 @@
-import { useState } from "react";
+import { completeRound } from "./island";
+import { answer, recent, shown, type Visit } from "./learning";
+import { useLayoutEffect, useRef, useState } from "react";
 import { reactMimo } from "../components/mimo";
 
 const SYMBOLS = [
+  "🐢", "🍒", "🍋", "🌻", "🍄", "🐬", "🦀", "🚂",
   "🐶", "🐱", "🦁", "🐘", "🐼", "🐸", "🦋", "🐝",
   "🍎", "🍌", "🍓", "🍇", "🥕", "🌽", "⚽", "🏀",
   "🚗", "🚲", "🚀", "✈️", "⭐", "🌈", "☀️", "🌙",
@@ -40,16 +43,34 @@ export function buildMemoryDeck(size: BoardSize, random = Math.random): Card[] {
   );
 }
 
+export function deckKey(cards: Card[]) {
+  return [...new Set(cards.map(c => c.label))].sort().join("");
+}
+
+export function nextDeck(size: BoardSize, history = recent("memory_cards")) {
+  const used = new Set(history);
+  let deck = buildMemoryDeck(size);
+  for (let n=0; n<100 && used.has(deckKey(deck)); n++) deck = buildMemoryDeck(size);
+  return deck;
+}
+
 export function MemoryApp({ onBack }: { onBack: () => void }) {
   const [size, setSize] = useState<BoardSize>(4);
-  const [cards, setCards] = useState(() => buildMemoryDeck(4));
+  const [cards, setCards] = useState(() => nextDeck(4));
   const [open, setOpen] = useState<number[]>([]);
   const [matched, setMatched] = useState<number[]>([]);
   const [stars, setStars] = useState(0);
+  const visit = useRef<Visit | undefined>(undefined);
+  const displayed = useRef<Card[] | undefined>(undefined);
+  useLayoutEffect(() => {
+    if (displayed.current===cards) return;
+    displayed.current=cards;
+    visit.current=shown("memory_cards",deckKey(cards));
+  },[cards]);
   const complete = matched.length === cards.length;
 
   const reset = (nextSize = size) => {
-    setSize(nextSize); setCards(buildMemoryDeck(nextSize)); setOpen([]); setMatched([]);
+    setSize(nextSize); setCards(nextDeck(nextSize)); setOpen([]); setMatched([]);
   };
   const turn = (index: number) => {
     if (complete || matched.includes(index) || open.includes(index)) return;
@@ -58,7 +79,7 @@ export function MemoryApp({ onBack }: { onBack: () => void }) {
     if (nextOpen.length === 2 && cards[nextOpen[0]].pair === cards[nextOpen[1]].pair) {
       const nextMatched = [...matched, ...nextOpen];
       setMatched(nextMatched); setOpen([]);
-      if (nextMatched.length === cards.length) { setStars(value => value + 1); reactMimo("correct"); }
+      if (nextMatched.length === cards.length) { answer(visit.current,true); setStars(value => value + 1); reactMimo("correct"); completeRound(); }
     }
   };
 

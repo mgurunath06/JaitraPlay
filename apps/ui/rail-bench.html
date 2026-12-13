@@ -1,0 +1,142 @@
+<!doctype html><meta charset="utf-8" /><title>Jaitra Express benchmark</title>
+<style>
+  body {
+    margin: 0;
+  }
+  canvas {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+  }
+  output {
+    position: absolute;
+    top: 0;
+    background: white;
+  }
+</style>
+<canvas></canvas><output>Loading</output>
+<script type="module">
+  import { world } from "./src/road/world.ts";
+  import { Engineer } from "./src/rail/journey.ts";
+  import { Cruise } from "./src/road/cruise.ts";
+  const cruise = new Cruise(true);
+  const canvas = document.querySelector("canvas"),
+    view = world(canvas, 1, false),
+    driver = new Engineer();
+  const worker = new Worker("/camera/face-worker.js"),
+    source = new OffscreenCanvas(640, 480);
+  const ctx = source.getContext("2d"),
+    video = document.createElement("video");
+  // For ?hand, provide a local test image at apps/ui/rail-hand.jpg (not distributed).
+  const fixture = new Image();
+  if (location.search === "?hand") {
+    fixture.src = "/rail-hand.jpg";
+    await fixture.decode();
+  }
+  let frameAt = 0,
+    detected = 0;
+  let status = "loading",
+    last = 0,
+    frames = 0,
+    samples = 0,
+    done = false,
+    stream,
+    turn = 0;
+  const times = [];
+  // Replay partial landmarks separately when the camera backend is unavailable.
+  const replay = location.search === "?replay";
+  const hand = Array.from({ length: 9 }, () => ({ x: 0.5, y: 0.4 }));
+  const timer =
+    replay &&
+    setInterval(() => {
+      hand[8].x = samples % 2 ? 0.6 : 0.4;
+      last = performance.now();
+      turn = driver.read({ hands: [hand], scores: {}, aspect: 1 }, last, false, false).point;
+      samples++;
+    }, 33);
+  if (location.search === "?live") {
+    stream = await navigator.mediaDevices.getUserMedia({ video: true });
+    document.querySelector("output").textContent = "Camera on Â· measuring";
+    video.srcObject = stream;
+    await video.play();
+  }
+  worker.onerror = (e) => (status = e.message);
+  worker.onmessage = ({ data }) => {
+    if (done) return;
+    if (data.type === "error") {
+      status = data.message;
+      return;
+    }
+    if (data.drive) {
+      status = [data.drive.backend, data.drive.handBackend].join("/");
+      const state = driver.read(data.drive, data.time, false, false);
+      if (state.go) detected++;
+      turn = state.point || Number(state.go);
+      samples++;
+      last = data.time;
+    }
+    function send() {
+      if (done) return;
+      frameAt = performance.now();
+      if (fixture.src) ctx.drawImage(fixture, 0, 0, 640, 480);
+      else if (stream) ctx.drawImage(video, 0, 0, 640, 480);
+      else ctx.fillRect(0, 0, 640, 480);
+      const frame = source.transferToImageBitmap();
+      worker.postMessage({ type: "frame", drive: true, time: frameAt, frame }, [frame]);
+    }
+    if (stream) video.requestVideoFrameCallback(send);
+    else setTimeout(send, Math.max(0, 1000 / 30 - (performance.now() - frameAt)));
+  };
+  if (!replay) worker.postMessage({ type: "init", warmHands: true });
+  let start = performance.now() + 4000;
+  function tick(t) {
+    cruise.trafficTime = t / 1000;
+    view.render(
+      t,
+      (t - start + 4000) * 0.02 + 180,
+      turn * 2,
+      20,
+      false,
+      false,
+      0,
+      false,
+      0,
+      [],
+      false,
+      true,
+      { boarding: 0, side: 1, cars: 2, labels: ["B", "A"], platform: 420, waiting: 5, wave: true, spin: 0 },
+      cruise,
+    );
+    if (t < start) {
+      detected = 0;
+      samples = 0;
+      last = 0;
+    } else {
+      frames++;
+      if (last) {
+        times.push(performance.now() - last);
+        last = 0;
+      }
+    }
+    if (t - start < 10000) return requestAnimationFrame(tick);
+    done = true;
+    clearInterval(timer);
+    worker.terminate();
+    stream?.getTracks().forEach((t) => t.stop());
+    const gl = canvas.getContext("webgl2"),
+      debug = gl.getExtension("WEBGL_debug_renderer_info");
+    document.querySelector("output").textContent = JSON.stringify({
+      detected,
+      source: fixture.src ? "hand" : replay ? "landmarks" : stream ? "live" : "blank",
+      status: replay ? "synthetic" : status,
+      gpu: debug && gl.getParameter(debug.UNMASKED_RENDERER_WEBGL),
+      width: innerWidth,
+      buffer: canvas.width,
+      fps: (frames * 1000) / (t - start),
+      sampleFps: (samples * 1000) / (t - start),
+      p95ms: times.sort((a, b) => a - b)[Math.ceil(times.length * 0.95) - 1],
+    });
+    view.dispose();
+  }
+  requestAnimationFrame(tick);
+</script>

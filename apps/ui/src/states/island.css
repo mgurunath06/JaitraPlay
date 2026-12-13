@@ -1,0 +1,87 @@
+.island:not([hidden]) {
+  display: grid;
+  grid-template-rows: auto minmax(0,1fr) auto;
+  height: calc(100dvh - 168px);
+  gap: 14px;
+  color: #153855;
+}
+.island header, .island footer {
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  position: relative;
+}
+.island header { padding-right: 84px; }
+.island h1, .destination h1 { font-size: clamp(32px, 4vh, 58px); margin: 0 auto 0 0; }
+.island header .grown-up-gear { top: 50%; right: 0; transform: translateY(-50%); }
+.island header > button:not(.grown-up-gear), .island footer button, .island-reward button {
+  cursor: pointer;
+  font: inherit;
+  font-weight: 900;
+  border: 3px solid white;
+  padding: 14px 24px;
+  border-radius: 32px;
+  color: #193957;
+  background: #ffdc74;
+  box-shadow: 0 4px #d58b44;
+}
+.sea {
+  position: relative;
+  border-radius: 48px;
+  overflow: hidden;
+  background: radial-gradient(ellipse closest-side,#92d571 86%,#fbdb91 87% 92%,#61d2de 93%);
+  box-shadow: 0 0 0 6px white, 0 12px 30px #134e7526;
+}
+.sea canvas { width: 100%; height: 100%; display: block; }
+.landmark {
+  position: absolute;
+  transform: translate(-50%,-60%);
+  background: transparent;
+  cursor: pointer;
+  border: none;
+  height: 21%;
+  display: flex;
+  align-items: end;
+  font: 900 clamp(17px,1.25vw,32px)/1.2 system-ui;
+}
+.landmark span {
+  background: #fffdf3;
+  color: #173854;
+  padding: .42em .88em;
+  border-radius: 1.5em;
+  border: 3px solid white;
+  box-shadow: 0 5px 0 #21575866;
+  white-space: nowrap;
+}
+.landmark:is(:hover,:focus-visible) span { background: #ffeb8c; box-shadow: 0 0 34px 12px #ffef97; }
+.stage-hub:has(.island:not([hidden])) .companion-wrap { transition: transform .65s ease-in-out; }
+.island footer { justify-content: space-between; padding: 12px 24px; background: #ffffffda; border-radius: 28px; font-size: clamp(18px,1.3vw,32px); }
+.island footer button, .island-reward button { color: white; background: #5442b8; box-shadow: 0 4px #32267c; }
+.destination h1 { margin-block: .5em; }
+.island-cards { display: grid; grid-template-columns: repeat(3,1fr); gap: 22px; }
+.island-cards > * { padding: 20px; border-radius: 28px; background: #fff2c2; font-size: clamp(22px,1.7vw,42px); }
+.island-cards > :nth-child(3n+2) { background: #d3f6e9; }
+.island-cards > :nth-child(3n) { background: #e9e2ff; }
+.island-cards b { display: block; font-size: 6vh; }
+.island-cards small { margin-block: .5em; }
+.island-reward { position: fixed; bottom: 10px; left: 144px; background: #fff6cf; padding: 8px 18px; border-radius: 28px; z-index: 5; }
+.island-reward button { margin-left: 16px; padding: 8px 18px; }
+.soon-island { text-align: center; font-size: 2rem; }
+[data-still=false] .soon-island { animation: float-soon 3s ease-in-out infinite alternate; }
+@keyframes float-soon { to { transform: translateY(-10px); } }
+@media (min-width: 1100px) {
+  .stage-hub .clock-game, .stage-hub .literacy-game:has(> .camera-panel) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.35fr);
+    align-items: center;
+    gap: 8px 22px;
+  }
+  .clock-game > *, .literacy-game:has(> .camera-panel) > * { grid-column: 2; margin-block: 4px; }
+  .clock-game .game-toolbar, .literacy-game:has(> .camera-panel) .game-toolbar { grid-column: 1/-1; }
+  .clock-game .analog-clock, .literacy-game > .camera-panel { grid-column: 1; grid-row: 2 / span 10; justify-self: center; }
+  .clock-game .back-button { position: static; }
+  .clock-game .choice-grid { grid-template-columns: repeat(2,1fr); }
+  .stage-hub .literacy-game .air-writing-board { max-height: 18vh; justify-self: center; }
+  .stage-hub .literacy-game:has(> .camera-panel) .literacy-actions { flex-wrap: wrap; }
+}
+
