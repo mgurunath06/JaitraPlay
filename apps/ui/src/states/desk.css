@@ -1,0 +1,69 @@
+.panel.desk-game {
+  padding: 2vh 2vw;
+  --tile: min(9vw, 13vh);
+  text-align: center;
+  background: linear-gradient(160deg,#fffdf5,#e0f6ff);
+  color: #25305d;
+  font-size: clamp(22px,3vh,48px);
+  overflow: auto;
+  user-select: none;
+}
+.desk-game .back-button { position:static; }
+.desk-game button:not(.back-button) {
+  background: white;
+  color: inherit;
+  font-weight: bold;
+  border: 3px solid #c1d5ef;
+  border-radius: 20px;
+  box-shadow: 0 5px #b5cae4;
+  touch-action: none;
+  cursor: pointer;
+  padding: 0;
+}
+.desk-game button:is(:hover,:focus-visible) { outline: 5px solid #7862d5; z-index: 1; }
+.desk-game .desk-cue:not(.back-button) {
+  font-size: inherit;
+  margin: 2vh auto 3vh;
+  padding: 1vh 2vw;
+  background: #463892;
+  color: white;
+}
+.desk-row,.desk-word,.desk-pair { display:flex; justify-content:center; gap: .7vw; margin: 1.6vh auto; }
+.desk-word { flex-wrap: wrap; font-size: 7vh; }
+.desk-word b { padding: 0 .65vw; border-radius: 12px; }
+.desk-row button,.desk-symbol,.desk-ghost {
+  width: var(--tile);
+  height: var(--tile);
+  display:grid;
+  place-items:center;
+  font-size: calc(var(--tile)*.62);
+}
+.desk-word ~ .desk-row { --tile: min(6vw,10vh); }
+.desk-game .lit,.desk-game button.lit:not(.back-button),.desk-win .desk-row button.lit:not(.back-button) {
+  background: #ffe36b; box-shadow: 0 0 0 5px #ffaf31;
+}
+.desk-win .desk-word b,.desk-game .placed,.desk-game button.placed:not(.back-button) { background:#93edc0; }
+.desk-game button.hole:not(.back-button) { background:#d3e4f3; border: 3px dashed #829cc4; box-shadow:none; }
+.desk-row .hole span { filter: brightness(.25); }
+.desk-pair { gap: 3vw; }
+.desk-picture { display:grid; width:min(33vw,57vh); aspect-ratio: 1.5; }
+.desk-picture.tray { gap: .6vw; }
+.desk-picture button:not(.back-button) { border-radius: 6px; overflow:hidden; box-shadow:none; position:relative; }
+.desk-picture svg { position:absolute; inset:0; }
+.desk-picture .hole svg { opacity:.32; }
+.desk-game button:disabled { visibility:hidden; }
+.desk-ghost { pointer-events:none; position: fixed; transform:translate(-50%,-50%); z-index:10; opacity:.85; }
+.desk-road { display:grid; grid-template-columns:repeat(7,1fr); width:min(64vw,70vh); margin:auto; background:#b8df85; touch-action:none; }
+.desk-road > * { aspect-ratio:1; font-size:5vh; display:grid; place-items:center; }
+.desk-road button:not(.back-button) { border:none; border-radius:0; background:#525b77; color:white; box-shadow:none; }
+.desk-dial {
+  position:relative; width:min(50vw,51vh); aspect-ratio:1; margin:auto;
+  border: .9vh solid #534493; background:#fffcf2; border-radius:50%; touch-action:none;
+}
+.desk-dial button:not(.back-button) { position:absolute; width:16%; height:16%; transform:translate(-50%,-50%); font-size:3.3vh; border-radius:50%; }
+.desk-dial button:is(.short,.long):not(.back-button) {
+  bottom:50%; left:46%; width:8%; height:23%; transform-origin:bottom;
+  background:#ed467b; box-shadow:none; border:2px solid white; border-radius:100% 100% 12px 12px;
+}
+.desk-dial button.long:not(.back-button) { height:34%; background:#2485df; }
+.desk-dial button[aria-pressed=true]:not(.back-button) { box-shadow:0 0 0 5px #ffbf39; }

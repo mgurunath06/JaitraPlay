@@ -269,6 +269,14 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
             "thumbs_quiz",
             "colouring_book",
             "music_pads",
+            "key_hunt",
+            "type_name",
+            "shape_sorter",
+            "next_item",
+            "set_clock",
+            "mouse_maze",
+            "jigsaw",
+            "day_order",
         } and not any(item["activity_id"] == activity_id for item in APP_CATALOG):
             raise HTTPException(status_code=404)
         runtime.database.earn_sticker(activity_id)
