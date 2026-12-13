@@ -3,7 +3,7 @@ export const places = [
   { id: "numbers", title: "Number Garden", x: 50, y: 23, games: ["count_drop", "show_fingers", "tell_time", "counting_numbers", "shapes_sorting", "daily_routine", "shape_sorter", "next_item", "set_clock"] },
   { id: "guessing", title: "Puzzle Tower", x: 76, y: 31, games: ["memory_cards", "thumbs_quiz", "picture_guess", "riddle_guess", "mouse_maze", "jigsaw", "day_order"] },
   { id: "stories", title: "Story Nook", x: 19, y: 61, games: ["storybook", "rhyme_time", "good_manners", "animal_sounds"] },
-  { id: "move", title: "Move & Play Arena", x: 45, y: 54, games: ["mimo_says", "air_writing", "body_letters"] },
+  { id: "move", title: "Move & Play Arena", x: 45, y: 54, games: ["balloon_pop", "freeze_dance", "number_hop", "make_shape", "mimo_says", "air_writing", "body_letters"] },
   { id: "studio", title: "Make Studio", x: 77, y: 60, games: ["colouring_book", "music_pads"] },
   { id: "rail", title: "Road & Rail Town", x: 54, y: 80, games: ["jaitra_express", "road_trip", "wash", "builder", "night"] },
 ];

@@ -6,14 +6,14 @@ import { matches } from "./garden";
 
 type Observe = (sample: Sample, time: number) => void;
 
-export function GameCamera({ observe, model = "hands" }: { observe: Observe; model?: "hands" | "face" }) {
+export function GameCamera({ observe, model = "hands" }: { observe: Observe; model?: "hands" | "face" | "pose" }) {
   const [on, setOn] = useState(false);
   const latest = useRef(observe);
   useLayoutEffect(() => {
     latest.current = observe;
   });
   useEffect(
-    () => camera(readSettings().cameraId, false, (s, t) => latest.current(s, t), setOn, undefined, model),
+    () => camera(readSettings().cameraId, model === "pose", (s, t) => latest.current(s, t), setOn, undefined, model),
     [model],
   );
   return on ? <span aria-label="Camera on">🟢 📷</span> : null;

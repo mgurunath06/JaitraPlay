@@ -2,6 +2,7 @@ import { learning } from "./learning";
 import { Workshop } from "../road/Workshop";
 import { Studio, studioGames } from "../studio/Studio";
 import { GardenGame, miniGames } from "./GardenGame";
+import { MoveGame, moveGames } from "./MoveGame";
 import { DeskGame, deskGames } from "./DeskGame";
 import { Express } from "../rail/Express";
 import { RoadTrip } from "../road/RoadTrip";
@@ -105,7 +106,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
   catalog.push({ activityId:"road_trip", title:"GO!", icon:"🚙", description:"", availability:"AVAILABLE" });
   catalog.push({ activityId:"jaitra_express", title:"Jaitra Express", icon:"🚂", description:"", availability:"AVAILABLE" });
   catalog.push({activityId:"thumbs_quiz", title:"Thumbs Quiz", icon:"👍", description:"", availability:"AVAILABLE"});
-  catalog.push(...miniGames, ...studioGames, ...deskGames);
+  catalog.push(...miniGames, ...studioGames, ...deskGames, ...moveGames);
   const sections = places.map(p => ({ ...p, activities: catalog.filter(a => p.games.includes(a.activityId)) }));
   function visible(a: Activity) {
     if (grownUpSettings.hiddenGames.includes(a.activityId)) return false;
@@ -135,6 +136,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
   function game(a: Activity) {
     if (!gameReady && (window.jaitra?.learning || miniGames.some(g=>g.activityId===a.activityId) ||
         ["road_trip","jaitra_express","night","wash","builder"].includes(a.activityId))) return <p>Getting ready...</p>;
+    if (moveGames.some(g => g.activityId === a.activityId)) return <MoveGame key={a.activityId} id={a.activityId} home={home} />;
     if (deskGames.some(g => g.activityId === a.activityId)) return <DeskGame key={a.activityId} id={a.activityId} home={home} />;
     if (studioGames.some(g => g.activityId === a.activityId)) return <Studio key={a.activityId} id={a.activityId} home={home} />;
     if (miniGames.some(g => g.activityId === a.activityId)) return <GardenGame key={a.activityId} id={a.activityId} home={home} />;
@@ -188,12 +190,12 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
         if (a.activityId === "jaitra_express") return <button className="road-go" aria-label="Jaitra Express GO!" key={a.activityId} onClick={() => start([a])}>🚂 GO!</button>;
         if (["wash","builder","night"].includes(a.activityId)) return <button className="road-go" aria-label={a.title} onFocus={() => announce(a)} onPointerEnter={() => announce(a)} key={a.activityId} onClick={() => start([a])}>{a.icon}</button>;
         if (a.activityId === "road_trip") return <button className="road-go" key={a.activityId} onClick={() => start([a])}>🚙 GO!</button>;
-        const mic = !deskGames.some(g => g.activityId === a.activityId) && !studioGames.some(g => g.activityId === a.activityId) && voiceAvailable && !miniGames.some(g => g.activityId === a.activityId) && !["memory_cards", "air_writing", "body_letters", "word_cards", "letter_labels", "abc_play"].includes(a.activityId);
+        const mic = !moveGames.some(g => g.activityId === a.activityId) && !deskGames.some(g => g.activityId === a.activityId) && !studioGames.some(g => g.activityId === a.activityId) && voiceAvailable && !miniGames.some(g => g.activityId === a.activityId) && !["memory_cards", "air_writing", "body_letters", "word_cards", "letter_labels", "abc_play"].includes(a.activityId);
         return <button key={a.activityId} className="activity-card" disabled={!available}
           aria-label={a.title + (available ? ", available" : ", coming soon")}
           onPointerEnter={() => announce(a)} onFocus={() => announce(a)} onClick={() => start([a])}>
           <b>{a.icon}</b><strong>{a.title}</strong><small>{a.description}</small>
-          <span>{a.requiresRoomMode ? "🧍" : "🖱️"}{["air_writing", "body_letters"].includes(a.activityId) && " ✋"}{mic && " 🎤"}</span>
+          <span>{a.requiresRoomMode ? "🧍" : "🖱️"}{["air_writing", "body_letters", "balloon_pop", "picture_guess", "riddle_guess"].includes(a.activityId) && " ✋"}{mic && " 🎤"}</span>
         </button>;
       })}</div>}
     </section>}

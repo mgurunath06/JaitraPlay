@@ -1,6 +1,7 @@
 import { answer as recordAnswer } from "./learning";
 import { binaryChoices } from "./garden";
-import { Thumbs } from "./GameCamera";
+import { edge, quizGesture } from "./motion";
+import { GameCamera, Thumbs } from "./GameCamera";
 import { completeRound } from "./island";
 import { RoomGame } from "./RoomGame";
 import { clearMimoAnswer, reactMimo, showMimoAnswer, speakMimo } from "../components/mimo";
@@ -16,6 +17,10 @@ export interface PlayableActivity {
   title: string;
   description: string;
   icon: string;
+}
+
+function numbered(id: string, count: number) {
+  return ["picture_guess", "riddle_guess"].includes(id) && count >= 2 && count <= 5;
 }
 
 const PROVIDER_LABELS: Record<GeneratedQuestion["provider"], string> = {
@@ -52,9 +57,16 @@ export function PlayApp({ activity, onBack, voiceAvailable = false, questionLoad
       });
       if (sequence !== requestSequence.current) return;
       setQuestion(next);
-      if (binaryChoices(next.choices)) {
+      if (binaryChoices(next.choices) && !numbered(activity.activityId,next.choices.length)) {
         speakMimo((questionSpeech?.(next) ?? next.prompt) + " Thumbs up for yes, thumbs down for no!");
-      } else speakMimo(questionSpeech?.(next) ?? next.prompt);
+      } else {
+        const hint = numbered(activity.activityId,next.choices.length)
+          ? binaryChoices(next.choices)
+            ? " Show fingers for the number, or thumbs up for yes, down for no!"
+            : " Show fingers for the number. Thumbs up for one, down for two!"
+          : "";
+        speakMimo((questionSpeech?.(next) ?? next.prompt) + hint);
+      }
       if (topic) topicCounts.current[topic] += 1;
       recentPrompts.current = [...recentPrompts.current, next.prompt].slice(-10);
       setHintUsed(false);
@@ -121,12 +133,18 @@ function QuizRound({ activityId, question, hintUsed, onHint, onCorrect, onNext, 
     if (value === question.answer) onCorrect();
   };
   const binary = binaryChoices(question.choices);
+  const [gesture] = useState(edge);
+  const hands = numbered(activityId,question.choices.length);
   const colourGame = activityId === "colours_shapes";
 
   return (
     <>
       <h2 className="game-question">{question.prompt}</h2>
-      {binary && choice === null && <Thumbs answer={yes=>choose(yes ? binary.yes : binary.no)} />}
+      {hands && choice === null && <GameCamera observe={(s,t) => {
+        const n = gesture(quizGesture(s,question.choices.length, binary?.yes === question.choices[1].value),t);
+        if (n) choose(question.choices[n-1].value);
+      }} />}
+      {binary && !hands && choice === null && <Thumbs answer={yes=>choose(yes ? binary.yes : binary.no)} />}
       {questionSpeech && <div className="hint-row"><button className="hint-button" type="button" onClick={() => speakMimo(questionSpeech(question))}>🔊 Hear Mimo again</button></div>}
       <div className="hint-row">
         {!hintUsed ? <button className="hint-button" type="button" onClick={onHint}>💡 Show a hint</button> : <p className="game-clue">💡 {question.hint}</p>}
@@ -138,6 +156,7 @@ function QuizRound({ activityId, question, hintUsed, onHint, onCorrect, onNext, 
           return (
             <button key={item.value} type="button" className={`choice-button ${selected ? "selected" : ""} ${answer ? "correct" : ""}`} disabled={choice !== null} onClick={() => choose(item.value)} aria-label={`Option ${index + 1}: ${item.label}`}>
               <span className="choice-number" aria-hidden="true">{index + 1}</span>
+              {hands && index < 2 && <span aria-hidden="true">{(binary ? item.value===binary.yes : index===0) ? "👍" : "👎"}</span>}
               {["big","small"].includes(item.value) && /^[●■▲]/u.test(item.label)
                 ? <span style={{fontSize:item.value==="big" ? "5rem" : "2rem", color:item.label.split(" ")[1]}}>{item.label[0]}</span>
                 : item.color ? <span className="colour-swatch" style={/[●■▲★]/u.test(item.label) ? { color: item.color, backgroundColor: "transparent", fontSize: "5rem" } : { backgroundColor: item.color }} aria-hidden="true">{/[●■▲★]/u.test(item.label) ? item.label : ""}</span> : <span className={`choice-label ${/^[\p{Extended_Pictographic}\p{Emoji_Presentation}\uFE0F\u200D\s]+$/u.test(item.label) ? "is-picture" : ""}`}>{item.label}</span>}

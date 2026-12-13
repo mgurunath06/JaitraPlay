@@ -7,7 +7,7 @@ export function camera(
   onSample: (s: Sample, t: number) => void,
   indicator: (on: boolean) => void,
   onFrame?: (presented: number, time: number) => void,
-  model?: "hands" | "face",
+  model?: "hands" | "face" | "pose",
 ) {
   const video = document.createElement("video");
   let stream: MediaStream | undefined,

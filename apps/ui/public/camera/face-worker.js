@@ -145,7 +145,7 @@ async function processFrame(frame, time, room, drive, check, only, learn) {
   }
   const handMs = performance.now() - detected;
   if (drive) {
-    const face = only === "hands" ? undefined : await driveSample("face",frame,time);
+    const face = only === "hands" || only === "pose" ? undefined : await driveSample("face",frame,time);
     const pose = room ? (await driveSample("pose",frame,time))?.landmarks[0] : undefined;
     const scores = Object.fromEntries((face?.faceBlendshapes[0]?.categories ?? []).map(c => [c.categoryName,c.score]));
     self.postMessage({type:"result",time,drive:{scores,pose,width:frame.width,faceDevice:backend,

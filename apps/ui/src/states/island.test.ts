@@ -3,8 +3,8 @@ import { places, playlist } from "./island";
 
 it("maps each stop once", () => {
   const all = places.flatMap(p => p.games);
-  expect(new Set(all).size).toBe(39);
-  expect(all).toHaveLength(39);
+  expect(new Set(all).size).toBe(43);
+  expect(all).toHaveLength(43);
   expect(places.filter(p => !p.games.length).map(p => p.id)).toEqual([]);
 });
 
