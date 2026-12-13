@@ -1,3 +1,5 @@
+import { deskGames } from "./gameCatalog";
+export { deskGames } from "./gameCatalog";
 import { useEffect, useRef, useState, type PointerEvent } from "react";
 import { reactMimo, speakMimo } from "../components/mimo";
 import { peopleRequest } from "../identity/people";
@@ -5,16 +7,7 @@ import { completeRound } from "./island";
 import { Matching } from "./Matching";
 import "./desk.css";
 
-export const deskGames = [
-  ["key_hunt","Keyboard Letter Hunt","⌨️"],
-  ["type_name","Type My Name","🔠"],
-  ["shape_sorter","Shape Sorter","🔷"],
-  ["next_item","What Comes Next?","🔮"],
-  ["set_clock","Set the Clock","🕞"],
-  ["mouse_maze","Mouse Maze","🚗"],
-  ["jigsaw","Jigsaw","🧩"],
-  ["day_order","My Day in Order","🌄"],
-].map(([activityId, title, icon]) => ({ activityId, title, icon, description: "", availability: "AVAILABLE" as const }));
+
 
 export type Puzzle = { id: string; index: number; solved: () => void };
 

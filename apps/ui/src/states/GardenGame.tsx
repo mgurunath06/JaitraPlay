@@ -1,3 +1,5 @@
+import { miniGames } from "./gameCatalog";
+export { miniGames } from "./gameCatalog";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { previewTone } from "../components/audio";
@@ -9,18 +11,7 @@ import { completeRound } from "./island";
 import { answer, gardenPool, pick, recent, shown, type Visit } from "./learning";
 import "./garden.css";
 
-export const miniGames = [
-  ["letter_trace", "Letter Trace", "✍️"],
-  ["count_drop", "Count & Drop", "🧺"],
-  ["mimo_says", "Mimo Says", "👋"],
-  ["show_fingers", "Show Me with Fingers", "🖐️"],
-].map(([activityId, title, icon]) => ({
-  activityId,
-  title,
-  icon,
-  description: "",
-  availability: "AVAILABLE" as const,
-}));
+
 
 const sounds =
   "ah buh kuh duh eh fff guh huh ih juh kuh lll mmm nnn oh puh kw ruh sss tuh uh vvv wuh ks yuh zzz".split(

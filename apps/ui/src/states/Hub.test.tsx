@@ -74,7 +74,7 @@ it("honours saved game and section visibility and lets a grown-up change it", ()
   expect(screen.getByRole("button", { name: "Find the Pairs, available" })).toBeVisible();
 });
 
-it("shows all six new local games in their shelf sections and opens a quiz", () => {
+it("shows all six new local games in their shelf sections and opens a quiz", async () => {
   const newGames = [
     ["counting_numbers", "Count It!", "🔢"],
     ["shapes_sorting", "Shapes", "🔶"],
@@ -90,5 +90,5 @@ it("shows all six new local games in their shelf sections and opens a quiz", () 
   fireEvent.click(screen.getByRole("button", { name: "Number Garden" }));
   for (const game of [newGames[0], newGames[1], newGames[5]]) expect(screen.getByRole("button", { name: game.title + ", available" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Count It!, available" }));
-  expect(screen.getByText("Count It!")).toBeVisible();
+  expect(await screen.findByText("Count It!")).toBeVisible();
 });

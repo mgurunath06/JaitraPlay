@@ -35,7 +35,7 @@ it("requires two agreements in one second, tolerates a miss and drops prolonged 
 });
 
 // Run the actual worker with synthetic landmarks and an unanswered recognition request.
-it("keeps producing steady enrollment crops for a smaller off-centre face while votes are pending",async()=>{
+it.each([[640,480,80,20],[1920,1080,64,1830]])("captures small off-centre faces at %i x %i while votes are pending",async(width,height,size,left)=>{
   const {readFileSync} = await import("node:fs");
   const {runInNewContext} = await import("node:vm");
   const {resolve} = await import("node:path");
@@ -46,9 +46,9 @@ it("keeps producing steady enrollment crops for a smaller off-centre face while 
     importScripts(){}, performance, self:{crypto:{randomUUID:()=>"stream"},postMessage:data=>results.push(data)},
     OffscreenCanvas:class {getContext(){return {};}},
     trackerInstance:new Tracker(),
-    detections:[160,80].map((size,i)=>({
-      boundingBox:{originX:i?20:250,originY:100,width:size,height:size},
-      keypoints:[{x:i?.06:.46,y:.3},{x:i?.11:.55,y:.3}],
+    detections:[160,size].map((size,i)=>({
+      boundingBox:{originX:i?left:250,originY:100,width:size,height:size},
+      keypoints:[{x:i?(left+16)/width:280/width,y:125/height},{x:i?(left+46)/width:350/width,y:125/height}],
     })),
   };
   const processFrame = runInNewContext(worker+`
@@ -61,9 +61,10 @@ it("keeps producing steady enrollment crops for a smaller off-centre face while 
   `,context);
   for(let t=0;t<=2400;t+=200){
     context.detections[1].boundingBox.originX+=.5;
-    await processFrame({width:640,height:480},t,true);
+    await processFrame({width,height},t,true);
   }
   const small = results.map(r=>r.faces[1]);
+  expect(small.at(-1)).toMatchObject({steady:true,hint:""});
   expect(small.filter(f=>f.crop)).toHaveLength(1);
   expect(small.filter(f=>f.capture)).toHaveLength(6);
 });

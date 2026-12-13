@@ -31,6 +31,7 @@ voice = [
 [dependency-groups]
 dev = [
   "httpx>=0.28,<1",
+  "httpx2>=2.18.1",
   "mypy>=1.17,<2",
   "pytest>=8.4,<9",
   "pytest-cov>=6.2,<7",

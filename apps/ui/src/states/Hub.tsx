@@ -1,25 +1,29 @@
 import { learning } from "./learning";
-import { Workshop } from "../road/Workshop";
-import { Studio, studioGames } from "../studio/Studio";
-import { GardenGame, miniGames } from "./GardenGame";
-import { MoveGame, moveGames } from "./MoveGame";
-import { DetailGame, detailGames } from "./DetailGame";
-import { DeskGame, deskGames } from "./DeskGame";
-import { Express } from "../rail/Express";
-import { RoadTrip } from "../road/RoadTrip";
-import { IslandScene } from "./IslandScene";
 import { places, playlist, stickers, type Sticker } from "./island";
 import { readSettings } from "../setup/settings";
 import "./island.css";
 import { clearMimoAnswer, quietMimo, speakMimo } from "../components/mimo";
-import { useEffect, useRef, useState } from "react";
-import { PlayApp, type PlayableActivity } from "./PlayApp";
-import { ClockApp } from "./ClockApp";
-import { StorybookApp } from "./StorybookApp";
-import { MemoryApp } from "./MemoryApp";
-import { LettersWorld } from "./LettersWorld";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { GrownUpGate } from "./GrownUpGate";
 import { readGrownUpSettings } from "./grownUpSettings";
+
+import type { PlayableActivity } from "./PlayApp";
+import { studioGames, miniGames, moveGames, detailGames, deskGames } from "./gameCatalog";
+
+const Workshop = lazy(() => import("../road/Workshop").then(m => ({ default: m.Workshop })));
+const Studio = lazy(() => import("../studio/Studio").then(m => ({ default: m.Studio })));
+const GardenGame = lazy(() => import("./GardenGame").then(m => ({ default: m.GardenGame })));
+const MoveGame = lazy(() => import("./MoveGame").then(m => ({ default: m.MoveGame })));
+const DetailGame = lazy(() => import("./DetailGame").then(m => ({ default: m.DetailGame })));
+const DeskGame = lazy(() => import("./DeskGame").then(m => ({ default: m.DeskGame })));
+const Express = lazy(() => import("../rail/Express").then(m => ({ default: m.Express })));
+const RoadTrip = lazy(() => import("../road/RoadTrip").then(m => ({ default: m.RoadTrip })));
+const IslandScene = lazy(() => import("./IslandScene").then(m => ({ default: m.IslandScene })));
+const PlayApp = lazy(() => import("./PlayApp").then(m => ({ default: m.PlayApp })));
+const ClockApp = lazy(() => import("./ClockApp").then(m => ({ default: m.ClockApp })));
+const StorybookApp = lazy(() => import("./StorybookApp").then(m => ({ default: m.StorybookApp })));
+const MemoryApp = lazy(() => import("./MemoryApp").then(m => ({ default: m.MemoryApp })));
+const LettersWorld = lazy(() => import("./LettersWorld").then(m => ({ default: m.LettersWorld })));
 
 // Serialize focus changes across quick exits, remounts and the next game.
 let focusQueue = Promise.resolve();
@@ -164,7 +168,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
         <GrownUpGate settings={grownUpSettings} onChange={setGrownUpSettings} sections={sections.filter(p => p.games.length).map(p => ({ id: p.id, title: p.title, activities: p.activities.map(a => ({ id: a.activityId, title: a.title })) }))} />
       </header>
       <div className="sea">
-        <IslandScene paused={hidden} reduced={!!setup.reducedMotion} decorated={total >= 3} />
+        <Suspense fallback={null}><IslandScene paused={hidden} reduced={!!setup.reducedMotion} decorated={total >= 3} /></Suspense>
         {open.map((p, index) => <button key={p.id} className="landmark" style={{ left: p.x + "%", top: p.y + "%" }}
           onPointerEnter={() => fly(index)} onFocus={() => fly(index)} onClick={() => travel(index)}>
           <span>{p.title}</span></button>)}
@@ -174,7 +178,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
       </footer>
     </section>
     {!hidden && !setup.reducedMotion && point && <style>{`.stage-hub .companion-wrap { position:relative; z-index:3; pointer-events:none; transform:translate(${6 + point.x * .76}vw,${(point.y - 50) * .65 - 6}vh) scale(.46); }`}</style>}
-    {selected ? game(selected) : place && <section className="panel destination" data-still={setup.reducedMotion}>
+    {selected ? <Suspense fallback={<p role="status">Loading?</p>}>{game(selected)}</Suspense> : place && <section className="panel destination" data-still={setup.reducedMotion}>
       <button className="back-button game-back" onClick={home}>← Exit to home</button>
       <h1>{current?.title ?? "Sticker book"}</h1>
       {place === "book" ? <>

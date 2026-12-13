@@ -1,3 +1,5 @@
+import { detailGames } from "./gameCatalog";
+export { detailGames } from "./gameCatalog";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { speakMimo, quietMimo } from "../components/mimo";
 import { readSettings } from "../setup/settings";
@@ -6,11 +8,7 @@ import { completeRound } from "./island";
 import { BuildStory } from "./BuildStory";
 import "./detail.css";
 
-export const detailGames = [
-  ["spot_difference", "Spot the Difference", "🔎"],
-  ["odd_one", "Odd One Out", "🦒"],
-  ["build_story", "Build-a-Story", "📚"],
-].map(([activityId, title, icon]) => ({ activityId, title, icon, description: "", availability: "AVAILABLE" as const }));
+
 
 const sets = [
   ["🍎🍐🍌🥕", "The carrot is a vegetable. The others are fruits!"],

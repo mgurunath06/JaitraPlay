@@ -3,6 +3,32 @@
 JAITRA Play runs a local Python core and an Electron desktop app on Windows.
 The target PC is jaitrapc with an RTX 3050 and a 27-inch 1440p display.
 
+## What to try in v1.2
+
+Open Mimo's Island and pick one of seven places. Finish a round to add a sticker.
+Try Letter Trace, Count & Drop, a keyboard hunt or a jigsaw at the desk. For
+movement games, enable camera play and check the preview in grown-up Setup.
+Make Studio offers colouring and music. Story Nook lets a child choose a hero,
+place and friend for a new book.
+
+In Road & Rail Town, try Road Trip or Jaitra Express. Change speed with a
+brief gesture and rest your arms between commands. Try a night drive, wash
+the car or build a track. [Asset notes](docs/ASSETS.md) list the games by place.
+
+In grown-up Setup, open Remember people. Select **+ Name** on an unknown
+face, choose an English relationship and save. Keep the face visible during
+capture. You can also review family photos and add more views. Profiles,
+album learning and backups stay on the PC.
+
+The offline question bank and recent practice history work without Ollama.
+For local generation, install Ollama and run `ollama pull qwen3:1.7b`.
+See [Models](docs/MODELS.md) for voice, recognition and local AI.
+
+## Installation
+
+For a packaged installation, run `JaitraPlay-Setup.exe` and launch **JAITRA Play**
+from Start. The following commands apply to a source checkout.
+
 Follow [Windows setup](docs/WINDOWS_SETUP.md) for installation, updates, diagnostics
 and optional voice and face models. After setup, start from PowerShell in the repository root.
 

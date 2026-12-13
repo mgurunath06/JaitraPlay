@@ -4,9 +4,9 @@ All new scenery is original procedural geometry in `apps/ui/src/states/IslandSce
 
 ## Activity placement
 
-Story Nook includes Kind Words for conversational practice and Animal Sounds for listening. Number Garden includes My Day for sequencing and time. Word Woods retains ABC Play alongside the literacy activities enabled by the grown-up. Move & Play Arena needs the camera games setting. Make Studio and Road & Rail Town are previews.
+Story Nook includes Kind Words for conversational practice and Animal Sounds for listening. Number Garden includes My Day for sequencing and time. Word Woods retains ABC Play alongside the literacy activities enabled by the grown-up. Move & Play Arena needs the camera games setting. Make Studio and Road & Rail Town are playable.
 
-A finished quiz attempt, matched board, solved clock, final story page or completed practice round earns a sticker. At three stickers the island gains flags. At six the book shows the ocean-blue car colour for the future town. The local total determines both unlocks.
+A finished quiz attempt, matched board, solved clock, final story page or completed practice round earns a sticker. At three stickers the island gains flags. At six the book shows the ocean-blue car colour for Road & Rail Town. The local total determines both unlocks.
 
 ## Measuring frame rate
 
@@ -25,3 +25,18 @@ Original Canvas paths for the car, train, cat and Mimo. Stamps and controls use 
 The steam, electric and bullet engines, vehicles, crossings, skyline and balloons use original geometry. The sky reflection map is a locally generated floating-point HDR panorama with a sun and horizon. The screen-space shading pass and synthesized horns use no external artwork or recordings.
 
 For comparable benchmarks open /road-bench.html and /rail-bench.html separately at 2560 × 1440. Both send blank 640 × 480 frames to the camera worker at up to 30 Hz. Compare actual drawing buffer width alongside frame rate because adaptive rendering can reduce resolution. The optional ?live mode uses the camera.
+
+## Island activities in v1.2
+
+| Place | Additions and artwork |
+| --- | --- |
+| Word Woods | Letter Trace paths, Keyboard Letter Hunt and Type My Name use letters and keyboard prompts. ABC pictures vary by word and case. |
+| Number Garden | Count & Drop, Show Me with Fingers, Shape Sorter, What Comes Next? and Set the Clock use objects, shapes and clock faces. |
+| Puzzle Tower | Thumbs Quiz, Mouse Maze, Jigsaw, My Day in Order, Spot the Difference and Odd One Out use local boards and picture choices. |
+| Move & Play Arena | Mimo Says, Balloon Pop, Freeze Dance, Number Hop and Make the Shape use gesture targets and pose cues. |
+| Story Nook | Build-a-Story combines hero, place and friend icons with six narrated pages and a local fallback story. |
+| Make Studio | Colouring Book and Music Pads use the drawings and sounds described above. |
+| Road & Rail Town | Road Trip, Jaitra Express, Car Wash, Build-a-Track and Night Drive share vehicle art, with foam, track pieces and night lighting for individual modes. |
+
+The Island and driving scenes load on demand. User photos and face crops
+are private runtime data and stay outside the distributed artwork.

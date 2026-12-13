@@ -10,13 +10,14 @@ vi.mock("../components/mimo", () => ({ quietMimo: vi.fn(), reactMimo: vi.fn(), s
 vi.mock("../voice/record", () => ({ recordVoice: vi.fn() }));
 vi.mock("../setup/settings", () => ({ readSettings: () => ({ weeklyFocus: "oo", zones: [] }) }));
 afterEach(() => { cleanup(); window.localStorage.clear(); vi.useRealTimers(); vi.restoreAllMocks(); });
-it.each(["air_writing", "sound_hunt", "co_reading", "letter_labels", "body_letters", "two_letter_words", "word_cards"])("opens %s from its island place when its grown-up setting is on", activityId => {
+it.each(["air_writing", "sound_hunt", "co_reading", "letter_labels", "body_letters", "two_letter_words", "word_cards"])("opens %s from its island place when its grown-up setting is on", async activityId => {
   window.localStorage.setItem(activityId === "letter_labels" || activityId === "word_cards" ? "jaitra-physical-letters" : "jaitra-advanced-input", "true");
   const requiresRoomMode = ["air_writing", "body_letters", "letter_labels", "sound_hunt"].includes(activityId);
   render(<Hub activities={[{ activityId, requiresRoomMode, title: activityId, description: "Practice", icon: "A", availability: "AVAILABLE" }]} onPlayingChange={vi.fn()} homeRequest={0} />);
   const place = ["air_writing", "body_letters"].includes(activityId) ? "Move & Play Arena" : "Word Woods";
   fireEvent.click(screen.getByRole("button", { name: place }));
   fireEvent.click(screen.getByRole("button", { name: activityId + ", available" }));
+  await act(async () => { await vi.dynamicImportSettled(); });
   if (requiresRoomMode) {
     expect(document.documentElement.dataset.mode).toBe("room");
     fireEvent.click(screen.getByRole("button", { name: /ready$/i }));
@@ -25,12 +26,12 @@ it.each(["air_writing", "sound_hunt", "co_reading", "letter_labels", "body_lette
   if (requiresRoomMode) expect(document.documentElement.dataset.mode).toBe("desk");
   expect(screen.getByRole("heading", { name: "Mimo’s Island" })).toBeVisible();
 });
-it("opens Memory Match locally without requesting a generated question", () => {
+it("opens Memory Match locally without requesting a generated question", async () => {
   const getQuestion = vi.spyOn(coreClient, "getQuestion");
   render(<Hub activities={[{ activityId: "memory_cards", title: "Find the Pairs", description: "Practice", icon: "🃏", availability: "AVAILABLE" }]} onPlayingChange={vi.fn()} homeRequest={0} />);
   fireEvent.click(screen.getByRole("button", { name: "Puzzle Tower" }));
   fireEvent.click(screen.getByRole("button", { name: "Find the Pairs, available" }));
-  expect(screen.getAllByRole("button", { name: /Hidden card/ })).toHaveLength(16);
+  expect(await screen.findAllByRole("button", { name: /Hidden card/ })).toHaveLength(16);
   expect(getQuestion).not.toHaveBeenCalled();
 });
 it("highlights whole words and allows co-reading without speech", () => {

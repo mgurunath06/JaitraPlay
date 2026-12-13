@@ -1,5 +1,42 @@
 # Windows setup
 
+## Per-user installer
+
+On Windows x64, close the app and stop Core first. If moving from a checkout,
+run `.\deploy\windows\uninstall-core.ps1` there to unregister its task.
+Setup refuses to replace a task owned by a different path. Review the
+[model terms](MODELS.md) before installing, especially the research-only face weights.
+
+Run `JaitraPlay-Setup.exe` as the current user. The unsigned NSIS package
+installs in `%LOCALAPPDATA%\Programs\JaitraPlay`. It includes Electron, the
+built UI, camera models and uv. Keep internet access available for managed
+Python 3.12, the locked Core environment with GPU and voice dependencies,
+Vosk and ArcFace. Allow several GB for downloads and the environment.
+The installer registers **JaitraPlay Core** for this user at sign-in and
+adds **JAITRA Play** to Start and the desktop. No separate Node install is
+needed. Ollama remains optional. Enable voice in config.yaml if desired.
+
+Launch the shortcut and check `http://127.0.0.1:8765/api/v1/health` for
+`ready`. Confirm the task runs after signing in again. For download failures,
+read the installer details and rerun setup. For startup failures check
+`%LOCALAPPDATA%\JaitraPlay\logs`. Close the window and stop Core before
+updating or removing via **Settings > Apps > Installed apps > JAITRA Play**.
+Removal leaves config.yaml, downloaded models, personal data and backups intact.
+
+### Build the installer from source
+
+Use the checkout prerequisites below plus NSIS 3 on PATH. Run from the root
+after `npm ci` and Electron installation. Copy the resulting EXE from
+`dist-installer` for distribution.
+
+```powershell
+npm run build
+New-Item -ItemType Directory -Force dist-installer | Out-Null
+makensis "/DUV=$((Get-Command uv.exe).Source)" deploy\windows\installer.nsi
+```
+
+## Source checkout
+
 Use a normal Windows account with PowerShell, Git, uv, Python 3.12 and Node.js
 24.15 or newer in the 24.x series. Install the NVIDIA driver and enable desktop
 camera and microphone access in Windows Settings if needed. Run commands from

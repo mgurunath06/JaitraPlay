@@ -11,7 +11,11 @@ try {
     . "$PSScriptRoot\require-uv.ps1"
     $log = "$env:LOCALAPPDATA\JaitraPlay\logs"
     New-Item -ItemType Directory -Force -Path $log | Out-Null
-    $core = Start-Process uv.exe 'run --extra voice jaitra-core' -PassThru -Wait -WindowStyle Hidden `
+    $command = @{ FilePath = 'uv.exe'; ArgumentList = 'run --extra voice jaitra-core' }
+    if (Test-Path "$PSScriptRoot\uv.exe") {
+        $command = @{ FilePath = "$root\.venv\Scripts\jaitra-core.exe" }
+    }
+    $core = Start-Process @command -PassThru -Wait -WindowStyle Hidden `
         -RedirectStandardOutput "$log\core.log" -RedirectStandardError "$log\core.err.log"
     exit $core.ExitCode
 } finally {

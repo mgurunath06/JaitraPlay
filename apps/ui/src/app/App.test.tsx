@@ -133,6 +133,7 @@ describe("child shell", () => {
     expect(screen.getByRole("button", { name: "Find the Pairs, available" })).toBeEnabled();
 
     fireEvent.click(screen.getByRole("button", { name: "Look & Guess, available" }));
+    await act(async () => { await vi.dynamicImportSettled(); });
     await act(async () => { await vi.advanceTimersByTimeAsync(0); });
     expect(screen.getByRole("heading", { name: "Can you find the elephant?" })).toBeVisible();
     expect(screen.getByLabelText("Question API: MWAPI")).toHaveTextContent("API · MWAPI");

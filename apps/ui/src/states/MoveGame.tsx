@@ -1,3 +1,4 @@
+export { moveGames } from "./gameCatalog";
 import { useEffect, useRef, useState } from "react";
 import { reactMimo, speakMimo } from "../components/mimo";
 import { readSettings } from "../setup/settings";
@@ -6,13 +7,7 @@ import { completeRound } from "./island";
 import { edge, focusPair, movement, shapeScore } from "./motion";
 import "./move.css";
 
-export const moveGames = [
-  ["balloon_pop","Balloon Pop","🎈"],
-  ["freeze_dance","Freeze Dance","🪩"],
-  ["number_hop","Number Hop","🐸"],
-  ["make_shape","Make the Shape","🌟"],
-].map(([activityId,title,icon]) => ({activityId,title,icon,description:"",
-  requiresRoomMode: activityId !== "balloon_pop", availability:"AVAILABLE" as const}));
+
 
 function demo(circle: boolean) {
   return <svg viewBox="0 0 200 200" width="100%" height="100%" aria-hidden="true">

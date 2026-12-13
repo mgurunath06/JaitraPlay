@@ -1,3 +1,4 @@
+export { studioGames } from "../states/gameCatalog";
 import { useEffect, useState } from "react";
 import { speakMimo } from "../components/mimo";
 import { readSettings } from "../setup/settings";
@@ -5,16 +6,7 @@ import { Book } from "./Book";
 import { Pads } from "./Pads";
 import "./studio.css";
 
-export const studioGames = [
-  ["colouring_book", "Colouring Book", "🎨"],
-  ["music_pads", "Music Pads", "🥁"],
-].map(([activityId, title, icon]) => ({
-  activityId,
-  title,
-  icon,
-  description: "",
-  availability: "AVAILABLE" as const,
-}));
+
 export function Studio({ id, home }: { id: string; home: () => void }) {
   const [demo, show] = useState(true),
     [celebrate, cheer] = useState(false);

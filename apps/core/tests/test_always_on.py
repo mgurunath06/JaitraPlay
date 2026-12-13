@@ -50,7 +50,8 @@ def test_scheduler(tmp_path, monkeypatch):
     activity.touch()
     os.utime(activity, (1, 1))
     scheduler.tick()
-    activity.touch()
+    recent = time.time() - 1
+    os.utime(activity, (recent, recent))
     status.write_text(json.dumps({"available": True}))
     scheduler.tick()
     check.assert_not_called()

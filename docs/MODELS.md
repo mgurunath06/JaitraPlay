@@ -6,7 +6,7 @@ The core uses only the ArcFace recognition network `w600k_r50.onnx` from the
 [v0.7 buffalo_l release](https://github.com/deepinsight/insightface/releases/tag/v0.7).
 
 Run `uv run deploy/scripts/setup_faces.py` from the repository root before starting the core.
-It installs or verifies `.local/models/w600k_r50.onnx` against SHA-256
+It installs or verifies `%LOCALAPPDATA%\JaitraPlay\models\w600k_r50.onnx` against SHA-256
 `4c06341c33c2ca1f86781dab0e829f88ad5b64be9fba56e56bc9ebdefc619e43`.
 The server checks the same digest before loading and never downloads weights itself.
 Missing or invalid weights leave recognition unavailable (HTTP 503).
@@ -78,5 +78,27 @@ also lost the counting item.
 Install Ollama from [ollama.com](https://ollama.com/download/windows) and run
 `ollama pull qwen3:1.7b`. Core checks the local service on port 11434 and tries
 `ollama.exe serve` on demand if unreachable. Setup and `/api/v1/health` show
-model status. Games pause refills and unload the model with `keep_alive: 0`.
+model status. Games other than Build-a-Story request a pause in refills and unload the model with `keep_alive: 0`.
 The server stays running. Questions can fall back during model warmup.
+
+## Recognition and play in v1.2
+
+The camera worker uses MediaPipe face detection, landmarks, hand gestures
+and pose as needed. Camera check reports model timing and gesture latency.
+Tuning exports contain measurements. Enrollment is a separate operation.
+In grown-up mode, choose **+ Name** on a live box, add a relationship and
+hold still. The worker accepts a fully visible face at least 64 pixels wide
+with eye separation above 20 pixels. An off-centre face can qualify.
+
+Core compares normalized ArcFace vectors locally. Review family photo groups
+before assigning names. English relationships can include a family side.
+Keep the protected enrollment, learned album and backups together when
+moving PCs. Album controls allow undoing recent learning or returning to
+enrollment. Keep legacy samples separate from the 512-dimensional model.
+
+The installer downloads Vosk small English 0.15 for offline speech and
+verifies ArcFace with the same setup scripts used by a checkout. The build
+stages camera assets from setup-camera.mjs. Ollama runs separately.
+Recent question signatures help avoid repeats across visits. Clock, letter,
+blend and word exercises draw from expanded practice pools. The quiz bank
+and Build-a-Story have local fallbacks when generation is unavailable.
