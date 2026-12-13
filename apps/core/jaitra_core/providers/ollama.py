@@ -157,16 +157,19 @@ class Ollama:
         return self.rewrite(select_example(activity, request))
 
     def rewrite(self, example: GeneratedQuestion) -> str:
+        return assemble(example, self.complete(payload(example)))
+
+    def complete(self, body: dict[str, Any]) -> str:
         # A first CUDA load can outlast the interactive deadline. Never queue
         # more work behind it while the caller uses another provider.
         if not self.busy.acquire(blocking=False):
             raise RuntimeError("Ollama busy")
         try:
-            return self._generate(example)
+            return self._generate(body)
         finally:
             self.busy.release()
 
-    def _generate(self, example: GeneratedQuestion) -> str:
+    def _generate(self, body: dict[str, Any]) -> str:
         try:
             if self.paused.is_set():
                 raise RuntimeError("game active")
@@ -183,14 +186,14 @@ class Ollama:
                 raise TimeoutError("Ollama startup")
             if self.paused.is_set():
                 raise RuntimeError("game active")
-            result = self.api("generate", payload(example))
+            result = self.api("generate", body)
             self.failed = False
             self.idle.touch()
         except Exception:
             self.failed = not self.paused.is_set()
             self.idle.stop()
             raise
-        return assemble(example, result["response"])
+        return str(result["response"])
 
     def health(self) -> dict[str, object]:
         status = (

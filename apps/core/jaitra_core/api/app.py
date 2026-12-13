@@ -40,6 +40,7 @@ from jaitra_core.identity import (
 from jaitra_core.learning import Visit
 from jaitra_core.observability.logging import log_event, request_id
 from jaitra_core.providers import QuestionGenerationError, StorybookNotFound
+from jaitra_core.providers.short_story import StoryChoices, write_story
 from jaitra_core.runtime import APP_CATALOG, CoreRuntime
 from jaitra_core.voice import VoiceUnavailable
 
@@ -302,6 +303,15 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
         except QuestionGenerationError:
             raise HTTPException(status_code=503, detail="QUESTION_GENERATION_UNAVAILABLE") from None
         return JSONResponse(question.model_dump(mode="json", by_alias=True))
+
+    @app.post("/api/v1/build-story")
+    async def build_story(choices: StoryChoices) -> list[str]:
+        try:
+            return await asyncio.wait_for(
+                asyncio.to_thread(write_story, runtime.questions.local, choices), timeout=22
+            )
+        except (RuntimeError, ValueError, OSError, KeyError, TypeError):
+            return []  # The reader supplies its illustrated offline edition.
 
     @app.post("/api/v1/storybooks", status_code=202)
     async def create_storybook(request: StorybookCreateRequest) -> JSONResponse:

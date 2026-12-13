@@ -3,6 +3,7 @@ import { Workshop } from "../road/Workshop";
 import { Studio, studioGames } from "../studio/Studio";
 import { GardenGame, miniGames } from "./GardenGame";
 import { MoveGame, moveGames } from "./MoveGame";
+import { DetailGame, detailGames } from "./DetailGame";
 import { DeskGame, deskGames } from "./DeskGame";
 import { Express } from "../rail/Express";
 import { RoadTrip } from "../road/RoadTrip";
@@ -43,10 +44,11 @@ const ABC_ACTIVITY: Activity = { activityId: "abc_play", title: "ABC Play", desc
 export function Hub({ activities, voiceAvailable = false, onPlayingChange, onStoryReadingChange, homeRequest }: { activities: Activity[]; voiceAvailable?: boolean; onPlayingChange: (playing: boolean) => void; onStoryReadingChange?: (reading: boolean) => void; homeRequest: number }) {
   const [selected, setSelected] = useState<Activity | null>(null);
   const playing = !!selected;
+  const pauseModel = playing && selected.activityId !== "build_story";
   const [gameReady, setGameReady] = useState(false);
   useEffect(() => {
     let current = true;
-    void Promise.all([setGameFocus(playing), playing ? learning().catch(() => {}) : undefined]).then(() => {
+    void Promise.all([setGameFocus(pauseModel), playing ? learning().catch(() => {}) : undefined]).then(() => {
       if (current) setGameReady(playing);
     });
     return () => {
@@ -56,7 +58,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
         void setGameFocus(false);
       }
     };
-  }, [playing]);
+  }, [playing, pauseModel]);
   const [grownUpSettings, setGrownUpSettings] = useState(readGrownUpSettings);
   const lastSpoken = useRef({ id: "", time: 0 });
   const letterActivities = activities.filter(activity => LETTER_IDS.has(activity.activityId));
@@ -106,7 +108,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
   catalog.push({ activityId:"road_trip", title:"GO!", icon:"🚙", description:"", availability:"AVAILABLE" });
   catalog.push({ activityId:"jaitra_express", title:"Jaitra Express", icon:"🚂", description:"", availability:"AVAILABLE" });
   catalog.push({activityId:"thumbs_quiz", title:"Thumbs Quiz", icon:"👍", description:"", availability:"AVAILABLE"});
-  catalog.push(...miniGames, ...studioGames, ...deskGames, ...moveGames);
+  catalog.push(...miniGames, ...studioGames, ...deskGames, ...moveGames, ...detailGames);
   const sections = places.map(p => ({ ...p, activities: catalog.filter(a => p.games.includes(a.activityId)) }));
   function visible(a: Activity) {
     if (grownUpSettings.hiddenGames.includes(a.activityId)) return false;
@@ -136,6 +138,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
   function game(a: Activity) {
     if (!gameReady && (window.jaitra?.learning || miniGames.some(g=>g.activityId===a.activityId) ||
         ["road_trip","jaitra_express","night","wash","builder"].includes(a.activityId))) return <p>Getting ready...</p>;
+    if (detailGames.some(g => g.activityId === a.activityId)) return <DetailGame key={a.activityId} id={a.activityId} home={home} />;
     if (moveGames.some(g => g.activityId === a.activityId)) return <MoveGame key={a.activityId} id={a.activityId} home={home} />;
     if (deskGames.some(g => g.activityId === a.activityId)) return <DeskGame key={a.activityId} id={a.activityId} home={home} />;
     if (studioGames.some(g => g.activityId === a.activityId)) return <Studio key={a.activityId} id={a.activityId} home={home} />;
@@ -190,7 +193,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
         if (a.activityId === "jaitra_express") return <button className="road-go" aria-label="Jaitra Express GO!" key={a.activityId} onClick={() => start([a])}>🚂 GO!</button>;
         if (["wash","builder","night"].includes(a.activityId)) return <button className="road-go" aria-label={a.title} onFocus={() => announce(a)} onPointerEnter={() => announce(a)} key={a.activityId} onClick={() => start([a])}>{a.icon}</button>;
         if (a.activityId === "road_trip") return <button className="road-go" key={a.activityId} onClick={() => start([a])}>🚙 GO!</button>;
-        const mic = !moveGames.some(g => g.activityId === a.activityId) && !deskGames.some(g => g.activityId === a.activityId) && !studioGames.some(g => g.activityId === a.activityId) && voiceAvailable && !miniGames.some(g => g.activityId === a.activityId) && !["memory_cards", "air_writing", "body_letters", "word_cards", "letter_labels", "abc_play"].includes(a.activityId);
+        const mic = !detailGames.some(g => g.activityId === a.activityId) && !moveGames.some(g => g.activityId === a.activityId) && !deskGames.some(g => g.activityId === a.activityId) && !studioGames.some(g => g.activityId === a.activityId) && voiceAvailable && !miniGames.some(g => g.activityId === a.activityId) && !["memory_cards", "air_writing", "body_letters", "word_cards", "letter_labels", "abc_play"].includes(a.activityId);
         return <button key={a.activityId} className="activity-card" disabled={!available}
           aria-label={a.title + (available ? ", available" : ", coming soon")}
           onPointerEnter={() => announce(a)} onFocus={() => announce(a)} onClick={() => start([a])}>

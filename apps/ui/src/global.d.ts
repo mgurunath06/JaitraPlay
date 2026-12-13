@@ -23,6 +23,7 @@ declare global {
       sendCommand(type: "BEGIN_INTERACTION" | "WELCOME_COMPLETE"): Promise<unknown>;
       getQuestion(activityId: string, request: QuestionRequest): Promise<GeneratedQuestion>;
       createStorybook(topic: string | null): Promise<StorybookSnapshot>;
+      buildStory?(choices: { hero: string; place: string; friend: string }): Promise<string[]>;
       listStorybooks(): Promise<StorybookLibraryItem[]>;
       getStorybook(storyId: string): Promise<StorybookSnapshot>;
       getStorybookImage(storyId: string, pageNumber: number): Promise<string>;

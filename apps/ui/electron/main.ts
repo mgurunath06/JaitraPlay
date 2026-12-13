@@ -245,6 +245,10 @@ function installIpcHandlers(): void {
       body: JSON.stringify({ topic }),
     }, 10000);
   });
+  ipcMain.handle("jaitra:build-story", (_, choices) =>
+    coreRequest("/api/v1/build-story", {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(choices),
+    }, 25000));
   ipcMain.handle("jaitra:list-storybooks", () => coreRequest("/api/v1/storybooks", undefined, 10000));
   ipcMain.handle("jaitra:get-storybook", (_event, storyId: unknown) => {
     if (!validStoryId(storyId)) throw new Error("Invalid story id");
