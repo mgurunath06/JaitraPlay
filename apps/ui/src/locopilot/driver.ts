@@ -1,3 +1,4 @@
+import { authority } from './corridor'
 import { type Train, type Controls } from './physics'
 
 export class Driver {
@@ -28,6 +29,13 @@ export class Driver {
     }
     // Hold power to the governor on fast straights, then follow the braking curve.
     const cruise = route[segment].limit >= 200 && target === train.engine.limit / 3.6
+    const { approach, speed } = authority(train)
+    target = Math.min(target, approach, speed - (cruise ? .06 : .42))
+    if (approach === 0) {
+      u.notch = 0
+      u.brake = 1
+      return u
+    }
     const error = target - v
     u.brake = error < -0.1 ? Math.min(1, -error * 0.75) : 0
     u.notch = error <= 0 ? 0 : cruise || route[segment].grade > 0 ? 8 : Math.min(8, Math.ceil(error * 6))

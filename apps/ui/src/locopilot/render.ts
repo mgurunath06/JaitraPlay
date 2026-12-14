@@ -14,8 +14,10 @@ export function disposeScene(scene:T.Scene) {
     if(o instanceof T.InstancedMesh) o.dispose()
     if(o instanceof T.Mesh||o instanceof T.LineSegments||o instanceof T.Sprite) {
       o.geometry.dispose()
-      o.material.map?.dispose()
-      o.material.dispose()
+      for(const material of Array.isArray(o.material)?o.material:[o.material]) {
+        material.map?.dispose()
+        material.dispose()
+      }
     }
     if(o instanceof T.DirectionalLight) o.dispose()
   })

@@ -1,6 +1,8 @@
 ﻿import * as T from 'three'
 import { fleet, detail } from './stock'
-import type { Train } from './physics'
+import terrainData from './terrain.json'
+import { aspect, block, occupied, traffic } from './corridor'
+import { Train } from './physics'
 import type { Frame, Input } from './run'
 
 // Integrate constant curvature exactly. Alternate bends to keep the ghat on the hillside.
@@ -43,8 +45,13 @@ export function buildScene(train: Train) {
   const scene = new T.Scene(), at = alignment(train)
   const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet)
   const sand = !train.route[0].electrified
+  const place=train.route.at(-1)?.station ?? ''
+  const rows=terrainData[place as keyof typeof terrainData] ?? terrainData.Plains
+  const elevated=!!train.route[0].standard
+  const signals:{x:number,lights:T.Mesh[]}[]=[]
+  const satellite=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
   const haze = coast ? 0xadc1ca : sand ? 0xffe0ad : 0xc4e1ee
-  scene.fog = new T.FogExp2(haze,ghat?.0038:coast?.003:.0021)
+  scene.fog = new T.FogExp2(haze,ghat?.002:coast?.002:.0016)
   scene.background = new T.Color(haze)
   scene.add(new T.HemisphereLight(0xdcefff,0x978467,1.45))
   const steel = 0x52616a, black = 0x20252a, rust = 0x91492c, white = 0xeee8d6
@@ -88,22 +95,40 @@ export function buildScene(train: Train) {
     scene.add(group)
     // Sample a continuous height field in track coordinates at shared chunk edges.
     for(const side of [-1,1]) {
-      if(coast&&(side>0||at(base+100).s.bridge)) continue
       const terrain=new T.PlaneGeometry(1,1,48,40)
       const pos=terrain.attributes.position
+      const colors=new T.BufferAttribute(new Float32Array(pos.count*3),3)
+      terrain.setAttribute('color',colors)
+      const color=new T.Color()
       for(let row=0;row<=40;row++) {
         const x=base+row*5-2.5
         const {p,q}=at(x)
         const yaw=new T.Euler().setFromQuaternion(q,'YXZ').y
+        const r=T.MathUtils.clamp(x/50,0,rows.length-1)
+        const lo=rows[Math.floor(r)],hi=rows[Math.ceil(r)]
+        const height=(i:number)=>T.MathUtils.lerp(lo[i],hi[i],r%1)
         for(let col=0;col<=48;col++) {
-          const d=5+col*5
-          const u=x+side*33
-          const ridge=Math.sin(u*.016+d*.029)+.55*Math.cos(d*.081-u*.023)+.24*Math.sin(.048*u+d*.13)
-          const amp=ghat?25:sand?9:coast?18:3
-          const h=-.82+amp*(1.45+ridge)*T.MathUtils.smoothstep(d,44,135)
-          pos.setXYZ(row*49+col,p.x+Math.cos(yaw)*side*d,p.y+h,p.z-Math.sin(yaw)*side*d)
+          const d=col<=8?5+col*5:45+(col-8)*8.875
+          const u=8+side*d/50
+          const j=Math.floor(u)*2
+          const relief=T.MathUtils.lerp(height(j),height(Math.min(32,j+2)),u%1)-height(16)
+          const h=(elevated?-10:coast&&side>0?-16:-.82)+relief*T.MathUtils.smoothstep(d,40,108)
+          const index=row*49+col
+          color.setHex(lo[Math.round(u)*2+1])
+          colors.setXYZ(index,color.r,color.g,color.b)
+          pos.setXYZ(index,p.x+Math.cos(yaw)*side*d,p.y+h,p.z-Math.sin(yaw)*side*d)
         }
       }
+      // Pack near and far triangles together for two draw calls per side.
+      const indices=terrain.index!.array
+      const source=indices.slice()
+      for(let row=0;row<40;row++) {
+        const start=row*288
+        indices.set(source.subarray(start,start+48),row*48)
+        indices.set(source.subarray(start+48,start+288),40*48+row*240)
+      }
+      terrain.addGroup(0,40*48,0)
+      terrain.addGroup(40*48,40*240,1)
       if(side>0) {
         const index=terrain.index!.array
         for(let i=0;i<index.length;i+=3) {
@@ -115,87 +140,145 @@ export function buildScene(train: Train) {
       terrain.computeVertexNormals()
       const ground=paint(sand?0xe8b06a:ghat?0x586a36:0x879a40)
       ground.side=T.DoubleSide
-      const hill=new T.Mesh(terrain,ground)
+      const hill=new T.Mesh(terrain,[ground,satellite])
       hill.receiveShadow=true
       group.add(hill)
     }
     const batches = new Map<number,T.Matrix4[]>()
-    function put(color:number,x:number,lateral:number,y:number,w:number,h:number,l:number,tilt=0,round=false,roll=0) {
+    function put(color:number,x:number,lateral:number,y:number,w:number,h:number,l:number,tilt=0,round=false,roll=0,yaw=0) {
       const {p,q} = at(x)
       temp.position.set(lateral,y,0).applyQuaternion(q).add(p)
       temp.quaternion.copy(q)
       temp.rotateX(tilt)
       temp.rotateZ(roll)
+      if(yaw) temp.rotateY(yaw)
       temp.scale.set(w,h,l)
       temp.updateMatrix()
       const key = round ? -color : color
       if (!batches.has(key)) batches.set(key,[])
       batches.get(key)!.push(temp.matrix.clone())
     }
+    function board(x:number,label:string,y=2.6,lane=2.7) {
+      put(steel,x,lane,y/2,.09,y,.09)
+      put(0xffcb24,x,lane,y,1.55,.8,.1)
+      if(typeof document==='undefined') return
+      const canvas=document.createElement('canvas')
+      canvas.width=256; canvas.height=128
+      const ctx=canvas.getContext('2d')!
+      ctx.fillStyle='#ffcb24'; ctx.fillRect(0,0,256,128)
+      ctx.fillStyle='#151513'; ctx.font='bold 84px sans-serif'; ctx.textAlign='center'
+      ctx.fillText(label,128,95,245)
+      const sign=new T.Mesh(new T.PlaneGeometry(1.55,.8),new T.MeshBasicMaterial({map:new T.CanvasTexture(canvas)}))
+      const {p,q}=at(x)
+      sign.position.set(lane,y,.06).applyQuaternion(q).add(p)
+      sign.quaternion.copy(q)
+      group.add(sign)
+    }
     for(let x=base;x<base+200;x+=5) {
       const {s}=at(x)
-      put(0x817970,x,0,-.42,4.5,.54,5.06)
-      for(let j=0;j<8;j++) put(0xb5aa97,x+j*.625-2.2,0,-.12,2.8,.16,.25)
+      const four=place==='Plains'||(ghat&&x<900)
+      const lanes=[0,-6]
+      const slope=(lane:number)=>{
+        if(!ghat||lane>=-6) return 0
+        const start=lane < -16?370:580
+        const length=lane < -16?210:320
+        const t=T.MathUtils.clamp((x-start)/length,0,1)
+        return -6*t*(1-t)*(lane < -16?6:10)/length
+      }
+      if(four) {
+        const merge=ghat?T.MathUtils.smoothstep(x,580,900):0
+        lanes.push(-16+10*merge)
+        if(!ghat||x<580) lanes.push(-22+6*(ghat?T.MathUtils.smoothstep(x,370,580):0))
+      }
+      const left=lanes.at(-1)!
+      for(const lane of lanes) {
+        const yaw=slope(lane)
+        put(0x817970,x,lane,-.42,4.5,.54,5.06,0,false,0,yaw)
+        const ties=lane===0?8:4
+        for(let j=0;j<ties;j++) put(0xb5aa97,x+j*5/ties-2.2,lane,-.12,2.8,.16,.25)
+        for(const side of [-1,1]) {
+          const rail=lane+side*(s.standard?.755:.875)
+          put(rust,x,rail,0,.1,.15,5.06,0,false,0,yaw)
+          put(steel,x,rail,.09,.075,.05,5.06,0,false,0,yaw)
+        }
+        if(s.electrified) {
+          put(black,x,lane,5.65,.035,.035,5.1)
+          put(steel,x,lane,6.26,.03,.03,5.1)
+          if(x%40===0) put(black,x,lane,6,.06,.65,.06)
+        }
+      }
+      if(four && x>=160 && x<280) {
+        for(const side of [-1,1]) put(steel,x,-(x-160)/20+side*.875,.09,.09,.06,5.1,0,false,0,.05)
+      }
+      if(elevated||s.bridge) {
+        put(0xb1aaa1,x,-3,-1.1,12,1,5.1)
+        if(x%30===0) put(0xb1aaa1,x,-3,-8,4,14,3)
+      }
       for(const side of [-1,1]) {
-        put(rust,x,side*(s.standard?.755:.875),-.033,.16,.026,5.02)
-        put(rust,x,side*(s.standard?.755:.875),0,.055,.15,5.02)
-        put(steel,x,side*(s.standard?.755:.875),.09,.075,.05,5.02)
         if(s.bridge) {
-          put(steel,x,side*2.4,-1,.32,2,5.1)
-          put(steel,x,side*2.4,1.4,.13,.16,5.1)
-          put(steel,x,side*2.4,.7,.14,1.5,.14)
-          put(rust,x,side*2.41,-1,.14,.18,5.3,x%10?.34:-.34)
+          put(steel,x,(side>0?2.4:-8.4),-1,.32,2,5.1)
+          put(steel,x,(side>0?2.4:-8.4),1.4,.13,.16,5.1)
+          put(steel,x,(side>0?2.4:-8.4),.7,.14,1.5,.14)
+          put(rust,x,(side>0?2.41:-8.41),-1,.14,.18,5.3,x%10?.34:-.34)
         }
         if(s.tunnel) {
-          put(0x484748,x,side*3.45,3,1,8,5.15)
-          put(0x484748,x,0,7,8,1,5.15)
+          put(0x484748,x,-3+side*6.45,3,1,8,5.15)
+          put(0x484748,x,-3,7,14,1,5.15)
           if(!at(x-5).s.tunnel || !at(x+5).s.tunnel) {
-            put(0xab9983,x,side*5,4,4,10,2)
-            put(0xab9983,x,0,8,15,2,2)
+            put(0xab9983,x,-3+side*8,4,4,10,2)
+            put(0xab9983,x,-3,8,21,2,2)
           }
         }
       }
-      if(!s.tunnel&&!s.bridge&&x%50===0) {
-        put(steel,x,2.6,1.3,.1,3,.1)
-        put(0xffc025,x,2.6,2.5,.75,.7,.09)
-        put(black,x,2.6,2.5,.54,.12,.11)
-      }
-      if(s.electrified) {
-        put(black,x,0,5.65,.035,.035,5.1)
-        put(steel,x,0,6.26,.03,.03,5.1)
-        if(x%40===0) {
-          put(steel,x,-2.52,3,.18,7,.22)
-          put(steel,x,-1,6.3,3.7,.12,.11)
-          put(steel,x,-1.53,5.86,2.62,.07,.07,0,false,.35)
-          for(let i=0;i<4;i++) put(white,x,-2.4+i*.09,6.3,.05,.23,.21)
-          put(black,x,0,6,.06,.65,.06)
+      if(x>=0&&x<train.length) {
+        if(x%block===0 && x>0) {
+          put(steel,x,-3,2,.14,5,.14)
+          put(black,x,-3,4,.65,2.45,.35)
+          const lights=[0xff2920,0xffbe00,0x16ff67,0xffbe00].map((color,i)=>{
+            const light=new T.Mesh(new T.SphereGeometry(.21,8,6),new T.MeshBasicMaterial({color,toneMapped:false}))
+            const {p,q}=at(x)
+            light.position.set(-3,3.18+i*.55,.2).applyQuaternion(q).add(p)
+            group.add(light)
+            return light
+          })
+          signals.push({x,lights})
         }
+        if(x%1000===0) board(x,String(x/1000)+' km',.8)
+        if(x%1000===40||at(x-5).s!==s) board(x,String(s.limit))
+        if(x%1000===90||at(x-45).s!==at(x-40).s) board(x,s.grade?(s.grade>0?'+':'-')+'1/'+Math.round(1/Math.abs(s.grade)):'LEVEL')
+        if(x===65||x===train.length-350) board(x,'W/L')
+        if(at(x+300).s.limit<s.limit&&at(x+295).s===s) board(x,'CAUTION')
+      }
+      if(s.electrified&&x%40===0&&!s.tunnel) {
+        for(const lane of [left-2.6,2.6]) put(steel,x,lane,3,.18,7,.22)
+        put(steel,x,left/2,6.4,5.4-left,.22,.22)
       }
       if(s.bridge) {
         put(0x388292,x,0,-15,500,.5,6)
-        if(x%30===0) put(0xb1aaa1,x,0,-8,4,14,3)
-      } else {
-        put(sand?0xe8ad5d:0x79883e,x,0,-1.1,16,1,5.24)
+
+      } else if(!elevated) {
+        put(sand?0xe8ad5d:0x79883e,x,left/2,-1.1,16-left,1,5.24)
         for(const side of [-1,1]) {
           if(coast&&side===1) put(0x368797,x,109,-1.5,204,1,8.5)
           const n = Math.abs(Math.sin(x*71.3+side*5.2)*9375)%1
+          const edge=side<0?left:0
           if(x%20===0) {
             if(!ghat&&!sand&&!coast) put(x%60?0xbcb746:0x5b8736,x,side*46,-1,70,.3,19)
           }
           if(ghat && x<train.length-300)
-            put(0x484748,x,side*(s.tunnel?10:18+n*7),2,7,6+n*14,8,n*.32,true)
+            put(0x484748,x,edge+side*(s.tunnel?10:18+n*7),2,7,6+n*14,8,n*.32,true)
           if(!sand&&!s.tunnel&&!(coast&&side===1)&&x<train.length-300) {
-            for(let i=0;i<3;i++) put(grass,x+i*1.67,side*(3+n*1.6),-.61,1+n,1+n,1)
+            for(let i=0;i<3;i++) put(grass,x+i*1.67,edge+side*(3+n*1.6),-.61,1+n,1+n,1)
             const {p,q}=at(x)
-            temp.position.set(side*(6+n*3),-.82,0).applyQuaternion(q).add(p)
+            temp.position.set(edge+side*(6+n*3),-.82,0).applyQuaternion(q).add(p)
             temp.quaternion.copy(q)
             temp.rotateY(n*6)
             temp.scale.setScalar(.65+n)
             temp.updateMatrix()
             bushes.push(temp.matrix.clone())
           }
-          if(!sand && n>.28 && !(coast&&side===1)) {
-            const a = side*(side>0?32+12*n:11+18*n), height=3+n*7
+          if(!sand && !s.tunnel && n>.28 && !(coast&&side===1)) {
+            const a = edge+side*(side>0?32+12*n:11+18*n), height=3+n*7
             const {p,q}=at(x)
             temp.position.set(a,-.95,0).applyQuaternion(q).add(p)
             temp.quaternion.copy(q)
@@ -223,11 +306,16 @@ export function buildScene(train: Train) {
             put(steel,x,5.12,4.54,2.08,.1,.1,0,false,-.47)
           }
         }
+        for(const lane of four?[-11,-27]:[-11]) {
+          put(0xc7bba5,x,lane,0,5.4,1.9,5.1)
+          for(const side of [-1,1]) put(0xffcd34,x,lane+side*2.5,.97,.16,.03,5.1)
+          if(x===train.length+15) board(x,place,3,lane)
+        }
         put(0xc7bba5,x,5.4,0,6,1.9,5.1)
         put(0xffcd34,x,2.6,.97,.16,.03,5.1)
       }
     }
-    if(base===0) {
+    if(base===0&&!elevated) {
       put(0x47464a,100,0,-.07,85,.24,7)
       put(white,105,6,.6,.57,1.45,.42)
       put(0x9d592e,105,6,1.55,.26,.29,.26,0,true)
@@ -266,6 +354,12 @@ export function buildScene(train: Train) {
     }
   }
 
+  const services=traffic(place,0).map(({kind})=>{
+    const engine=kind==='local'?'VB8':kind==='goods'?'WAG9':elevated?'E5':sand?'WDP4D':'WAP7'
+    const coaches=engine==='VB8'||elevated?[]:Array(9).fill(kind==='goods'?'coal':'chair')
+    const other=new Train({engine,coaches,middle:6,route:train.route})
+    return {model:fleet(scene,other,dust),size:other.cars.length}
+  })
   const count = train.cars.length
   const stock=fleet(scene,train,dust)
   const lamp=new T.SpotLight(0xfff5cf,2400,130,.32,.55)
@@ -325,6 +419,24 @@ export function buildScene(train: Train) {
     const shake=Math.min(1,b.speed/300)
     camera.rotateZ(.002*shake*Math.sin(time*23))
     camera.position.y+=.024*shake*Math.sin(time*39)
+    const seconds=T.MathUtils.lerp(a.seconds,b.seconds,t)
+    const rear=place==='Plains'?occupied(seconds):Infinity
+    for(const signal of signals) {
+      const state=aspect(signal.x,rear)
+      signal.lights.forEach((light,i)=>light.visible=[state==='red',state.includes('yellow'),state==='green',state==='double yellow'][i])
+    }
+    traffic(place,seconds).forEach(({lane,rear,direction},index)=>{
+      const {model,size}=services[index]
+      model.reset()
+      for(let i=0;i<size;i++) {
+        const mid=rear+direction*(size-i-.5)*23.54
+        if(Math.abs(mid-focus)>560) continue
+        const {p,q}=at(mid)
+        p.add(new T.Vector3(lane,0,0).applyQuaternion(q))
+        if(direction<0) q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI))
+        model.car(i,p,q,detail(p.distanceTo(camera.position),quality))
+      }
+    })
     stock.reset()
     for(let i=0;i<count+2;i++) {
       if(i>=count&&(!paired||(detached&&time-detached>=7))) continue

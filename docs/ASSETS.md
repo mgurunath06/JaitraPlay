@@ -88,3 +88,31 @@ prototypes. No logos or third-party train meshes are used. Run
 For both vegetation sources place the 1K glTF as `.tools/<source_id>/model.gltf`
 with its referenced binary and textures alongside. Encode the rust roughness JPEG
 with Basis Universal using `-ktx2 -mipmap -linear` to regenerate `grime.ktx2`.
+
+## LP-08 corridor terrain
+
+`apps/ui/src/locopilot/terrain.json` contains offline samples at 50 m game intervals.
+Each row has 17 west-to-east or cross-track samples (-400 to +400 m), stored as
+alternating elevation in metres and packed sRGB colour. The renderer uses relief
+relative to the centre sample and keeps the simulation's grades and curves.
+These are representative transects, with distances scaled to game length.
+They do not establish surveyed track or tunnel locations.
+
+| Route | Start (N, E) | End (N, E) |
+| --- | --- | --- |
+| Plains | 19.250, 73.140 | 19.298, 73.170 |
+| Kasara–Igatpuri | 19.645, 73.475 | 19.695, 73.560 |
+| Konkan | 16.810, 73.510 | 16.756, 73.510 |
+| Desert | 26.300, 71.400 | 26.300, 71.480 |
+| Speed track | 21.230, 73.080 | 21.356, 73.080 |
+| Mumbai–Ahmedabad (Ahmedabad approach) | 22.700, 72.710 | 22.960, 72.610 |
+
+Elevation sampled and rounded from [Copernicus DEM GLO-30](https://registry.opendata.aws/copernicus-dem/)
+under its free and open licence. Produced using Copernicus WorldDEM-30 © DLR e.V. 2010-2014
+and © Airbus Defence and Space GmbH 2014-2018 provided under COPERNICUS by the European
+Union and ESA. All rights reserved.
+
+Colour sampled and rescaled from [Sentinel-2 cloudless 2016 by EOX IT Services GmbH](https://s2maps.eu/),
+containing modified Copernicus Sentinel data 2016 and 2017, under
+[CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The source was the
+s2cloudless_3857 layer at zoom 12. Near scenery reuses the Poly Haven assets above.

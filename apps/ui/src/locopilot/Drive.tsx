@@ -61,10 +61,14 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     worker.current=w
     w.postMessage({config:train.config,input:current.current})
     let a=new Run(train.config).frame(), b=a, last=performance.now(), lastHud=0
-    let clunk=0
+    let clunk=0, lastWarning=-10
     w.onmessage=({data}:MessageEvent<Frame & {trace:Trip['trace']}>)=>{
       a=b
       b=data
+      if(b.warning && b.warning!==a.warning && b.seconds-lastWarning>8) {
+        speakMimo(b.warning)
+        lastWarning=b.seconds
+      }
       audio?.update(b,current.current.brake)
       last=performance.now()
       for(const event of b.events) {
@@ -123,11 +127,14 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
   const start=train.ends[f.segment-1]??0
   return <section className="lp lp-drive">
     <canvas ref={canvas}/>
+    <small style={{alignSelf:'flex-end',fontSize:'.55em',background:'#081e31df'}}>
+      Sentinel-2 cloudless 2016 by EOX IT Services GmbH · Modified Copernicus Sentinel data · CC BY 4.0
+    </small>
     <div className="lp-rush" style={{opacity:Math.min(.32,Math.max(0,(f.speed-110)/600))}}/>
     <header>
       <button onClick={exit}>← Yard</button>
       <button aria-pressed={u.auto} onClick={()=>change({auto:!u.auto})}>{u.auto?'Auto':'Levers'} · A</button>
-      <strong>{notice||(f.record?'🏁 Arrived!':!u.flag?'Wave the green flag!':distance+' m · '+train.route.at(-1)?.station)}</strong>
+      <strong>{f.warning||notice||(f.record?'🏁 Arrived!':!u.flag?'Wave the green flag!':distance+' m · '+train.route.at(-1)?.station)}</strong>
       <button onClick={()=>change({camera:(u.camera+1)%4})}>📷 {views[u.camera]} · C</button>
       <button aria-pressed={beta} onClick={()=>{lean.current=0; toggle(!beta)}}>Lean β</button>
     </header>
@@ -138,7 +145,7 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     <div className="lp-dashboard">
       <div className="lp-speed">{Math.round(f.speed)}<small>km/h</small>
         <meter aria-label="Speed" max={dial} value={f.speed}/><small>0 – {dial}</small></div>
-      <div>{grade>0?'↗':grade<0?'↘':'→'} {Math.abs(grade*100).toFixed(1)}%　{f.slip?'🟠 Slip':'🟢 Grip'}
+      <div>{f.aspect} · {train.route[f.segment].limit} km/h<br/>{grade>0?'↗':grade<0?'↘':'→'} {Math.abs(grade*100).toFixed(1)}%　{f.slip?'🟠 Slip':'🟢 Grip'}
         <div>💪 <progress aria-label="Pull against load" value={f.pull} max={Math.max(1,heavy*2)}/> 🏋️</div>
         <small>{'●'.repeat(f.x.length-1)}</small>
       </div>

@@ -1,4 +1,5 @@
-﻿import type { Config } from './data'
+﻿import { authority } from './corridor'
+import type { Config } from './data'
 import { Driver } from './driver'
 import { Train, hz } from './physics'
 
@@ -24,7 +25,14 @@ export class Run {
     if (!u.flag || this.done) return
     const lead = t.cars[0]
     const distance = t.length - lead.x
-    const controls = u.auto ? this.driver.update(t) : u
+    const controls = u.auto ? this.driver.update(t) : { ...u }
+    if (!u.auto) {
+      const { speed, approach } = authority(t)
+      if (lead.v >= Math.min(speed - .55, approach)) {
+        controls.notch = 0
+        controls.brake = 1
+      }
+    }
     // Let the pilot start a gentler approach, retaining the driver's final stop.
     if (u.auto && u.stop && distance > 5 && lead.v ** 2 > .52 * distance) {
       controls.brake = Math.max(.42, controls.brake)
@@ -40,7 +48,11 @@ export class Run {
     const t = this.train, lead = t.cars[0]
     const metrics = { seconds: t.ticks / hz, energy: t.energy, regen: t.regen,
       peakKmh: this.peak, slipSeconds: this.slipping / hz, stopError: lead.x - t.length, stalled: t.stalled }
-    return { x: t.cars.map(c => c.x), forces: t.cars.map(c => c.coupler),
+    const { aspect, approach, speed } = authority(t)
+    const warning = this.input.auto || this.done ? '' :
+      lead.v + 2 >= approach ? 'Red ahead. Brake now!' :
+      lead.v + 1.5 >= speed ? 'Slow down for the speed limit!' : ''
+    return { aspect, warning, seconds: metrics.seconds, x: t.cars.map(c => c.x), forces: t.cars.map(c => c.coupler),
       speed: lead.v * 3.6, segment: lead.segment, slip: t.slip, notch: t.notch,
       pull: t.cars.reduce((n,c) => n + Math.min(c.te,c.power / Math.max(.01,c.v)) * t.notch / 8, 0),
       weight: t.cars.reduce((n,c) => n + c.mass,0), events: this.events.splice(0),
