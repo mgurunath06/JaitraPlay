@@ -1,43 +1,58 @@
-import { configError, engines, type Config } from './data'
+﻿import { configError, engines, type Config } from './data'
 import { Driver } from './driver'
 import { Train, hz } from './physics'
+import { newTrace, sample, type Trace } from './trace'
 
-export function run(config: Config) {
+export type Trip = { seconds: number, topKmh: number, neededBanker: boolean,
+  completed: boolean, slipSeconds: number, kWh: number, trace: Trace }
+
+export function run(config: Config): Trip {
   const train = new Train(config)
   const driver = new Driver()
+  const trace = newTrace(config.banker === 'paired')
   let top = 0
   let slips = 0
   while (!driver.done && train.ticks < 3600 * hz) {
     if (train.ticks % 12 === 0) driver.update(train)
     train.step(driver.controls)
+    sample(trace, train)
     if (train.slip) slips++
     top = Math.max(top, train.cars[0].v)
     if (train.stalled && train.banker === 'none') break
   }
   return { completed: driver.done, seconds: train.ticks / hz, neededBanker: train.stalled,
-    topKmh: top * 3.6, slipSeconds: slips / hz, kWh: train.energy - train.regen }
+    topKmh: top * 3.6, slipSeconds: slips / hz, kWh: train.energy - train.regen, trace }
 }
 
-export function compare(config: Config) {
-  const results = [{ label: 'original', ...run(config) }]
+export function compare(config: Config, actual?: Trip) {
+  const base = { label: 'original', config, ...(actual ?? run(config)) }
+  const options: typeof base[] = []
   function add(label: string, change: Partial<Config>) {
     const variant = { ...config, ...change }
-    if (!configError(variant)) results.push({ label, ...run(variant) })
+    if (!configError(variant)) options.push({ label, config: variant, ...run(variant) })
   }
+  const cars = config.coaches.filter(c => c !== 'slr')
   for (const engine of ['WAP7', 'WDP4D', 'VB8', 'VB16'] as const)
-    if (engine !== config.engine) add(engine, { engine })
+    if (engine !== config.engine) add(engine, { engine, coaches: engines[engine].cars ? []
+      : cars.length ? config.coaches : [...Array(engines[config.engine].cars).fill('chair'), 'slr'] })
   if (!engines[config.engine].cars) {
-    const coaches = config.coaches.filter(c => c !== 'slr')
-    const vans = config.coaches.filter(c => c === 'slr')
-    for (const count of [4, 8])
-      if (coaches.length >= count) add('-' + count, { coaches: [...coaches.slice(0, -count), ...vans] })
-    add('+4', { coaches: [...coaches, ...Array(4).fill(coaches[0] ?? 'sleeper'), ...vans] })
+    for (const delta of [-4, -8, 4, 8, 12]) {
+      const count = cars.length + delta
+      if (count < 1 || count > 24) continue
+      add(delta > 0 ? '+' + delta : String(delta), { coaches: [
+        ...cars.slice(0, count), ...Array(Math.max(0, delta)).fill(cars[0] ?? 'sleeper'), 'slr'] })
+    }
   }
-  add('with banker', { banker: 'paired' })
-  add('without banker', { banker: 'off' })
-  const base = results[0]
-  const lighter = results.find(r => r.label.startsWith('-') && r.completed && !r.neededBanker)
-  const fastest = results.filter(r => r.completed).sort((a, b) => a.seconds - b.seconds)[0]
+  const hill = config.route.some(s => s.summit)
+  if (hill && config.banker !== 'paired') add('with banker', { banker: 'paired' })
+  if (hill && (base.neededBanker || config.banker === 'paired')) add('without banker', { banker: 'off' })
+  if (options.length < 3) add('-12', { coaches: [...cars.slice(0, -12), 'slr'] })
+
+  const lighter = options.find(r => r.label.startsWith('-') && r.completed && !isFinite(r.trace.joined))
+  const fastest = [base, ...options].filter(r => r.completed).sort((a,b) => a.seconds-b.seconds)[0]
+  const results = [base]
+  for (const r of [base.neededBanker && lighter, fastest, ...options.filter(o => o.label.includes('banker')), ...options])
+    if (r && !results.includes(r) && results.length < 5) results.push(r)
   let lesson = 'Your train made the quickest trip!'
   if (!fastest) lesson = 'Try a lighter train for this climb.'
   else if (base.neededBanker && lighter)

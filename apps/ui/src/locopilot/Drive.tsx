@@ -8,6 +8,8 @@ import { speakMimo } from '../components/mimo'
 import { Train } from './physics'
 import { initialInput, Run, type Frame, type Input } from './run'
 import { buildScene } from './scene'
+import Replay from './Replay'
+import type { Trip } from './whatif'
 import './drive.css'
 
 const lines = {
@@ -21,7 +23,13 @@ function defaults() {
   return {...initialInput,auto:runs<3,camera:1}
 }
 
-export default function Drive({train,exit}:{train:Train,exit:()=>void}) {
+export default function Drive({train,exit,choose}:{train:Train,exit:()=>void,choose:(config:Train['config'])=>void}) {
+  const [trip,arrive]=useState<Trip>()
+  if(trip) return <Replay config={train.config} actual={trip} exit={exit} choose={choose}/>
+  return <Journey train={train} exit={exit} arrive={arrive}/>
+}
+
+function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Trip)=>void}) {
   const canvas=useRef<HTMLCanvasElement>(null)
   const worker=useRef<Worker|null>(null)
   const [u,set]=useState(defaults)
@@ -54,7 +62,7 @@ export default function Drive({train,exit}:{train:Train,exit:()=>void}) {
     w.postMessage({config:train.config,input:current.current})
     let a=new Run(train.config).frame(), b=a, last=performance.now(), lastHud=0
     let clunk=0
-    w.onmessage=({data}:MessageEvent<Frame>)=>{
+    w.onmessage=({data}:MessageEvent<Frame & {trace:Trip['trace']}>)=>{
       a=b
       b=data
       audio?.update(b,current.current.brake)
@@ -65,6 +73,9 @@ export default function Drive({train,exit}:{train:Train,exit:()=>void}) {
       }
       if(last-lastHud>90||b.record) { show(b); lastHud=last }
       if(b.record) {
+        const m=b.record.metrics
+        arrive({seconds:m.seconds,topKmh:m.peakKmh,neededBanker:m.stalled,completed:true,
+          kWh:m.energy-m.regen,slipSeconds:m.slipSeconds,trace:data.trace})
         try {
           localStorage.setItem('locopilot.lastRun',JSON.stringify(b.record))
           localStorage.setItem('locopilot.runs',String(Number(localStorage.getItem('locopilot.runs'))+1))
@@ -100,7 +111,7 @@ export default function Drive({train,exit}:{train:Train,exit:()=>void}) {
       audio?.close()
       graphics.dispose()
     }
-  },[train])
+  },[train,arrive])
   const grade=train.route[f.segment].grade
   const distance=Math.max(0,Math.round(train.length-f.x[0]))
   const heavy=f.weight*(.014+9.81*Math.max(grade,0))

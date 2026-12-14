@@ -21,7 +21,7 @@ const shed = {
   VB8: ['🚄', 'Vande Bharat', 'Its motors are spread through the train!'],
 }
 type Kind = keyof typeof stock
-type Build = { engine: Config['engine'], cars: Kind[], place: keyof typeof places }
+type Build = { engine: Config['engine'], cars: Kind[], place: keyof typeof places, banker?: Config['banker'] }
 const initial: Build = { engine: 'WAP7', cars: ['chair'], place: 'plains' }
 const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[]
 
@@ -31,7 +31,7 @@ function restore(): Build {
     if (b && keys(engines).includes(b.engine) && keys(places).includes(b.place)
       && Array.isArray(b.cars) && b.cars.length >= 1 && b.cars.length <= 24
       && b.cars.every((c: Kind) => keys(stock).includes(c))
-      && !configError({ engine: b.engine, route: routes[b.place as Build['place']], coaches: [] })) return b
+      && !configError({ engine: b.engine, banker: b.banker, route: routes[b.place as Build['place']], coaches: [] })) return b
   } catch { /* Storage is optional. */ }
   return initial
 }
@@ -59,7 +59,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
   const model = engine === 'WAP7' || engine === 'WDP4D' ? engine : 'VB8'
   const count = fixed || cars.length
   const coaches: Coach[] = fixed ? [] : [...cars, 'slr']
-  const train = new Train({ engine, coaches, route: routes[place] })
+  const train = new Train({ engine, coaches, banker: build.banker, route: routes[place] })
 
   function say(message: string) {
     caption(message)
@@ -76,7 +76,12 @@ export default function LocoPilot({ home }: { home: () => void }) {
     change({ ...build, cars: [...cars, kind] }, stock[kind][1] + '! ' + (count + 1) + ' coaches.')
   }
 
-  if (driving) return <Drive train={driving} exit={() => drive(null)}/>
+  if (driving) return <Drive train={driving} exit={() => drive(null)} choose={config => {
+    drive(null)
+    change({ engine: config.engine, place, banker: config.banker,
+      cars: engines[config.engine].cars ? cars : config.coaches.filter((c): c is Kind => c !== 'slr') },
+      config.engine + ' ready!' + (config.banker === 'paired' ? ' Two helpers are here!' : ''))
+  }}/>
   return <section className="lp">
     <header>
       <button aria-label="Home" onClick={home}>🏠</button>
@@ -107,7 +112,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
         const [icon, name] = places[id]
         const diesel = configError({ ...train.config, route: routes[id] })
         return <button key={id} className={'lp-card ' + id} aria-pressed={place === id}
-          onClick={() => change({ ...build, place: id, engine: diesel ? 'WDP4D' : engine },
+          onClick={() => change({ ...build, place: id, banker: id === 'desert' ? undefined : build.banker, engine: diesel ? 'WDP4D' : engine },
             name + (diesel ? '! No wires here. Let’s take the WDP-4D diesel!' : '!'))}>
           {icon} <b>{name}</b></button>
       })}
