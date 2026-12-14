@@ -5,7 +5,7 @@ export const places = [
   { id: "stories", title: "Story Nook", x: 19, y: 61, games: ["storybook", "rhyme_time", "good_manners", "animal_sounds", "build_story"] },
   { id: "move", title: "Move & Play Arena", x: 45, y: 54, games: ["balloon_pop", "freeze_dance", "number_hop", "make_shape", "mimo_says", "air_writing", "body_letters"] },
   { id: "studio", title: "Make Studio", x: 77, y: 60, games: ["colouring_book", "music_pads"] },
-  { id: "rail", title: "Road & Rail Town", x: 54, y: 80, games: ["jaitra_express", "road_trip", "wash", "builder", "night"] },
+  { id: "rail", title: "Road & Rail Town", x: 54, y: 80, games: ["locopilot", "jaitra_express", "road_trip", "wash", "builder", "night"] },
 ];
 
 export interface Sticker { activity: string; amount: number; latest: string; prior: string | null }
@@ -30,7 +30,7 @@ export function playlist(ids: string[], history: Sticker[], focus: string, day: 
   };
   const compare = (a: string, b: string) => rank(a).localeCompare(rank(b));
   return places.map(place => place.games.filter(id => ids.includes(id)
-    && !["jaitra_express", "road_trip", "wash", "builder", "night", "memory_cards", "storybook", "word_cards"].includes(id)).sort(compare)[0])
+    && !["locopilot", "jaitra_express", "road_trip", "wash", "builder", "night", "memory_cards", "storybook", "word_cards"].includes(id)).sort(compare)[0])
     .filter(Boolean).sort(compare).slice(0, 3);
 }
 
