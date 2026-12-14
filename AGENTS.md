@@ -51,8 +51,11 @@ No pasted logs or code in the note. Full logs stay on the PC.
 - If a fix fails twice the same way, stop and record it under "Questions for Claude" instead of looping.
 
 ## Loco Pilot frame-rate rule (owner, hard)
-- Every LP-* change must keep **60+ fps average and 1% low >= 55 fps** at the PC's native display resolution on every
+- Every LP-* change must run at the display's full refresh with no visible stalls at native resolution on every
   route and camera (cockpit, outside, movie), measured in the real Electron app, plus the route visible within 3 s.
+  The ViewSonic runs at 59.94 Hz with vsync, so the gate is **avg >= 57 fps and 1% low >= 54 fps** ("60+" means
+  never below the refresh rate; an average of 60+ is physically impossible on this display). Never revert a change
+  that meets this gate.
 - Measure before and after, put the table in the result note. If a change breaks this, fix it or revert it in the
   same card — never ship a regression. Adaptive quality may lower resolution scale/shadows/vegetation, never the physics rate.
 

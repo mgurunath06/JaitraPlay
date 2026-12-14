@@ -25,8 +25,8 @@ $Data = Join-Path $env:ProgramData 'JaitraGuardian'
 $Owner = [Security.Principal.WindowsIdentity]::GetCurrent().Name
 $Report = Join-Path $Repo 'tmp'
 New-Item -ItemType Directory -Force -Path $Report | Out-Null
-$Transcript = Join-Path $Report 'remote-setup.log'
-Start-Transcript -Path $Transcript -Force | Out-Null
+$Transcript = Join-Path $Report ('remote-setup-' + (Get-Date -Format 'yyyyMMdd-HHmmss') + '.log')
+try { Start-Transcript -Path $Transcript -Force | Out-Null } catch { Write-Host "(log not saved: $($_.Exception.Message))" -ForegroundColor DarkGray }
 $Problems = New-Object System.Collections.Generic.List[string]
 
 function Say($text, $color = 'Cyan') { Write-Host "`n== $text" -ForegroundColor $color }
@@ -325,4 +325,4 @@ Still to do by hand:
  3. BIOS (needs a restart, press Del/F2 at boot): set 'Restore on AC Power Loss' = 'Power On'.
 "@ -ForegroundColor Green
 
-Stop-Transcript | Out-Null
+try { Stop-Transcript | Out-Null } catch { }
