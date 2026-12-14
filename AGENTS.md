@@ -42,3 +42,10 @@ No pasted logs or code in the note. Full logs stay on the PC.
 - Store secrets in the repo; `.claude/settings*.json` and `.local/` stay untracked.
 - Delete user data under `.local/state`.
 - Run destructive git commands (`reset --hard`, force push) on `main`.
+
+## Token economy and one-shot quality (owner rule)
+- Plan once, then write each file complete and correct the first time; avoid rewrite loops and trial-and-error edits.
+- Read only the files the card needs (use search/grep for exact spots, not whole-folder dumps); do not re-read files you just wrote.
+- Run the targeted tests first; run the full suite once at the end. Do not paste long logs into your context — grep for failures.
+- Keep reasoning and messages brief; no restating the card. Result note stays within the 30-line format.
+- If a fix fails twice the same way, stop and record it under "Questions for Claude" instead of looping.
