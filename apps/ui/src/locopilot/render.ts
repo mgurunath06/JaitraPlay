@@ -75,7 +75,7 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
   composer.addPass(new OutputPass())
   let frame=0
   function draw(width:number,height:number,level:number) {
-    const scale=[1,.85,.7][level]
+    const scale=level===0?1:level===1?.85:.7
     const w=Math.round(width*scale),h=Math.round(height*scale)
     if(!w||!h) return
     if(!frame||renderer.domElement.width!==w||renderer.domElement.height!==h) {
@@ -97,7 +97,25 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
     }
     composer.render()
   }
+  let closed=false
+  const ready=assets.ready.then(async()=>{
+    if(closed) return
+    world.prepare()
+    world.showChunks(0,0)
+    world.showValley(camera.position)
+    const textures=new Set<T.Texture>()
+    scene.traverse(object=>{
+      if(object instanceof T.Mesh || object instanceof T.Sprite)
+        for(const value of Object.values(object.material)) if(value instanceof T.Texture) textures.add(value)
+    })
+    if(scene.environment instanceof T.Texture) textures.add(scene.environment)
+    for(const texture of textures) renderer.initTexture(texture)
+    await renderer.compileAsync(scene,camera)
+    if(!closed) draw(renderer.domElement.clientWidth,renderer.domElement.clientHeight,0)
+  })
   function dispose() {
+    closed=true
+    world.showValley.dispose()
     for(const pass of composer.passes) pass.dispose()
     assets.dispose()
     composer.dispose()
@@ -106,5 +124,5 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
     env.dispose()
     renderer.dispose()
   }
-  return {draw,dispose,ready:assets.ready}
+  return {draw,dispose,ready}
 }

@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
 import { whatIf } from './client'
 import { type Config } from './data'
@@ -48,6 +48,7 @@ function Ghosts({data,seconds,duration}:{data:Comparison,seconds:number,duration
       world.showChunks(focus,2)
       const anchor=at(focus-60)
       camera.position.set(34,37,0).applyQuaternion(anchor.q).add(anchor.p)
+      world.showValley(camera.position)
       const target=at(focus-16)
       camera.lookAt(target.p.add(new T.Vector3(-6*lane,1,0).applyQuaternion(target.q)))
       frames.forEach(({x,paired},i)=>{
@@ -69,7 +70,7 @@ function Ghosts({data,seconds,duration}:{data:Comparison,seconds:number,duration
       camera.updateProjectionMatrix()
       renderer.render(scene,camera)
     }
-    return ()=>{draw.current=undefined;disposeScene(scene);renderer.dispose()}
+    return ()=>{draw.current=undefined;world.showValley.dispose();disposeScene(scene);renderer.dispose()}
   },[data,duration])
   useEffect(()=>draw.current?.(seconds),[seconds,data])
   return <canvas className="lp-ghosts" ref={canvas} aria-label="Ghost trains"/>

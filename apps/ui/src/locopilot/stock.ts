@@ -206,11 +206,13 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     })
   }
   const batches=new Map<string,T.InstancedMesh[]>()
+  const byLevel=[new Map<string,T.InstancedMesh[]>(),new Map<string,T.InstancedMesh[]>(),new Map<string,T.InstancedMesh[]>()]
+  const dynamic:T.InstancedMesh[]=[]
   const size=train.cars.length+2
   function place(kind:string,level:number,matrix:T.Matrix4) {
-    const key=kind+level
-    let group=batches.get(key)
+    let group=byLevel[level].get(kind)
     if(!group) {
+      const key=kind+level
       group=[]
       const parts=baked.has(key+'Body')?[baked.get(key+'Body'),baked.get(key+'Glass')]:prototypeFor(kind,level)
       parts.forEach((geometry,i)=>{
@@ -222,8 +224,10 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
         mesh.receiveShadow=true
         mesh.instanceMatrix.setUsage(T.DynamicDrawUsage)
         scene.add(mesh)
+        dynamic.push(mesh)
         group!.push(mesh)
       })
+      byLevel[level].set(kind,group)
       batches.set(key,group)
     }
     for(const m of group) {
@@ -239,6 +243,16 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
   hitches.count=0
   scene.add(hitches)
   const plates=new Map<string,T.InstancedMesh>()
+  const local=new T.Matrix4()
+  const folds=[]
+  for(let i=-5;i<=5;i++) {
+    const ridge=i%2===0?.09:0
+    folds.push(new T.BoxGeometry(2.52+ridge,2.78+ridge,.14).translate(0,2.62,i*.13))
+  }
+  const bellows=new T.InstancedMesh(mergeGeometries(folds),new T.MeshStandardMaterial({color:0x303437}),size)
+  bellows.frustumCulled=false
+  bellows.count=0
+  scene.add(bellows)
   function lettering(kind:string,matrix:T.Matrix4) {
     if(typeof document==='undefined') return
     let plate=plates.get(kind)
@@ -260,10 +274,11 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       plate.frustumCulled=false
       plate.count=0
       scene.add(plate)
+      dynamic.push(plate)
       plates.set(kind,plate)
     }
-    for(const side of [-1,1]) {
-      const local=new T.Matrix4().makeRotationY(side*Math.PI/2)
+    for(let side=-1;side<=1;side+=2) {
+      local.makeRotationY(side*Math.PI/2)
       local.setPosition(side*(kind==='WDP4D'?1.17:1.666),kind.startsWith('WAP7')||kind==='WAG9'||kind==='WDP4D'?3:1.75,0)
       plate.setMatrixAt(plate.count++,local.premultiply(matrix))
     }
@@ -279,6 +294,13 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       !i?engine:i===1&&second?second:coaches[i-1-Number(!!second)]
     temp.position.copy(p)
     temp.quaternion.copy(q)
+    if(engine.startsWith('VB')&&i<train.engine.cars!-1) {
+      temp.translateZ(11.77)
+      temp.updateMatrix()
+      bellows.setMatrixAt(bellows.count++,temp.matrix)
+      bellows.instanceMatrix.needsUpdate=true
+      temp.position.copy(p)
+    }
     if(rear) temp.rotateY(Math.PI)
     temp.updateMatrix()
     place(kind,level,temp.matrix)
@@ -288,7 +310,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     hitches.setMatrixAt(hitches.count++,temp.matrix)
     hitches.instanceMatrix.needsUpdate=true
     const motor=kind==='WAG9'||kind.startsWith('WAP7')||kind==='WDP4D'
-    for(const offset of [-8,8]) {
+    for(let offset=-8;offset<=8;offset+=16) {
       const point=track?.(offset)
       temp.position.copy(point?.p??p)
       temp.quaternion.copy(point?.q??q)
@@ -300,9 +322,15 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     }
   }
   function reset() {
-    hitches.count=0
-    for(const plate of plates.values()) plate.count=0
-    for(const group of batches.values()) for(const m of group) m.count=0
+    hitches.count=bellows.count=0
+    for(const mesh of dynamic) mesh.count=0
   }
-  return {car,install,materials:[...materials,hitches.material],reset}
+  function prepare() {
+    const p=new T.Vector3(),q=new T.Quaternion()
+    for(let level=0;level<3;level++) {
+      for(let i=0;i<size;i++) car(i,p,q,level)
+      reset()
+    }
+  }
+  return {car,prepare,install,materials:[...materials,hitches.material],reset}
 }

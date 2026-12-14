@@ -52,7 +52,12 @@ export class Run {
     const warning = this.input.auto || this.done ? '' :
       lead.v + 2 >= approach ? 'Red ahead. Brake now!' :
       lead.v + 1.5 >= speed ? 'Slow down for the speed limit!' : ''
-    return { aspect, warning, seconds: metrics.seconds, x: t.cars.map(c => c.x), forces: t.cars.map(c => c.coupler),
+    const x = new Float64Array(t.cars.length), forces = new Float64Array(t.cars.length)
+    for (let i=0;i<x.length;i++) {
+      x[i]=t.cars[i].x
+      forces[i]=t.cars[i].coupler
+    }
+    return { aspect, warning, seconds: metrics.seconds, x, forces,
       speed: lead.v * 3.6, segment: lead.segment, slip: t.slip, notch: t.notch,
       pull: t.cars.reduce((n,c) => n + Math.min(c.te,c.power / Math.max(.01,c.v)) * t.notch / 8, 0),
       weight: t.cars.reduce((n,c) => n + c.mass,0), events: this.events.splice(0),

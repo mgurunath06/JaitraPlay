@@ -14,16 +14,23 @@ export function aspect(post: number, rear: number) {
   return aspects[ahead < 0 || ahead > 2 ? 3 : ahead]
 }
 
+export function trafficRear(kind:string,start:number,seconds:number) {
+  if(kind==='local') return occupied(seconds)
+  const speed=kind==='goods'?-15:kind==='bullet'?-75:start<0?34:-22
+  return start+speed*seconds
+}
+
 export function traffic(place: string, seconds: number) {
   const trains = []
   if (place === 'Plains') {
     trains.push({ kind: 'local', lane: 0, rear: occupied(seconds), direction: 1 })
-    trains.push({ kind: 'express', lane: -16, rear: -560 + seconds * 34, direction: 1 })
-    trains.push({ kind: 'goods', lane: -22, rear: 3400 - seconds * 15, direction: -1 })
+    trains.push({ kind: 'express', lane: -16, rear: -560, direction: 1 })
+    trains.push({ kind: 'goods', lane: -22, rear: 3400, direction: -1 })
   }
   const fast = place === 'Ahmedabad'
   trains.push({ kind: fast ? 'bullet' : 'express', lane: -6,
-    rear: (fast ? 12000 : 2100) - seconds * (fast ? 75 : 22), direction: -1 })
+    rear: fast ? 12000 : 2100, direction: -1 })
+  for(const t of trains) t.rear=trafficRear(t.kind,t.rear,seconds)
   return trains
 }
 

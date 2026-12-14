@@ -73,6 +73,7 @@ OpenGL normal and roughness maps.
 | [Kloofendal partly cloudy](https://polyhaven.com/a/kloofendal_38d_partly_cloudy) | HDR sky and lighting | CC0 1.0 |
 | [Grass ground](https://polyhaven.com/a/grass_ground) | Grass | CC0 1.0 |
 | [Brown mud](https://polyhaven.com/a/brown_mud) | Soil | CC0 1.0 |
+| [Rock face 03](https://polyhaven.com/a/rock_face_03) and [Rock wall 02](https://polyhaven.com/a/rock_wall_02) | Ghat diffuse layers, 1K | CC0 1.0 |
 | [Rock face](https://polyhaven.com/a/rock_face) | Cuttings and tunnels | CC0 1.0 |
 | [Gravel](https://polyhaven.com/a/gravel) | Ballast | CC0 1.0 |
 | [Metal plate](https://polyhaven.com/a/metal_plate) | Rail steel and masts | CC0 1.0 |

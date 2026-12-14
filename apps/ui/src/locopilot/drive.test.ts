@@ -1,5 +1,5 @@
 ﻿// @vitest-environment node
-import { expect, it } from 'vitest'
+import { expect, it, vi } from 'vitest'
 import { yardRoutes, routes } from './data'
 import { initialInput, Run } from './run'
 import { hz } from './physics'
@@ -122,4 +122,33 @@ it('matches the Geofabrik 2026-12-13 Kasara to Igatpuri main line',()=>{
     expect(at(x).p.x).toBeCloseTo(east)
     expect(at(x).p.z).toBeCloseTo(-north)
   }
+})
+
+it('reuses warmed scene buffers without per-frame vector, matrix or position array copies',async()=>{
+  const T=await import('three')
+  const run=new Run({engine:'VB8',coaches:[],route:routes.kasara})
+  const world=buildScene(run.train)
+  const frame=run.frame()
+  world.prepare()
+  world.update(frame,frame,0,initialInput,0,0)
+  const children=world.scene.children.length
+  const clones=[vi.spyOn(T.Vector3.prototype,'clone'),vi.spyOn(T.Matrix4.prototype,'clone'),
+    vi.spyOn(T.Quaternion.prototype,'clone'),vi.spyOn(Float64Array.prototype,'map')]
+  try {
+    for(let i=0;i<120;i++) world.update(frame,frame,.5,initialInput,i/60,0)
+    const calls=clones.map(spy=>spy.mock.calls.length)
+    expect(calls).toEqual([0,0,0,0])
+    expect(world.scene.children.length).toBe(children)
+  } finally {
+    for(const spy of clones) spy.mockRestore()
+  }
+})
+
+it('transfers positions and coupler forces without detaching simulation state',()=>{
+  const run=new Run({engine:'VB8',coaches:[],route:routes.plains})
+  const frame=run.frame()
+  const moved=structuredClone(frame,{transfer:[frame.x.buffer,frame.forces.buffer]})
+  expect(moved.x[1]).toBeCloseTo(-23.54)
+  expect(moved.forces.length).toBe(8)
+  expect(run.frame().x).toEqual(moved.x)
 })

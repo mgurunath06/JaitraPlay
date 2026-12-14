@@ -20,7 +20,9 @@ self.onmessage = ({ data }: MessageEvent<{ config?: Config, input: Input }>) => 
         if (tick !== run.train.ticks) sample(trace, run.train)
         pending--
       }
-      self.postMessage({ ...run.frame(), trace: run.done ? trace : undefined })
+      const frame=run.frame()
+      self.postMessage({ ...frame, trace: run.done ? trace : undefined },
+        {transfer:[frame.x.buffer,frame.forces.buffer]})
       if (run.done) clearInterval(timer)
     }, 1000 / 30)
   }

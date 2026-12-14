@@ -1,4 +1,4 @@
-﻿import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
 import { pipeline, Quality } from './render'
 import { cue, runningSound } from './sound'
@@ -59,8 +59,8 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     const quality=new Quality()
     const audio=runningSound(train.config.engine,train.length)
     const w=new Worker(new URL('./drive.worker.ts',import.meta.url),{type:'module'})
-    worker.current=w
-    w.postMessage({config:train.config,input:current.current})
+    let closed=false
+    report('Preparing the route…')
     let a=new Run(train.config).frame(), b=a, last=performance.now(), lastHud=0
     let clunk=0, lastWarning=-10
     w.onmessage=({data}:MessageEvent<Frame & {trace:Trip['trace']}>)=>{
@@ -93,7 +93,15 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
       graphics.draw(el.clientWidth,el.clientHeight,level)
       animation=requestAnimationFrame(draw)
     }
-    let animation=requestAnimationFrame(draw)
+    let animation=0
+    world.update(a,b,0,current.current,performance.now()/1000,lean.current)
+    graphics.ready.then(()=>{
+      if(closed) return
+      worker.current=w
+      w.postMessage({config:train.config,input:current.current})
+      report('')
+      animation=requestAnimationFrame(draw)
+    }).catch(()=>{if(!closed) report('Could not prepare the route. Please return to the yard.')})
     function key(e:KeyboardEvent) {
       const v=current.current
       const actions:Record<string,Partial<Input>>={
@@ -110,6 +118,7 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     return ()=>{
       window.removeEventListener('keydown',key)
       clearTimeout(clunk)
+      closed=true
       w.terminate()
       worker.current=null
       cancelAnimationFrame(animation)

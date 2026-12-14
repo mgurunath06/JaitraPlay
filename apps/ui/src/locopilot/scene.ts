@@ -1,18 +1,26 @@
-﻿import * as T from 'three'
+import * as T from 'three'
 import { fleet, detail } from './stock'
 import { valley } from './valley'
 import kasara from './kasara.json'
-import { aspect, block, occupied, traffic } from './corridor'
+import { aspect, block, occupied, trafficRear, traffic } from './corridor'
 import { Train } from './physics'
 import type { Frame, Input } from './run'
 
 // Integrate constant curvature exactly. Alternate bends to keep the ghat on the hillside.
 export function alignment(train: Train) {
+  const angles=new T.Euler()
+  function pose() { return {p:new T.Vector3(),q:new T.Quaternion(),s:train.route[0]} }
+  function segment(x:number) {
+    let i=0
+    while(i<train.ends.length-1&&x>=train.ends[i]) i++
+    return i
+  }
   if(train.route.at(-1)?.station==='Igatpuri' && Math.abs(train.length-kasara.points.at(-1)![0])<1) {
     const points=kasara.points
     const curve=new T.CatmullRomCurve3(points.map(([,east,north])=>new T.Vector3(east,0,-north)))
     const last=points.length-1
-    function point(x:number) {
+    const dir=new T.Vector3(),back=new T.Vector3()
+    function point(x:number,out:T.Vector3) {
       let lo=0, hi=last
       while(hi-lo>1) {
         const mid=(hi+lo)>>1
@@ -20,15 +28,15 @@ export function alignment(train: Train) {
         else hi=mid
       }
       const f=(x-points[lo][0])/(points[hi][0]-points[lo][0])
-      if(f<0||f>1) return curve.points[lo].clone().lerp(curve.points[hi],f)
-      return curve.getPoint((lo+f)/last)
+      if(f<0||f>1) return out.copy(curve.points[lo]).lerp(curve.points[hi],f)
+      return curve.getPoint((lo+f)/last,out)
     }
-    return (x:number)=>{
-      const s=train.route[train.ends.findIndex(end=>x<end)] ?? train.route.at(-1)!
-      const p=point(x), dir=point(x+1).sub(point(x-1))
-      p.y=T.MathUtils.clamp(x-1000,0,10000)/37
-      const q=new T.Quaternion().setFromEuler(new T.Euler(Math.atan(s.grade),Math.atan2(-dir.x,-dir.z),0,'YXZ'))
-      return {p,q,s}
+    return (x:number,out=pose())=>{
+      out.s=train.route[segment(x)]
+      point(x,out.p).y=T.MathUtils.clamp(x-1000,0,10000)/37
+      point(x+1,dir).sub(point(x-1,back))
+      out.q.setFromEuler(angles.set(Math.atan(out.s.grade),Math.atan2(-dir.x,-dir.z),0,'YXZ'))
+      return out
     }
   }
   const start = new T.Vector3()
@@ -36,20 +44,21 @@ export function alignment(train: Train) {
   const spans = train.route.map((s,i) => {
     const origin = start.clone(), yaw = angle, base = offset
     const curvature = s.radius ? (i % 2 ? 1 : -1) / s.radius : 0
-    function sample(x: number) {
+    function sample(x: number,out=pose()) {
       const d = x - base, a = yaw + d * curvature
       const chord = curvature ? 2 * Math.sin(d * curvature / 2) / curvature : d
-      const p = origin.clone().add(new T.Vector3(-Math.sin((yaw+a)/2)*chord, d*s.grade, -Math.cos((yaw+a)/2)*chord))
+      out.p.set(-Math.sin((yaw+a)/2)*chord, d*s.grade, -Math.cos((yaw+a)/2)*chord).add(origin)
       const cant = Math.sign(curvature) * .074 * Math.max(0,Math.min(1,d/30,(s.length-d)/30))
-      const q = new T.Quaternion().setFromEuler(new T.Euler(Math.atan(s.grade),a,cant,'YXZ'))
-      return { p,q,s }
+      out.q.setFromEuler(angles.set(Math.atan(s.grade),a,cant,'YXZ'))
+      out.s=s
+      return out
     }
     offset += s.length
     start.copy(sample(offset).p)
     angle += curvature * s.length
     return sample
   })
-  return (x: number) => spans[train.ends.findIndex(end => x < end)]?.(x) ?? spans[spans.length-1](x)
+  return (x:number,out=pose())=>spans[segment(x)](x,out)
 }
 
 export function grain(amount: number) {
@@ -193,11 +202,11 @@ export function buildScene(train: Train, replayTracks=0) {
       const left=lanes.at(-1)!
       for(const lane of lanes) {
         const yaw=slope(lane)
-        put(0x817970,x,lane,-.42,4.5,.54,5.06,0,false,0,yaw)
-        const ties=lane===0?8:4
-        for(let j=0;j<ties;j++) put(0xb5aa97,x+j*5/ties-2.2,lane,-.12,2.8,.16,.25)
+        put(0x817970,x,lane,-.36,3.6,.42,5.06,0,false,0,yaw)
+        const ties=8
+        for(let j=0;j<ties;j++) put(0xb5aa97,x+j*5/ties-2.1875,lane-yaw*(j*5/ties-2.1875),-.12,s.standard?2.6:2.75,.16,.23,0,false,0,yaw)
         for(const side of [-1,1]) {
-          const rail=lane+side*(s.standard?.755:.875)
+          const rail=lane+side*(s.standard?.755:.8755)
           put(rust,x,rail,0,.1,.15,5.06,0,false,0,yaw)
           put(steel,x,rail,.09,.075,.05,5.06,0,false,0,yaw)
         }
@@ -284,7 +293,23 @@ export function buildScene(train: Train, replayTracks=0) {
             temp.position.set(a,-.95,0).applyQuaternion(q).add(p)
             temp.quaternion.copy(q)
             temp.rotateY(n*6)
-            temp.scale.setScalar(height)
+            if(coast&&n>.72) {
+              // Leaning coconut trunk with a crown of arching, tapered fronds.
+              put(0x745638,x,a+.55,height*.5-1,.25,height,.25,0,false,-1.1/height)
+              for(let j=0;j<11;j++) {
+                const angle=j*2.4+x
+                for(let k=0;k<4;k++) {
+                  const d=.45+.87*k
+                  put(j%2?0x466d22:0x64832c,x-d*Math.cos(angle),a+1.1+d*Math.sin(angle),
+                    height-.98+d*(.7-.14*d)-.08*j,.65-.13*k,.095,1.04,
+                    .28*d-.7,false,0,angle)
+                }
+              }
+              continue
+            }
+            // Broad mango-like crowns interspersed with slimmer neem-like trees.
+            const spread=n>.62?1.32:.83
+            temp.scale.set(height*spread,height,height*spread)
             temp.updateMatrix()
             trees.push(temp.matrix.clone())
             put(0x674632,x,a,height/2-1,.28,height,.28)
@@ -355,11 +380,11 @@ export function buildScene(train: Train, replayTracks=0) {
     }
   }
 
-  const services=traffic(place,0).map(({kind})=>{
+  const services=traffic(place,0).map(({kind,lane,rear,direction})=>{
     const engine=kind==='local'?'VB8':kind==='goods'?'WAG9':elevated?'E5':sand?'WDP4D':'WAP7'
     const coaches=engine==='VB8'||elevated?[]:Array(9).fill(kind==='goods'?'coal':'chair')
     const other=new Train({engine,coaches,middle:6,route:train.route})
-    return {model:fleet(scene,other,dust),size:other.cars.length}
+    return {kind,lane,rear,direction,model:fleet(scene,other,dust),size:other.cars.length}
   })
   const count = train.cars.length
   const stock=fleet(scene,train,dust)
@@ -406,10 +431,20 @@ export function buildScene(train: Train, replayTracks=0) {
     for(const chunk of chunks) chunk.group.visible=Math.abs(chunk.x-focus)<850-quality*135
   }
   let paired=0, detached=0, tail=0
+  const positions=new Float64Array(count+2)
+  const anchorPose=at(0),carPose=at(0),truckPose=at(0)
+  const lateral=new T.Vector3(),turn=new T.Quaternion(0,1,0,0)
+  const roll=new T.Quaternion(),axis=new T.Vector3(0,0,1)
+  let currentMid=0
+  const bogie=(offset:number)=>at(currentMid+offset,truckPose)
+  function prepare() {
+    stock.prepare()
+    for(const service of services) service.model.prepare()
+  }
   function update(a:Frame,b:Frame,t:number,u:Input,time:number,lean:number,quality=0) {
-    const positions=b.x.map((v,i)=>T.MathUtils.lerp(a.x[i]??v,v,t))
+    for(let i=0;i<b.x.length;i++) positions[i]=T.MathUtils.lerp(a.x[i]??b.x[i],b.x[i],t)
     const x=positions[0]
-    if(positions.length>count) {
+    if(b.x.length>count) {
       paired ||= time
       tail=positions[count]
     } else if(paired) detached ||= time
@@ -423,10 +458,10 @@ export function buildScene(train: Train, replayTracks=0) {
     const elapsed=time-cutTime
     const shot=selected===2?3+Math.floor(elapsed/9)%5:selected
     const phase=elapsed%9/9
-    const length=x-positions.at(-1)!+23.54
+    const length=x-positions[b.x.length-1]+23.54
     const center=x-length/2
     let target=focus, eye=focus-24, side=8, height=8
-    const cab=!!at(x).s.tunnel||shot===0
+    const cab=!!at(x,anchorPose).s.tunnel||shot===0
     if(cab) {
       eye=x+1
       target=x+55
@@ -460,10 +495,12 @@ export function buildScene(train: Train, replayTracks=0) {
       height=Math.max(85,length*.65)
     }
     showChunks((eye+target)/2,quality)
-    const anchor=at(eye)
+    const anchor=at(eye,anchorPose)
     camera.position.set(side+lean*(cab?.65:2),height,0).applyQuaternion(anchor.q).add(anchor.p)
     showValley(camera.position)
-    camera.lookAt(at(target).p.add(new T.Vector3(0,cab?2.6:2,0)))
+    const aim=at(target,anchorPose).p
+    aim.y+=cab?2.6:2
+    camera.lookAt(aim)
     const shake=Math.min(1,b.speed/300)
     camera.rotateZ(.002*shake*Math.sin(time*23))
     camera.position.y+=.024*shake*Math.sin(time*39)
@@ -471,45 +508,50 @@ export function buildScene(train: Train, replayTracks=0) {
     const rear=place==='Plains'?occupied(seconds):Infinity
     for(const signal of signals) {
       const state=aspect(signal.x,rear)
-      signal.lights.forEach((light,i)=>light.visible=[state==='red',state.includes('yellow'),state==='green',state==='double yellow'][i])
+      signal.lights[0].visible=state==='red'
+      signal.lights[1].visible=state.includes('yellow')
+      signal.lights[2].visible=state==='green'
+      signal.lights[3].visible=state==='double yellow'
     }
-    traffic(place,seconds).forEach(({lane,rear,direction},index)=>{
-      const {model,size}=services[index]
+    for(const {kind,lane,rear:start,direction,model,size} of services) {
+      const rear=trafficRear(kind,start,seconds)
       model.reset()
       for(let i=0;i<size;i++) {
         const mid=rear+direction*(size-i-.5)*23.54
         if(Math.abs(mid-focus)>560) continue
-        const {p,q}=at(mid)
-        p.add(new T.Vector3(lane,0,0).applyQuaternion(q))
-        if(direction<0) q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,1,0),Math.PI))
+        const {p,q}=at(mid,carPose)
+        p.add(lateral.set(lane,0,0).applyQuaternion(q))
+        if(direction<0) q.multiply(turn)
         model.car(i,p,q,detail(p.distanceTo(camera.position),quality))
       }
-    })
+    }
     stock.reset()
     for(let i=0;i<count+2;i++) {
       if(i>=count&&(!paired||(detached&&time-detached>=7))) continue
       const front=i<count?positions[i]:tail-(i-count)*23.54-
         (detached?(time-detached)**2:Math.max(0,3-(time-paired))**2)
       const mid=front-11.77
-      const {p,q,s}=at(mid)
+      currentMid=mid
+      const {p,q,s}=at(mid,carPose)
       const distance=p.distanceTo(camera.position)
       if(distance>570) continue
-      if(s.radius) q.multiply(new T.Quaternion().setFromAxisAngle(new T.Vector3(0,0,1),Math.sin(time*3+i)*.016*b.speed/45))
-      stock.car(i,p,q,detail(distance,quality),offset=>at(mid+offset),b.forces[i])
+      if(s.radius) q.multiply(roll.setFromAxisAngle(axis,Math.sin(time*3+i)*.016*b.speed/45))
+      stock.car(i,p,q,detail(distance,quality),bogie,b.forces[i])
       if(!i) {
         head.position.set(0,0,-11.77).applyQuaternion(q).add(p)
         head.quaternion.copy(q)
       }
     }
     head.visible=u.light
-    head.children.forEach(child=>{if(child instanceof T.Sprite) child.visible=!cab})
+    for(const child of head.children) if(child instanceof T.Sprite) child.visible=!cab
     sparks.visible=b.slip
-    sparks.position.copy(at(x-3.77).p)
+    sparks.position.copy(at(x-3.77,anchorPose).p)
     sparks.quaternion.copy(head.quaternion)
-    sparks.children.forEach((m,i)=>m.position.set((i%2?1:-1)*(1+Math.random()),.2+Math.random()*.65,Math.random()*4))
+    if(b.slip) for(let i=0;i<sparks.children.length;i++)
+      sparks.children[i].position.set((i%2?1:-1)*(1+Math.random()),.2+Math.random()*.65,Math.random()*4)
     rain.visible=coast
     rain.position.copy(camera.position)
     rain.position.y-=time*16%6
   }
-  return {scene,camera,update,showChunks,at,plants,stock,paints:materials,materials:[...materials.values(),...stock.materials],coast}
+  return {scene,camera,showValley,prepare,update,showChunks,at,plants,stock,paints:materials,materials:[...materials.values(),...stock.materials],coast}
 }

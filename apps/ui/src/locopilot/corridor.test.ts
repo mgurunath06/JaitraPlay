@@ -58,3 +58,14 @@ for(const [name,route] of Object.entries(yardRoutes)) {
     expect(excess).toBe(0)
   })
 }
+
+test('parallel traffic faces the direction it moves on each line',()=>{
+  for(const place of ['Plains','Igatpuri','Ahmedabad']) {
+    const before=traffic(place,120)
+    const after=traffic(place,121)
+    for(let i=0;i<before.length;i++) {
+      expect(after[i].lane).toBe(before[i].lane)
+      expect(Math.sign(after[i].rear-before[i].rear)).toBe(before[i].direction)
+    }
+  }
+})
