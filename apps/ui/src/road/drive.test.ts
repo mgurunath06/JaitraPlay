@@ -70,3 +70,17 @@ it("recognizes an upright extended thumb with four curled fingers on either hand
   p[8] = {x:3, y:0, z:0};
   expect(seen("None")).toBe(false);
 });
+it("honks for a child's smaller open mouth or an ooh, but not for a laugh", () => {
+  const read = (d: Driver, t: number, scores: Record<string, number>) =>
+    d.read({ aspect: 1, scores }, t, false, false, false);
+  const a = new Driver();
+  read(a, 0, { jawOpen: 0.34 });
+  expect(a.mouth).toBe(true);
+  const b = new Driver();
+  read(b, 0, { mouthFunnel: 0.5 });
+  expect(b.mouth).toBe(true);
+  const c = new Driver();
+  read(c, 0, { jawOpen: 0.35, mouthSmileLeft: 0.8, mouthSmileRight: 0.8 });
+  expect(c.mouth).toBe(false);
+  expect(keys("KeyW")).toBe("wave");
+});

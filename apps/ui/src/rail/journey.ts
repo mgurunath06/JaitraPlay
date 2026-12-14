@@ -3,7 +3,7 @@ import { Driver, keys, type Sample } from "../road/drive";
 import type { coreClient } from "../app/coreClient";
 
 export function trainKey(code: string) {
-  return code === "KeyW" ? "horn" : keys(code);
+  return code === "KeyW" ? "horn" : code === "KeyV" ? "wave" : keys(code);
 }
 export class Engineer {
   driver = new Driver();

@@ -72,9 +72,6 @@ export function Dashboard({
           </button>
         ))}
       </div>
-      <div className="guide">
-        <span>👍</span> +20　✋ 🛑　✊✊ +40　<span>👈 👉</span>　😮 📣　😁 ⚡　👏 💡
-      </div>
     </>
   );
 }

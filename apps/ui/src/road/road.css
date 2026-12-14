@@ -152,17 +152,68 @@
 }
 .guide {
   left: 50%;
-  bottom: calc(2vh + 158px);
+  bottom: calc(2vh + 172px);
   transform: translateX(-50%);
-  padding: 4px 20px;
+  padding: 8px 14px;
   white-space: nowrap;
   pointer-events: none;
+  display: flex;
+  gap: 10px;
 }
-.guide span {
-  display: inline-block;
+.guide .chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  position: relative;
+  padding: 4px 14px 4px 10px;
+  border-radius: 26px;
+  background: #ffffff14;
+  transition: transform 0.15s, background 0.15s;
 }
-.road[data-still="false"] .guide span {
-  animation: demoHands 1s infinite alternate;
+.guide .chip b {
+  font-size: 54px;
+  line-height: 1;
+}
+.guide .chip i {
+  font-style: normal;
+  font-size: 36px;
+}
+.guide .chip i::before {
+  content: "→";
+  margin: 0 4px;
+  opacity: 0.6;
+  font-size: 26px;
+}
+.guide .chip small {
+  position: absolute;
+  right: 6px;
+  bottom: -6px;
+  font-size: 16px;
+  background: #fff9df;
+  color: #163662;
+  border-radius: 8px;
+  padding: 0 5px;
+}
+.guide .chip[data-hint] {
+  background: #ffc95f;
+  color: #163662;
+  box-shadow: 0 0 0 4px white;
+}
+.guide .chip[data-lit] {
+  background: #7bedae;
+  color: #163662;
+  transform: scale(1.18);
+}
+.road[data-still="false"] .guide .chip[data-hint] b {
+  animation: demoHands 0.6s infinite alternate;
+}
+@media (max-width: 1700px) {
+  .guide .chip b {
+    font-size: 40px;
+  }
+  .guide .chip i {
+    font-size: 26px;
+  }
 }
 @keyframes demoHands {
   to {

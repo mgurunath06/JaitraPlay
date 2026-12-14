@@ -2,6 +2,8 @@ type Point = { x: number; y: number; visibility?: number };
 export interface Sample {
   width?: number;
   handMs?: number;
+  faceMs?: number;
+  speeds?: string;
   faceDevice?: string;
   handBackend?: string;
   backend?: string;
@@ -78,7 +80,7 @@ class FrameHold {
 export class Driver {
   private thumbHold = new FrameHold();
   private palmHold = new FrameHold();
-  filters = Array.from({ length: 6 }, () => new Euro());
+  filters = Array.from({ length: 7 }, () => new Euro());
   smile = -1;
   ready = 0;
   mouth = false;
@@ -105,7 +107,8 @@ export class Driver {
           ? Math.atan2(m[1], m[0]) + m[8] * 0.45
           : undefined
         : wheel(hands, s.aspect);
-    if (t - this.last > 350) {
+    // The camera can run at only a few frames a second; don't treat one slow frame as a release.
+    if (t - this.last > 700) {
       this.smile = -1;
       this.mouth = false;
     }
@@ -137,9 +140,13 @@ export class Driver {
     const jump = smooth(4, room && p ? (this.hip - hips) * 10 : 0) > 0.68;
     const turbo = t >= this.ready && (room ? jump : smile && t - this.smile >= 280);
     if (turbo) this.ready = t + 3500;
-    const jaw = smooth(5, s.scores.jawOpen ?? 0);
-    const horn = jaw > 0.44 && !this.mouth;
-    this.mouth = jaw > (this.mouth ? 0.32 : 0.44);
+    // A child's "ooh" or "aah" rarely reaches adult jaw scores; accept either shape.
+    const jaw = smooth(5, s.scores.jawOpen ?? 0),
+      ooh = smooth(6, s.scores.mouthFunnel ?? 0);
+    const open = Math.max(jaw, ooh * 0.85);
+    const laughing = smile && jaw < 0.45;
+    const horn = open > 0.3 && !laughing && !this.mouth;
+    this.mouth = !laughing && open > (this.mouth ? 0.18 : 0.3);
     return {
       thumb,
       go,
@@ -163,6 +170,7 @@ export function keys(code: string) {
       ArrowDown: "slow",
       Space: "turbo",
       KeyH: "horn",
+      KeyW: "wave",
     } as Record<string, string>
   )[code];
 }

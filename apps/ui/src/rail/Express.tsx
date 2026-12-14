@@ -6,6 +6,7 @@ import { completeRound } from "../states/island";
 import { Controls } from "../road/events";
 import { Cruise, feedback } from "../road/cruise";
 import { Dashboard } from "../road/Dashboard";
+import { Guide } from "../road/Guide";
 import { camera } from "../road/camera";
 import { sound } from "../road/sound";
 import { paints, world } from "../road/world";
@@ -32,6 +33,8 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
     left: "",
     right: "",
     effect: "",
+    lit: "",
+    hint: [] as string[],
   }));
   const go = room ? "💪" : "👍",
     stop = room ? "🙌" : "✋";
@@ -65,7 +68,19 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
     let platform = train.fork + 60,
       labels = task.icons;
     let demo = "",
-      effect = "";
+      effect = "",
+      lit = "",
+      litUntil = 0;
+    // First ride: teach one move at a time, out loud and with the matching picture pulsing.
+    const lessons: [number, string[], string][] = [
+      [5000, ["left", "right"], "Lean your body to the side to change tracks!"],
+      [17000, ["horn"], "Open your mouth big, like aaah, to whistle!"],
+      [29000, ["wave"], "Wave bye bye with your hand, side to side!"],
+    ];
+    let lessonStart = 0,
+      lesson: string[] = [],
+      lessonUntil = 0;
+
     cruise.next = last + 4500;
     if (!deadline.current) deadline.current = last + (settings.roadMinutes ?? 15) * 60000;
     const start = room ? "Pump your arms to go!" : "Thumbs up to go!";
@@ -84,6 +99,8 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
       if (!feedback(cruise, key, t, d, audio, d % 800 >= 500 && d % 800 < 610)) return;
       shine = t + 750;
       nextHud = 0;
+      lit = key === "slow" ? "stop" : key === "pump" ? "go" : key;
+      litUntil = t + 900;
       effect =
         (
           {
@@ -109,7 +126,22 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
       if (key === "left" || key === "right") {
         const direction = key === "left" ? -1 : 1;
         if (!train.waiting) {
-          pending = direction;
+          // Switch tracks straight away on open line; only wait inside a fork's curve.
+          const open = trackX(d, 1) === 2.4 && train.fork - d > 60 && d - crossover >= 32;
+          if (!open) {
+            pending = direction;
+            return;
+          }
+          pending = 0;
+          if (direction === side) {
+            audio.note(392, 0, 0.3, 0.12);
+            return;
+          }
+          from = side;
+          side = direction;
+          crossover = Math.ceil(d);
+          audio.note(523);
+          audio.note(659, 0.12);
           return;
         }
         const result = train.choose(direction, task);
@@ -181,25 +213,17 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
         asked = true;
         visit = shown("rail_stops",task.key);
         demo = "👈 👉";
-        speakMimo(task.prompt + " Point left or right!");
+        speakMimo(task.prompt + " Lean left or right!");
       }
       if (pending && train.waiting && !train.side) {
         const k = pending;
         pending = 0;
         action(k < 0 ? "left" : "right");
       }
-      if (
-        pending &&
-        !train.waiting &&
-        before < Math.floor(d / 200) * 200 &&
-        trackX(d, 1) === 2.4 &&
-        train.fork - d > 60
-      ) {
-        crossover = Math.floor(d / 200) * 200;
-        from = side;
-        side = pending;
+      if (pending && !train.waiting && trackX(d, 1) === 2.4 && train.fork - d > 60 && d - crossover >= 32) {
+        const k = pending;
         pending = 0;
-        audio.note(523);
+        action(k < 0 ? "left" : "right");
       }
       if (train.arrived) {
         const elapsed = t - arrival;
@@ -282,7 +306,26 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
       if (t >= nextHud) {
         nextHud = t + 40;
         const choosing = train.waiting && !train.side;
+        const hint: string[] = [];
+        if (!lessonStart && cruise.target) lessonStart = t;
+        if (lessonStart && lessons.length && t - lessonStart >= lessons[0][0] && !train.waiting && !train.arrived) {
+          const [, moves, words] = lessons.shift()!;
+          lesson = moves;
+          lessonUntil = t + 7000;
+          speakMimo(words);
+        }
+        if (t < lessonUntil) hint.push(...lesson);
+        if (choosing) {
+          if (task.answer <= 0) hint.push("left");
+          if (task.answer >= 0) hint.push("right");
+        } else if (train.side && !train.arrived && demo === stop) hint.push("stop");
+        else if (!cruise.target && !train.arrived && !spinStart) hint.push("go");
+        const mission = cruise.snapshot(t).mission;
+        if (mission.includes("👋")) hint.push("wave");
+        if (mission.includes("📣")) hint.push("horn");
         show({
+          lit: t < litUntil ? lit : "",
+          hint,
           data: cruise.snapshot(t),
           engine: choice.current.engine,
           demo: green ? "🟢 " + go : demo,
@@ -371,6 +414,7 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
             <span className="cap">🧢</span>
             {hud.effect === "🎶" && <span className="toot">🎶</span>}
           </div>
+          <Guide rail room={room} lit={hud.lit} hint={hud.hint} />
           <b className="demo">{hud.demo}</b>
           <footer>
             {button("stop", stop)}

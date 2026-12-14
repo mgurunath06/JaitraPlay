@@ -7,6 +7,7 @@ import { gate, gateHit, keys, Lap } from "./drive";
 import { Controls } from "./events";
 import { Cruise, feedback, traffic, pickupLane } from "./cruise";
 import { Dashboard } from "./Dashboard";
+import { Guide } from "./Guide";
 import { camera } from "./camera";
 import { sound } from "./sound";
 import { paints, tracks, world } from "./world";
@@ -37,6 +38,8 @@ export function RoadTrip({
     stars: 0,
     goal: "",
     red: false,
+    lit: "",
+    hint: [] as string[],
   }));
   const choice = useRef({ paint: Number(localStorage.getItem("road.paint")) || 0, van: false });
   const input = useRef<(key: string) => void>(() => {});
@@ -75,7 +78,19 @@ export function RoadTrip({
       prompted = false;
     let goal = "",
       demo = "",
-      nextHud = 0;
+      nextHud = 0,
+      lit = "",
+      litUntil = 0;
+    // First ride: teach one move at a time, out loud and with the matching picture pulsing.
+    const lessons: [number, string[], string][] = [
+      [5000, ["left", "right"], "Lean your body to the side to change lanes!"],
+      [17000, ["horn"], "Open your mouth big, like aaah, to honk!"],
+      [29000, ["wave"], "Wave bye bye with your hand, side to side!"],
+    ];
+    let lessonStart = 0,
+      lesson: string[] = [],
+      lessonUntil = 0;
+
     if (!deadline.current) deadline.current = last + (settings.roadMinutes ?? 15) * 60000;
     const go = room ? "🏃" : "👍",
       stop = room ? "🙌" : "✋";
@@ -102,6 +117,8 @@ export function RoadTrip({
         d = lap.distance;
       if (!feedback(cruise, key, t, d, audio, track === 1 && d % 800 >= 500 && d % 800 < 610)) return;
       if (key === "horn") honk = t + 850;
+      lit = key === "slow" ? "stop" : key === "pump" ? "go" : key;
+      litUntil = t + 900;
       hand =
         (
           { go, stop, left: "👈", right: "👉", wave: "👋", pump: "✊✊", lights: "👏" } as Record<
@@ -168,7 +185,8 @@ export function RoadTrip({
       if (!prompted && gateAt - d < 112) {
         prompted = true;
         goal = gate(settings.weeklyFocus ?? "", number)[Number(number)];
-        speakMimo("Drive through " + goal + "!");
+        const way = number ? (cruise.lane < 1 ? " Lean right!" : "") : cruise.lane > 0 ? " Lean left!" : "";
+        speakMimo("Drive through " + goal + "!" + way);
       }
       if (d >= gateAt) {
         if (gateHit(x, number)) {
@@ -264,7 +282,28 @@ export function RoadTrip({
       );
       if (t > nextHud) {
         nextHud = t + 33;
+        // Point at the move Mimo is asking for right now.
+        const hint: string[] = [];
+        if (!calm && !lessonStart && cruise.target) lessonStart = t;
+        if (lessonStart && lessons.length && t - lessonStart >= lessons[0][0] && !goal && !barrier && !asked) {
+          const [, moves, words] = lessons.shift()!;
+          lesson = moves;
+          lessonUntil = t + 7000;
+          speakMimo(words);
+        }
+        if (t < lessonUntil) hint.push(...lesson);
+        if (goal) {
+          if (number && cruise.lane < 1) hint.push("right");
+          if (!number && cruise.lane > 0) hint.push("left");
+        }
+        if (red && asked && !greenAt) hint.push("stop");
+        if (!calm && !cruise.target && !barrier && !greenAt && !(red && asked)) hint.push("go");
+        const mission = cruise.snapshot(t).mission;
+        if (mission.includes("👋")) hint.push("wave");
+        if (mission.includes("📣")) hint.push("horn");
         show({
+          lit: t < litUntil ? lit : "",
+          hint,
           data: cruise.snapshot(t),
           hand: t < shine ? hand : "",
           face: t < shine ? face : "",
@@ -356,6 +395,7 @@ export function RoadTrip({
               🚗
             </button>
           </aside>
+          {!calm && <Guide rail={false} room={room} lit={hud.lit} hint={hud.hint} />}
           <b className="demo">
             {hud.red ? "🔴" : ""}
             {hud.goal || hud.demo}

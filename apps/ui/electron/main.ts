@@ -93,7 +93,7 @@ function installIpcHandlers(): void {
     if (Date.now() - diagnosticWindow > 1000) { diagnosticWindow = Date.now(); diagnosticCount = 0; }
     if (++diagnosticCount > 20 || typeof name !== "string" || !/^[a-z.]{1,60}$/.test(name) || !data || typeof data !== "object") return;
     const allowed = name === "gestures"
-      ? new Set(["game", "width", "height", "fps", "hands", "handPx", "handPx2", "sign", "score", "sign2", "score2", "go", "stop", "handMs", "backend"])
+      ? new Set(["game", "width", "height", "fps", "hands", "handPx", "handPx2", "sign", "score", "sign2", "score2", "go", "stop", "handMs", "backend", "faceBackend", "faceMs", "speeds", "fired", "lean"])
       : new Set(["source", "error", "line", "column", "sampleRate", "samples", "peak", "rms", "gain", "durationMs", "processing", "muted", "enabled", "channels", "people", "gesture", "backend", "visibility", "matched", "words", "stage", "status", "storyId", "frames", "reason"]);
     const safe: Record<string, string | number | boolean> = {};
     for (const [key, value] of Object.entries(data).slice(0, 24)) {

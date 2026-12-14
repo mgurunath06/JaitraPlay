@@ -2,22 +2,46 @@
 importScripts("./vendor/vision_bundle.js");
 let hands, handBackend;
 const driving = {};
+// Time a task on a blank frame. VIDEO tasks need rising timestamps, so use 1..4 (real frames start far later).
+function bench(run) {
+  const blank = new OffscreenCanvas(640, 360);
+  blank.getContext("2d").fillRect(0, 0, 640, 360);
+  run(blank, 1);
+  const start = performance.now();
+  for (let ts = 2; ts <= 4; ts++) run(blank, ts);
+  return (performance.now() - start) / 3;
+}
+const speeds = {};
+// "GPU" can silently be a slow software path, so measure GPU and CPU and keep the faster one.
+async function fastest(create, run, cpuOnly, label) {
+  const tried = [];
+  for (const delegate of cpuOnly ? ["CPU"] : ["GPU", "CPU"]) {
+    let instance;
+    try {
+      instance = await create(delegate);
+      tried.push({ instance, delegate, ms: bench((image, ts) => run(instance, image, ts)) });
+    } catch { instance?.close?.(); }
+  }
+  tried.sort((a, b) => a.ms - b.ms);
+  for (const other of tried.slice(1)) other.instance.close?.();
+  speeds[label] = tried.map(t => t.delegate + ":" + Math.round(t.ms)).join(" ");
+  return tried[0];
+}
 async function model(kind, cpu = false) {
   const asset = path => new URL("./vendor/" + path, self.location.href).href;
   const files = await Vision.FilesetResolver.forVisionTasks(asset("wasm"));
   const face = kind !== "pose";
   const task = face ? Vision.FaceLandmarker : Vision.PoseLandmarker;
   const path = face ? "face_landmarker.task" : "pose_landmarker_lite.task";
-  for (const delegate of cpu ? ["CPU"] : ["GPU","CPU"]) {
-    try {
-      const instance = await task.createFromOptions(files, {
-        baseOptions:{modelAssetPath:asset(path), delegate}, runningMode:kind==="album"?"IMAGE":"VIDEO",
-        ...(face ? {outputFaceBlendshapes:true, outputFacialTransformationMatrixes:true} : {}),
-      });
-      return {instance, delegate};
-    } catch { /* Try software, then leave manual controls available. */ }
+  const create = delegate => task.createFromOptions(files, {
+    baseOptions:{modelAssetPath:asset(path), delegate}, runningMode:kind==="album"?"IMAGE":"VIDEO",
+    ...(face ? {outputFaceBlendshapes:true, outputFacialTransformationMatrixes:true} : {}),
+  });
+  if (kind === "album") {
+    try { return { instance: await create("CPU"), delegate: "CPU" }; } catch { return {}; }
   }
-  return {};
+  const best = await fastest(create, (instance, image, ts) => instance.detectForVideo(image, ts), cpu, kind);
+  return best ? { instance: best.instance, delegate: best.delegate } : {};
 }
 async function driveSample(kind, frame, time) {
   const task = driving[kind] ??= await model(kind);
@@ -107,26 +131,15 @@ async function init() {
 async function initHands(cpuOnly) {
   const asset = path => new URL("./vendor/" + path, self.location.href).href;
   const files = await Vision.FilesetResolver.forVisionTasks(asset("wasm"));
-  for (const delegate of cpuOnly ? ["CPU"] : ["GPU", "CPU"]) {
-    try {
-      hands = await Vision.GestureRecognizer.createFromOptions(files, {
-        baseOptions: { modelAssetPath: asset("gesture_recognizer.task"), delegate },
-        runningMode: "VIDEO", numHands: 2,
-        minHandDetectionConfidence: 0.3,
-        minHandPresenceConfidence: 0.3,
-        minTrackingConfidence: 0.3,
-      });
-      const blank = new OffscreenCanvas(640, 480);
-      blank.getContext("2d").fillRect(0, 0, 640, 480);
-      hands.recognizeForVideo(blank, 0);
-      handBackend = delegate;
-      return;
-    } catch {
-      hands?.close();
-      hands = undefined;
-    }
-  }
-  handBackend = "offline";
+  const best = await fastest(delegate => Vision.GestureRecognizer.createFromOptions(files, {
+    baseOptions: { modelAssetPath: asset("gesture_recognizer.task"), delegate },
+    runningMode: "VIDEO", numHands: 2,
+    minHandDetectionConfidence: 0.3,
+    minHandPresenceConfidence: 0.3,
+    minTrackingConfidence: 0.3,
+  }), (instance, image, ts) => instance.recognizeForVideo(image, ts), cpuOnly, "hands");
+  hands = best?.instance;
+  handBackend = best?.delegate ?? "offline";
 }
 
 async function processFrame(frame, time, room, drive, check, only, learn) {
@@ -148,14 +161,16 @@ async function processFrame(frame, time, room, drive, check, only, learn) {
   }
   const handMs = performance.now() - detected;
   if (drive) {
+    const faceStart = performance.now();
     const face = only === "hands" || only === "pose" ? undefined : await driveSample("face",frame,time);
+    const faceMs = performance.now() - faceStart;
     const pose = room ? (await driveSample("pose",frame,time))?.landmarks[0] : undefined;
     const scores = Object.fromEntries((face?.faceBlendshapes[0]?.categories ?? []).map(c => [c.categoryName,c.score]));
     self.postMessage({type:"result",time,drive:{handMs,scores,pose,width:frame.width,faceDevice:backend,
       handsRan:!!result,landmarkerRan:!!face,matrix:face?.facialTransformationMatrixes[0]?.data,
       world:result?.worldLandmarks,
       hands:result?.landmarks, signs:result?.gestures.map(g => g[0]), aspect:frame.width/frame.height,
-      backend:driving.face?.delegate, handBackend}});
+      backend:driving.face?.delegate, handBackend, faceMs, speeds:JSON.stringify(speeds)}});
     return;
   }
   const boxes = detections.map(({ boundingBox: b, keypoints }) =>

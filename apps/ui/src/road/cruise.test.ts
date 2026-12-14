@@ -78,9 +78,10 @@ it("uses a short mirrored flick or a sustained head tilt without auto-repeat", (
   hand[8].x = 0.41;
   for (const t of [0, 80, 100, 170])
     ctrl.read({ aspect: 1, hands: [hand], scores: {} }, t, false, false, false, action);
+  // A head tilt alone no longer steers.
   for (let t = 500; t < 1450; t += 50)
     ctrl.read({ aspect: 1, matrix: [0.97, -0.25], scores: {} }, t, false, false, false, action);
-  expect(action.mock.calls).toEqual([["right"], ["left"]]);
+  expect(action.mock.calls).toEqual([["right"]]);
 });
 it("distinguishes a two-fist push from closing the gap to clap", () => {
   const ctrl = new Controls("express"),
@@ -124,4 +125,61 @@ it("prompts once after four hand-free seconds", () => {
   expect(c.needsHint(sample, 7999)).toBe(false);
   expect(c.needsHint(sample, 8000)).toBe(true);
   expect(c.needsHint(sample, 13000)).toBe(false);
+});
+
+const handAt = (x: number, spread = 0) =>
+  Array.from({ length: 21 }, (_, i) => ({
+    x: [8, 12, 16, 20].includes(i) ? x + spread : x,
+    y: i === 12 || i === 9 ? 0.3 : 0.5,
+  }));
+it("counts each back-and-forth of a wrist-pivot wave and never stops the car meanwhile", () => {
+  const ctrl = new Controls("road"),
+    action = vi.fn();
+  // Wrist stays put; only the fingertips swing.
+  for (let t = 0; t < 2600; t += 50) {
+    const swing = [-0.07, 0.07][Math.floor(t / 200) % 2];
+    ctrl.read(
+      { aspect: 1, hands: [handAt(0.5, swing)], signs: [{ categoryName: "Open_Palm", score: 0.9 }], scores: {} },
+      t, false, false, false, action,
+    );
+  }
+  const keys = action.mock.calls.map(([k]) => k);
+  expect(keys.filter((k) => k === "wave").length).toBeGreaterThanOrEqual(3);
+  expect(keys).not.toContain("stop");
+});
+it("changes lane when a hand is held out to one side, once per reach", () => {
+  const ctrl = new Controls("road"),
+    action = vi.fn();
+  const read = (t: number, x: number) =>
+    ctrl.read({ aspect: 1, hands: [handAt(x)], scores: {} }, t, false, false, false, action);
+  for (let t = 0; t <= 1000; t += 50) read(t, 0.85); // mirrored: child's left
+  for (let t = 1050; t <= 1400; t += 50) read(t, 0.5);
+  for (let t = 1450; t <= 2200; t += 50) read(t, 0.15);
+  expect(action.mock.calls).toEqual([["left"], ["right"]]);
+});
+
+const head = (x: number) => [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, x, 0, -50, 1];
+it.each(["road", "express"] as const)("changes lane or track when he leans his body in %s", (game) => {
+  const ctrl = new Controls(game),
+    action = vi.fn();
+  const read = (t: number, x: number) =>
+    ctrl.read({ aspect: 1, matrix: head(x), scores: {} }, t, false, false, false, action);
+  for (let t = 0; t < 1000; t += 50) read(t, 0); // sitting straight sets home
+  for (let t = 1000; t < 1500; t += 50) read(t, 8); // head moves right in picture = his left
+  expect(action.mock.calls).toEqual([["left"]]);
+  for (let t = 1500; t < 2000; t += 50) read(t, 0);
+  for (let t = 2000; t < 2500; t += 50) read(t, -8);
+  expect(action.mock.calls).toEqual([["left"], ["right"]]);
+  // Small sways while sitting don't change lane.
+  for (let t = 2500; t < 4000; t += 50) read(t, Math.sin(t / 200) * 2);
+  expect(action.mock.calls.length).toBe(2);
+});
+it("keeps stepping lanes while he stays leaned on the road", () => {
+  const ctrl = new Controls("road"),
+    action = vi.fn();
+  for (let t = 0; t < 1000; t += 50)
+    ctrl.read({ aspect: 1, matrix: head(0), scores: {} }, t, false, false, false, action);
+  for (let t = 1000; t < 2700; t += 50)
+    ctrl.read({ aspect: 1, matrix: head(-8), scores: {} }, t, false, false, false, action);
+  expect(action.mock.calls).toEqual([["right"], ["right"]]);
 });

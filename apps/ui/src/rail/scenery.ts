@@ -63,8 +63,9 @@ export function railway(
       draw(c, y + 0.16, z, 3.6, 0.18, 0.55, "#92523e", 0, 0, yaw);
       for (const a of [-1, 1])
         draw(c + a * 1.04, y + 0.27, z, 0.17, 0.17, 2.12 / Math.cos(yaw), "#cad3dd", 0, 0, yaw, pitch);
-      const at = n >= 360 && n < 392 ? 360 : Math.floor(n / 200) * 200;
-      if (n - at < 32 && at !== 400) {
+      const switched = r.crossover !== undefined && n >= r.crossover && n - r.crossover < 32;
+      const at = switched ? r.crossover! : n >= 360 && n < 392 ? 360 : Math.floor(n / 200) * 200;
+      if (n - at < 32 && (switched || at !== 400)) {
         const cross = (v: number) => X(v) + trackX(v, side, -side, at);
         for (const a of [-1, 1])
           draw(

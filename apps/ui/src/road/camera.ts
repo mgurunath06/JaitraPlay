@@ -57,7 +57,13 @@ export function camera(
       if (data.drive) onSample(data.drive, data.time);
       video.requestVideoFrameCallback(async (time) => {
         try {
-          const frame = await createImageBitmap(video);
+          // Models look at ~200 px inputs; a 640 px frame is plenty and much cheaper to move.
+          const w = video.videoWidth || 640,
+            h = video.videoHeight || 480;
+          const frame = await createImageBitmap(
+            video,
+            w > 640 ? { resizeWidth: 640, resizeHeight: Math.round((640 * h) / w), resizeQuality: "low" } : {},
+          );
           if (closed) return frame.close();
           worker?.postMessage({ type: "frame", frame, time, room, drive: true, check: !!onFrame, model }, [frame]);
         } catch {
