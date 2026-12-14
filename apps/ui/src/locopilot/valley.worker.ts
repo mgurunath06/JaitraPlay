@@ -9,6 +9,8 @@ self.onmessage=({data:place}:MessageEvent<string>)=>{
   const color=new T.Color()
 
   for(let j=0;j<rows.length-1;j+=16) {
+    const tiles=[]
+    const transfer:ArrayBuffer[]=[]
     for(let i=0;i<rows[0].length/2-1;i+=16) {
       const w=Math.min(16,rows[0].length/2-1-i), h=Math.min(16,rows.length-1-j)
       const levels:Uint16Array[]=[]
@@ -42,9 +44,14 @@ self.onmessage=({data:place}:MessageEvent<string>)=>{
       geometry.setIndex(new T.BufferAttribute(levels[0],1))
       geometry.computeVertexNormals()
       const {position,color:tint,normal}=geometry.attributes
-      const arrays=[position.array,tint.array,normal.array,...levels]
-      self.postMessage({x:i*50-2800,z:3600-j*50,arrays},{transfer:arrays.map(a=>a.buffer)})
+      const indices=new Uint16Array(levels[0].length+levels[1].length)
+      indices.set(levels[0])
+      indices.set(levels[1],levels[0].length)
+      const arrays=[position.array,tint.array,normal.array,indices]
+      tiles.push({x:i*50-2800,z:3600-j*50,arrays,split:levels[0].length})
+      for(const array of arrays) transfer.push(array.buffer as ArrayBuffer)
     }
+    self.postMessage(tiles,{transfer})
   }
   self.postMessage(null)
 }

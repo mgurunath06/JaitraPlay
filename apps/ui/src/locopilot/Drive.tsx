@@ -63,6 +63,12 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     report('Preparing the route…')
     let a=new Run(train.config).frame(), b=a, last=performance.now(), lastHud=0
     let clunk=0, lastWarning=-10
+    let width=el.clientWidth,height=el.clientHeight
+    const resize=new ResizeObserver(([entry])=>{
+      width=Math.round(entry.contentRect.width)
+      height=Math.round(entry.contentRect.height)
+    })
+    resize.observe(el)
     w.onmessage=({data}:MessageEvent<Frame & {trace:Trip['trace']}>)=>{
       a=b
       b=data
@@ -90,7 +96,7 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     function draw(time:number) {
       const level=quality.sample(time)
       world.update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,lean.current,level)
-      graphics.draw(el.clientWidth,el.clientHeight,level)
+      graphics.draw(width,height,level,time)
       animation=requestAnimationFrame(draw)
     }
     let animation=0
@@ -119,6 +125,7 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
       window.removeEventListener('keydown',key)
       clearTimeout(clunk)
       closed=true
+      resize.disconnect()
       w.terminate()
       worker.current=null
       cancelAnimationFrame(animation)

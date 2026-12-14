@@ -122,8 +122,12 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
   const portraits:T.WebGLRenderTarget[]=[]
   const wind={value:0}
   async function plant(name:string,bush:boolean) {
-    const model=await loadModel(name)
+    const alphaName=bush?'wild_rooibos_bush_alpha':'tree_small_02_leaves_alpha'
+    const [model,opacity]=await Promise.all([loadModel(name),
+      loader.loadAsync(root+alphaName+'.png').then(own)])
     if(closed) return
+    opacity.flipY=false
+    opacity.anisotropy=4
     const meshes:T.Mesh[]=[]
     model.traverse(o=>{if(o instanceof T.Mesh) meshes.push(o)})
     const parts=bush?meshes.filter(mesh=>mesh.name.startsWith('wild_rooibos_bush_a')):meshes
@@ -144,7 +148,8 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
       material.side=T.DoubleSide
       if(material.transparent) {
         material.transparent=false
-        material.alphaTest=.38
+        material.alphaMap=opacity
+        material.alphaTest=.35
       }
       material.onBeforeCompile=shader=>{
         shader.uniforms.wind=wind

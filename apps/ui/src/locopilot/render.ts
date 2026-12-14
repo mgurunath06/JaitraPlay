@@ -31,7 +31,7 @@ export class Quality {
     if(!this.frames) this.start=time
     if(++this.frames===46) {
       const ms=(time-this.start)/45
-      if(ms>16.6) this.level=Math.min(2,this.level+1)
+      if(ms>17.8) this.level=Math.min(2,this.level+1)
       else if(ms<13) this.level=Math.max(0,this.level-1)
       this.frames=0
     }
@@ -56,7 +56,7 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
   scene.environmentIntensity=coast?.44:.64
   scene.add(sky)
   pmrem.dispose()
-  const csm=new CSM({camera,parent:scene,cascades:2,maxFar:180,shadowMapSize:1536,
+  const csm=new CSM({camera,parent:scene,cascades:2,maxFar:180,shadowMapSize:1024,
     lightDirection:new T.Vector3(-48,-75,32).normalize(),lightIntensity:coast?1.65:3.1})
   for(const sun of csm.lights) {
     sun.color.setHex(0xffedcc)
@@ -73,45 +73,50 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
   composer.addPass(ao)
   composer.addPass(new SMAAPass())
   composer.addPass(new OutputPass())
-  let frame=0
-  function draw(width:number,height:number,level:number) {
+  let width=0,height=0,lastShadow=-Infinity
+  function draw(clientWidth:number,clientHeight:number,level:number,time:number) {
     const scale=level===0?1:level===1?.85:.7
-    const w=Math.round(width*scale),h=Math.round(height*scale)
+    const w=Math.round(clientWidth*scale),h=Math.round(clientHeight*scale)
     if(!w||!h) return
-    if(!frame||renderer.domElement.width!==w||renderer.domElement.height!==h) {
+    if(width!==w||height!==h) {
+      width=w
+      height=h
       renderer.setSize(w,h,false)
       composer.setSize(w,h)
+      ao.setSize(Math.ceil(w/2),Math.ceil(h/2))
       camera.aspect=w/h
       camera.updateProjectionMatrix()
       csm.updateFrustums()
     }
     ao.enabled=level===0
-    assets.wind.value=performance.now()*.0016
+    assets.wind.value=time*.0016
     sky.position.copy(camera.position)
     camera.updateMatrixWorld()
     // Keep the light matrices in sync with their maps on skipped shadow frames.
     renderer.shadowMap.autoUpdate=false
-    if(frame++%(1<<level)===0) {
+    if(time-lastShadow>=25+level*12) {
+      lastShadow=time
       csm.update()
       renderer.shadowMap.needsUpdate=true
     }
     composer.render()
   }
   let closed=false
-  const ready=assets.ready.then(async()=>{
+  const ready=Promise.all([assets.ready,world.showValley.ready]).then(async()=>{
     if(closed) return
     world.prepare()
     world.showChunks(0,0)
-    world.showValley(camera.position)
+    world.showValley(camera.position,Infinity)
     const textures=new Set<T.Texture>()
     scene.traverse(object=>{
-      if(object instanceof T.Mesh || object instanceof T.Sprite)
-        for(const value of Object.values(object.material)) if(value instanceof T.Texture) textures.add(value)
+      if(object instanceof T.Mesh || object instanceof T.Sprite || object instanceof T.LineSegments)
+        for(const material of Array.isArray(object.material)?object.material:[object.material])
+          for(const value of Object.values(material)) if(value instanceof T.Texture && !value.isRenderTargetTexture) textures.add(value)
     })
-    if(scene.environment instanceof T.Texture) textures.add(scene.environment)
+    if(scene.environment && !scene.environment.isRenderTargetTexture) textures.add(scene.environment)
     for(const texture of textures) renderer.initTexture(texture)
     await renderer.compileAsync(scene,camera)
-    if(!closed) draw(renderer.domElement.clientWidth,renderer.domElement.clientHeight,0)
+    if(!closed) draw(renderer.domElement.clientWidth,renderer.domElement.clientHeight,0,performance.now())
   })
   function dispose() {
     closed=true

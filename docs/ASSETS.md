@@ -79,8 +79,8 @@ OpenGL normal and roughness maps.
 | [Metal plate](https://polyhaven.com/a/metal_plate) | Rail steel and masts | CC0 1.0 |
 | [Concrete floor](https://polyhaven.com/a/concrete_floor) | Sleepers and platforms | CC0 1.0 |
 | [Coarse rust](https://polyhaven.com/a/rust_coarse_01) | Rail web and vehicle weathering, including grime.ktx2 | CC0 1.0 |
-| [Small tree](https://polyhaven.com/a/tree_small_02) | Simplified GLB | CC0 1.0 |
-| [Wild rooibos bush](https://polyhaven.com/a/wild_rooibos_bush) | Simplified GLB | CC0 1.0 |
+| [Small tree](https://polyhaven.com/a/tree_small_02) | Simplified GLB and 1K leaf opacity map | CC0 1.0 |
+| [Wild rooibos bush](https://polyhaven.com/a/wild_rooibos_bush) | Simplified GLB and 1K foliage opacity map | CC0 1.0 |
 
 The fleet geometry and vertex paint are generated locally from the project's stock
 prototypes. No logos or third-party train meshes are used. Run

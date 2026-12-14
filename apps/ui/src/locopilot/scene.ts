@@ -200,15 +200,17 @@ export function buildScene(train: Train, replayTracks=0) {
         if(!ghat||x<580) lanes.push(-22+6*(ghat?T.MathUtils.smoothstep(x,370,580):0))
       }
       const left=lanes.at(-1)!
+      const gauge=s.standard?1.435:1.676
+      const railHead=.075
       for(const lane of lanes) {
         const yaw=slope(lane)
-        put(0x817970,x,lane,-.36,3.6,.42,5.06,0,false,0,yaw)
+        put(0x817970,x,lane,-.35,3.5,.38,5.06,0,false,0,yaw)
         const ties=8
         for(let j=0;j<ties;j++) put(0xb5aa97,x+j*5/ties-2.1875,lane-yaw*(j*5/ties-2.1875),-.12,s.standard?2.6:2.75,.16,.23,0,false,0,yaw)
         for(const side of [-1,1]) {
-          const rail=lane+side*(s.standard?.755:.8755)
+          const rail=lane+side*(gauge+railHead)/2
           put(rust,x,rail,0,.1,.15,5.06,0,false,0,yaw)
-          put(steel,x,rail,.09,.075,.05,5.06,0,false,0,yaw)
+          put(steel,x,rail,.09,railHead,.05,5.06,0,false,0,yaw)
         }
         if(s.electrified) {
           put(black,x,lane,5.65,.035,.035,5.1)
@@ -438,6 +440,13 @@ export function buildScene(train: Train, replayTracks=0) {
   let currentMid=0
   const bogie=(offset:number)=>at(currentMid+offset,truckPose)
   function prepare() {
+    for(const {group} of chunks) {
+      group.updateMatrixWorld(true)
+      group.traverse(object=>{
+        object.matrixAutoUpdate=false
+        object.matrixWorldAutoUpdate=false
+      })
+    }
     stock.prepare()
     for(const service of services) service.model.prepare()
   }
@@ -536,14 +545,16 @@ export function buildScene(train: Train, replayTracks=0) {
       const distance=p.distanceTo(camera.position)
       if(distance>570) continue
       if(s.radius) q.multiply(roll.setFromAxisAngle(axis,Math.sin(time*3+i)*.016*b.speed/45))
-      stock.car(i,p,q,detail(distance,quality),bogie,b.forces[i])
+      const spacing=i+1<b.x.length?positions[i]-positions[i+1]:undefined
+      stock.car(i,p,q,detail(distance,quality),bogie,b.forces[i],spacing)
       if(!i) {
         head.position.set(0,0,-11.77).applyQuaternion(q).add(p)
         head.quaternion.copy(q)
       }
     }
-    head.visible=u.light
-    for(const child of head.children) if(child instanceof T.Sprite) child.visible=!cab
+    // Keep the light in the shader's light list when it is switched off.
+    lamp.intensity=u.light?2400:0
+    for(const child of head.children) if(child instanceof T.Sprite) child.visible=u.light&&!cab
     sparks.visible=b.slip
     sparks.position.copy(at(x-3.77,anchorPose).p)
     sparks.quaternion.copy(head.quaternion)

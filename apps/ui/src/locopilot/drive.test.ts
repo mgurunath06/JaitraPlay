@@ -45,8 +45,8 @@ it('steps down on sustained slow frames and recovers with headroom',async()=>{
     for(let i=0;i<46;i++) q.sample(time+=ms)
     return q.level
   }
-  expect(windowOf(16)).toBe(0)
-  expect(windowOf(17)).toBe(1)
+  expect(windowOf(1000/59.94)).toBe(0)
+  expect(windowOf(19)).toBe(1)
   expect(windowOf(22)).toBe(2)
   expect(windowOf(30)).toBe(2)
   expect([20,60,150].map(d=>detail(d,q.level))).toEqual([0,1,2])
@@ -129,13 +129,17 @@ it('reuses warmed scene buffers without per-frame vector, matrix or position arr
   const run=new Run({engine:'VB8',coaches:[],route:routes.kasara})
   const world=buildScene(run.train)
   const frame=run.frame()
+  const input={...initialInput}
   world.prepare()
   world.update(frame,frame,0,initialInput,0,0)
   const children=world.scene.children.length
   const clones=[vi.spyOn(T.Vector3.prototype,'clone'),vi.spyOn(T.Matrix4.prototype,'clone'),
     vi.spyOn(T.Quaternion.prototype,'clone'),vi.spyOn(Float64Array.prototype,'map')]
   try {
-    for(let i=0;i<120;i++) world.update(frame,frame,.5,initialInput,i/60,0)
+    for(let i=0;i<120;i++) {
+      input.camera=i%8
+      world.update(frame,frame,.5,input,i/60,0,i%3)
+    }
     const calls=clones.map(spy=>spy.mock.calls.length)
     expect(calls).toEqual([0,0,0,0])
     expect(world.scene.children.length).toBe(children)

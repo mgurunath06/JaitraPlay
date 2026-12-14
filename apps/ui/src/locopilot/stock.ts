@@ -250,6 +250,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     folds.push(new T.BoxGeometry(2.52+ridge,2.78+ridge,.14).translate(0,2.62,i*.13))
   }
   const bellows=new T.InstancedMesh(mergeGeometries(folds),new T.MeshStandardMaterial({color:0x303437}),size)
+  for(const fold of folds) fold.dispose()
   bellows.frustumCulled=false
   bellows.count=0
   scene.add(bellows)
@@ -284,7 +285,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     }
     plate.instanceMatrix.needsUpdate=true
   }
-  function car(i:number,p:T.Vector3,q:T.Quaternion,level:number,track?:(offset:number)=>{p:T.Vector3,q:T.Quaternion},force=0) {
+  function car(i:number,p:T.Vector3,q:T.Quaternion,level:number,track?:(offset:number)=>{p:T.Vector3,q:T.Quaternion},force=0,spacing=23.54) {
     const {engine,second,coaches}=train.config
     const rear=train.engine.cars && i===train.engine.cars-1
     const cab=!i||rear
@@ -295,11 +296,14 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     temp.position.copy(p)
     temp.quaternion.copy(q)
     if(engine.startsWith('VB')&&i<train.engine.cars!-1) {
-      temp.translateZ(11.77)
+      temp.translateZ(spacing/2)
+      // Overlap the end mouldings through normal coupler slack and curves.
+      temp.scale.z=Math.max(1,(spacing-22.6+.5)/1.44)
       temp.updateMatrix()
       bellows.setMatrixAt(bellows.count++,temp.matrix)
       bellows.instanceMatrix.needsUpdate=true
       temp.position.copy(p)
+      temp.scale.z=1
     }
     if(rear) temp.rotateY(Math.PI)
     temp.updateMatrix()
