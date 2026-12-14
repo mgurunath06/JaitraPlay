@@ -131,3 +131,36 @@ Colour sampled and rescaled from [Sentinel-2 cloudless 2016 by EOX IT Services G
 containing modified Copernicus Sentinel data 2016 and 2017, under
 [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). The source was the
 s2cloudless_3857 layer at zoom 12. Near scenery reuses the Poly Haven assets above.
+
+## LP-15 realism evaluation
+
+The route captures under `docs/screens/locopilot/` show the before/after evaluation
+of these assets. The LP-15 result note records the release gate outcome.
+
+| Source | Candidate use | Licence |
+| --- | --- | --- |
+| [IR WAP-7 / WAG-9](https://factory.railisland.com/model/proc-vehicle-ir-wap7/) by Rail Island | WAP-7 and WAP-7HS red and white bodies | [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) |
+| [IR WDP-4D](https://factory.railisland.com/model/proc-vehicle-ir-wdp4d/) by Rail Island | Diesel locomotive body | CC0 1.0 |
+| [IR LHB coach](https://factory.railisland.com/model/proc-vehicle-ir-lhb-coach/) by Rail Island | Rajdhani chair car and AC three-tier bodies | CC0 1.0 |
+| [Vande Bharat](https://factory.railisland.com/model/proc-vehicle-ir-vande-bharat/) by Rail Island | White/blue head and intermediate cars | CC0 1.0 |
+| [Shinkansen E5 / H5](https://factory.railisland.com/model/proc-vehicle-shinkansen-e5/) by Rail Island | Hayabusa head and intermediate cars | CC0 1.0 |
+| [Boulder 01](https://polyhaven.com/a/boulder_01) by Rico Cilliers | Scan reduced to 270 triangles for outcrop and scree instances | CC0 1.0 |
+| [Cliff Side](https://polyhaven.com/a/cliff_side) by Dario Barresi, James Ray Cock and Jenelle van Heerden | Triplanar cliff diffuse layer, resized and retinted | CC0 1.0 |
+| [Coconut palm tree](https://poly.pizza/m/bXUTyfiwqBb) by Poly by Google | Konkan palms, decimated and resized | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+
+The Rail Island train bodies were rescaled to the existing visual coupler spacing,
+with separated glazing and vertex weathering. The bake omitted meshes named for
+lettering and emblems.
+The existing running gear, vehicle spacing and physics remain in use. The broadleaf
+tree and shrub scans and distance impostors are the LP-06 assets listed above.
+Near-field colour samples the existing Sentinel-derived ground data. Parcel shapes
+and the crop/soil mix are procedural.
+
+Public photo references include the
+[WAP-7 at Mumbai Central](https://commons.wikimedia.org/wiki/File:WAP-7_Locomotive_outside_Mumbai_Central_Passenger_station.jpg),
+[WDP-4D hauling the Konark Express](https://commons.wikimedia.org/wiki/File:WDP4D_05112016.jpg),
+[Rajdhani LHB rake](https://commons.wikimedia.org/wiki/File:LHBRajdhaniRake.jpg),
+[Vande Bharat near Mumbai](https://commons.wikimedia.org/wiki/File:Vande_Bharat_Express_around_Mumbai.jpg),
+and [E5 at Tokyo Station](https://commons.wikimedia.org/wiki/File:E5_Series_Shinkansen.JPG).
+The Western Ghats dark basalt and reddish-brown laterite palette follows descriptions
+from the [International Union of Geological Sciences](https://iugs-geoheritage.org/geoheritage_sites/deccan-traps/).
