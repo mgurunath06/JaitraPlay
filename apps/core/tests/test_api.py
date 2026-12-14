@@ -1,12 +1,60 @@
 from pathlib import Path
+from time import perf_counter
 from uuid import uuid4
 
 import anyio
+import pytest
 from httpx import ASGITransport, AsyncClient
+from jaitra_core.api import models
 from jaitra_core.api.app import create_app
 from jaitra_core.api.models import GeneratedQuestion, QuestionChoice
 from jaitra_core.config import AppConfig
 from jaitra_core.runtime import CoreRuntime
+
+
+def test_animal_sounds_offline_with_unknown_fields(
+    config: AppConfig, repository_root: Path, caplog: pytest.LogCaptureFixture
+) -> None:
+    runtime = CoreRuntime(config, repository_root=repository_root)
+    runtime.start()
+    models._log_unknown_question_fields.cache_clear()
+
+    async def exercise_api() -> None:
+        transport = ASGITransport(app=create_app(runtime, manage_lifecycle=False))
+        async with AsyncClient(transport=transport, base_url="http://test") as client:
+            version = (await client.get("/api/v1/version")).json()
+            health = (await client.get("/api/v1/health")).json()
+            assert version["ready"] is True
+            assert version["gitVersion"] == health["gitVersion"]
+            assert health["localProvider"]["status"] == "missing"
+            assert health["questionRefill"] == {"running": False}
+            assert not runtime.refill.ready["animal_sounds"]
+
+            recent: list[str] = []
+            for _ in range(3):
+                start = perf_counter()
+                response = await client.post(
+                    "/api/v1/activities/animal_sounds/question",
+                    json={"fresh": True, "futureField": True, "recentPrompts": recent},
+                )
+                assert perf_counter() - start < 0.5
+                assert response.status_code == 200
+                question = GeneratedQuestion.model_validate(response.json())
+                assert question.visit and question.provider == "local"
+                assert question.prompt not in recent
+                recent.append(question.prompt)
+
+            invalid = await client.post(
+                "/api/v1/activities/animal_sounds/question", json={"fresh": []}
+            )
+            assert invalid.status_code == 422
+
+    try:
+        anyio.run(exercise_api)
+        assert caplog.messages.count("QUESTION_REQUEST_UNKNOWN_FIELDS_IGNORED") == 1
+    finally:
+        runtime.stop()
+        models._log_unknown_question_fields.cache_clear()
 
 
 def test_api_boot_and_idempotent_commands(config: AppConfig, repository_root: Path) -> None:

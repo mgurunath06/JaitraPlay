@@ -42,6 +42,7 @@ from jaitra_core.observability.logging import log_event, request_id
 from jaitra_core.providers import QuestionGenerationError, StorybookNotFound
 from jaitra_core.providers.short_story import StoryChoices, write_story
 from jaitra_core.runtime import APP_CATALOG, CoreRuntime
+from jaitra_core.version import git_version
 from jaitra_core.voice import VoiceUnavailable
 
 
@@ -58,6 +59,7 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
                 runtime.stop()
 
     app = FastAPI(title="JAITRA Core", version="1.0", lifespan=lifespan)
+    version = git_version(runtime.repository_root)
 
     app.include_router(recognition_router(runtime))
 
@@ -230,14 +232,25 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
         await asyncio.to_thread(runtime.question_bank.pause, active)
         return {"paused": active}
 
+    @app.get("/api/v1/version")
+    async def version_info() -> dict[str, object]:
+        return {
+            "gitVersion": version,
+            "pid": runtime.process.pid,
+            "ready": runtime.health.ready,
+            **runtime.health.model_dump(mode="json"),
+        }
+
     @app.get("/api/v1/health")
     async def health() -> dict[str, object]:
         return {
             "apiVersion": "1.0",
+            "gitVersion": version,
             "ready": runtime.health.ready,
             **runtime.resources(),
             "localProvider": await asyncio.to_thread(runtime.questions.local.health),
             "questionProvider": runtime.provider_availability.snapshot(),
+            "questionRefill": {"running": runtime.refill.running},
             "questionBank": runtime.question_bank.stats(),
             **runtime.health.model_dump(mode="json"),
         }

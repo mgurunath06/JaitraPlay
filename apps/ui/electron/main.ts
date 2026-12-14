@@ -1,5 +1,6 @@
 import { gallery } from "./gallery.js";
 import { restoreBounds } from "./bounds.js";
+import { ensureCurrentCore, managedCoreUrl } from "./coreStartup.js";
 import { app, BrowserWindow, dialog, ipcMain, screen, session } from "electron";
 import { cp } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -15,9 +16,10 @@ interface QuestionRequest {
 interface TranscriptionRequest { audio: string; sampleRate: number; phrases?: string[] }
 
 const directory = fileURLToPath(new URL(".", import.meta.url));
-const coreUrl = process.env.JAITRA_CORE_URL ?? "http://127.0.0.1:8765";
+const coreUrl = process.env.JAITRA_CORE_URL ?? managedCoreUrl;
 const developmentUrl = process.env.JAITRA_UI_DEV_URL;
 let mainWindow: BrowserWindow | null = null;
+let coreStartup: Promise<void | Error> | undefined;
 
 function trace(event: string, data: Record<string, unknown> = {}) {
   const record = JSON.stringify({ ts: new Date().toISOString(), component: "electron", event, ...data });
@@ -61,6 +63,8 @@ async function coreRequest(
   const route = path.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/g, ":id");
   trace("api.start", { requestId, route });
   try {
+    const startupError = await coreStartup;
+    if (startupError) throw startupError;
     const response = await fetch(coreEndpoint(path), {
       ...init,
       headers: { ...init?.headers, "X-Request-ID": requestId },
@@ -382,6 +386,13 @@ app.whenReady().then(() => {
   session.defaultSession.setPermissionCheckHandler((contents, permission, _origin, details) =>
     contents === mainWindow?.webContents && permission === "media" && details.isMainFrame && (details.mediaType === "audio" || details.mediaType === "video")
   );
+  if (process.platform === "win32" && coreUrl.replace(/\/$/, "") === managedCoreUrl) {
+    coreStartup = ensureCurrentCore(join(directory, ".."), trace).catch((error: unknown) => {
+      const failure = error instanceof Error ? error : new Error(String(error));
+      trace("core.startup.failed", { error: failure.message });
+      return failure;
+    });
+  }
   installIpcHandlers();
   mainWindow = createWindow();
 });

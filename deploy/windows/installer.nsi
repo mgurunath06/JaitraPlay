@@ -39,7 +39,7 @@ Section
   SetOutPath "$INSTDIR\dist\ui"
   File /r "..\..\dist\ui\*"
   SetOutPath "$INSTDIR\dist-electron"
-  File "..\..\dist-electron\*.js" "..\..\dist-electron\preload.cjs"
+  File "..\..\dist-electron\*.js" "..\..\dist-electron\preload.cjs" "..\..\dist-electron\core-version.txt"
   SetOutPath "$INSTDIR\node_modules\electron\dist"
   File /r "..\..\node_modules\electron\dist\*"
   SetOutPath "$INSTDIR"

@@ -98,6 +98,7 @@ export function PlayApp({ activity, onBack, voiceAvailable = false, questionLoad
       round={round}
       stars={stars}
       provider={question?.provider ?? null}
+      questionFailed={error}
       onBack={onBack}
     >
       {loading && <LoadingRound />}
@@ -105,7 +106,7 @@ export function PlayApp({ activity, onBack, voiceAvailable = false, questionLoad
         <div className="question-error" role="alert">
           <span aria-hidden="true">🌧️</span>
           <h2>Mimo needs a tiny moment</h2>
-          <p>The question helpers are reconnecting.</p>
+          <p>The game could not load a question.</p>
           <button className="next-button" type="button" onClick={() => void loadQuestion(question?.prompt ?? null, hintUsed)}>Try again</button>
         </div>
       )}
@@ -192,8 +193,8 @@ function RoomHunt({ question, onNext }: { question: GeneratedQuestion; onNext: (
   </div>;
 }
 
-function GameShell({ activity, round, stars, provider, onBack, children }: { activity: PlayableActivity; round: number; stars: number; provider: GeneratedQuestion["provider"] | null; onBack: () => void; children: ReactNode }) {
-  const providerLabel = provider === null ? "CHECKING" : PROVIDER_LABELS[provider];
+function GameShell({ activity, round, stars, provider, questionFailed, onBack, children }: { activity: PlayableActivity; round: number; stars: number; provider: GeneratedQuestion["provider"] | null; questionFailed: boolean; onBack: () => void; children: ReactNode }) {
+  const providerLabel = questionFailed ? "QUESTION FAILED" : provider === null ? "LOADING" : PROVIDER_LABELS[provider];
   return (
     <section className="panel game-panel" aria-labelledby="game-title">
       <div className="game-toolbar">

@@ -1,10 +1,12 @@
 from __future__ import annotations
 
+import logging
 from datetime import UTC, datetime
+from functools import cache
 from typing import Any, Literal
 from uuid import UUID
 
-from pydantic import BaseModel, ConfigDict, Field
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from jaitra_core.state import AppState, CommandType
 
@@ -30,13 +32,31 @@ class ActivityDescriptor(StrictModel):
     availability: Literal["AVAILABLE", "COMING_SOON"]
 
 
+@cache
+def _log_unknown_question_fields() -> None:
+    logging.getLogger(__name__).warning("QUESTION_REQUEST_UNKNOWN_FIELDS_IGNORED")
+
+
 class QuestionRequest(StrictModel):
+    model_config = ConfigDict(extra="ignore")
+
     fresh: bool = False
     previous_prompt: str | None = Field(default=None, alias="previousPrompt", max_length=200)
     weekly_letters: str = Field(default="", alias="weeklyLetters", pattern="^[a-z]{0,26}$")
     needed_hint: bool = Field(default=False, alias="neededHint")
     recent_prompts: list[str] = Field(default=[], alias="recentPrompts", max_length=10)
     topic: Literal["riddles", "objects", "colours", "geography", "patterns"] | None = None
+
+    @model_validator(mode="before")
+    @classmethod
+    def log_unknown_fields(cls, data: Any) -> Any:
+        if isinstance(data, dict):
+            known = cls.model_fields.keys() | {
+                field.alias for field in cls.model_fields.values() if field.alias is not None
+            }
+            if data.keys() - known:
+                _log_unknown_question_fields()
+        return data
 
 
 class QuestionChoice(StrictModel):

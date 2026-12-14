@@ -7,6 +7,9 @@ try {
     } else { (Get-Command makensis.exe).Source }
     npm.cmd run build
     if ($LASTEXITCODE) { throw 'UI build failed' }
+    $version = & git rev-parse HEAD
+    if ($LASTEXITCODE -or $version -cnotmatch '^[0-9a-f]{40}$') { throw 'Could not read the installer Git version.' }
+    Set-Content dist-electron\core-version.txt $version -Encoding Ascii
     New-Item -ItemType Directory -Force dist-installer | Out-Null
     & $compiler "/DUV=$((Get-Command uv.exe).Source)" "$PSScriptRoot\installer.nsi"
     if ($LASTEXITCODE) { throw 'NSIS build failed' }

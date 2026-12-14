@@ -7,23 +7,6 @@ function Test-UiBuildRequired {
         Where-Object { $_.LastWriteTimeUtc -gt $built } | Select-Object -First 1)
 }
 
-function Wait-CoreReady($Process) {
-    $timer = [Diagnostics.Stopwatch]::StartNew()
-    while ($timer.Elapsed.TotalSeconds -lt 60) {
-        if ('Windows.Forms.Application' -as [type]) { [Windows.Forms.Application]::DoEvents() }
-        if ($Process -and $Process.HasExited -and $Process.ExitCode -ne 0) { throw 'Core exited before becoming ready. Check core.err.log.' }
-        try {
-            $health = Invoke-RestMethod http://127.0.0.1:8765/api/v1/health -TimeoutSec 1
-            if ($health.ready -eq $true) { return }
-        } catch {
-            # Connection refused while uv starts the server.
-        }
-        Start-Sleep -Milliseconds 250
-    }
-    throw 'JAITRA Play could not start within 60 seconds. Please try again. If this continues, check the core log.'
-}
-
-
 function Update-ProcessPath {
     # Pick up tools installed since Explorer started (Node.js, uv)
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -88,13 +71,6 @@ function Start-JaitraPlay {
                 Set-Content "$log\core-task.err.log" $_.Exception.Message
             }
         }
-        $core = $null
-        if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -notcontains 8765) {
-            $arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}\run-core.ps1"' -f $PSScriptRoot
-            $core = Start-Process powershell.exe $arguments -PassThru -WindowStyle Hidden
-            $null = $core.Handle  # cache the handle so ExitCode is reported (PowerShell quirk)
-        }
-        Wait-CoreReady $core
         if (Test-UiBuildRequired) {
             $build = Start-Process npm.cmd 'run build' -WindowStyle Hidden -PassThru `
                 -RedirectStandardOutput "$log\build.log" -RedirectStandardError "$log\build.err.log"

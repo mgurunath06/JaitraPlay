@@ -1,9 +1,24 @@
+param([int]$RestartPid, [switch]$WaitForPrevious)
+
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 Set-Location $root
+if ($RestartPid) {
+    $restart = [Threading.EventWaitHandle]::OpenExisting("Local\JaitraPlayCoreRestart-$RestartPid")
+    try {
+        $running = Get-Process -Id $RestartPid
+        $null = $running.Handle
+        $null = $restart.Set()
+        if (!$running.WaitForExit(30000)) { throw "Core PID $RestartPid did not shut down." }
+    } finally {
+        $restart.Dispose()
+    }
+    exit 0
+}
 $mutex = [Threading.Mutex]::new($false, 'Local\JaitraPlayCore')
 try {
-    try { $owned = $mutex.WaitOne(0) } catch [Threading.AbandonedMutexException] { $owned = $true }
+    $wait = if ($WaitForPrevious) { 10000 } else { 0 }
+    try { $owned = $mutex.WaitOne($wait) } catch [Threading.AbandonedMutexException] { $owned = $true }
     if (!$owned) { exit 0 }
     [Diagnostics.Process]::GetCurrentProcess().PriorityClass = 'BelowNormal'
     $env:JAITRA_CONFIG = "$root\config.yaml"

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from pathlib import Path
 
 import uvicorn
+import win32api
+import win32event
 
 from jaitra_core.api.app import create_app
 from jaitra_core.config import load_config
@@ -49,9 +52,27 @@ def run() -> None:
     runtime = build_runtime()
     lower_process_priority()
     app = create_app(runtime)
-    uvicorn.run(
-        app, host=runtime.config.server.host, port=runtime.config.server.port, log_config=None
+    server = uvicorn.Server(
+        uvicorn.Config(
+            app, host=runtime.config.server.host, port=runtime.config.server.port, log_config=None
+        )
     )
+    restart = win32event.CreateEvent(
+        None, True, False, f"Local\\JaitraPlayCoreRestart-{os.getpid()}"
+    )
+
+    def watch_restart() -> None:
+        win32event.WaitForSingleObject(restart, win32event.INFINITE)
+        server.should_exit = True
+
+    watcher = threading.Thread(target=watch_restart, name="core-restart", daemon=True)
+    watcher.start()
+    try:
+        server.run()
+    finally:
+        win32event.SetEvent(restart)
+        watcher.join()
+        win32api.CloseHandle(restart)
 
 
 if __name__ == "__main__":

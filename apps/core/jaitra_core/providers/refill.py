@@ -90,10 +90,16 @@ class Refill:
         self.journal = journal
         self.stop = threading.Event()
         self.ready: dict[str, dict[str, Item]] = defaultdict(dict)
+        self.worker: threading.Thread | None = None
+
+    @property
+    def running(self) -> bool:
+        return self.worker is not None and self.worker.is_alive() and not self.stop.is_set()
 
     def start(self) -> None:
         if self.local.installed:
-            threading.Thread(target=self.run, daemon=True, name="picture-refill").start()
+            self.worker = threading.Thread(target=self.run, daemon=True, name="picture-refill")
+            self.worker.start()
 
     def run(self) -> None:
         index = 0
