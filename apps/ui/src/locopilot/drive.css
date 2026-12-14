@@ -14,3 +14,9 @@
 .lp-drive input { display:block; width:14vw; height:2em; accent-color:#ffbc29 }
 .lp-drive aside { position:absolute; top:16%; right:2%; width:22vw }
 .lp-drive > header strong { text-align:center; color:#ffdd80 }
+
+.lp-speed meter { display:block; width:76%; height:.18em; margin:0 auto }
+.lp-rush { position:absolute; inset:0; pointer-events:none; z-index:-1;
+  background:repeating-conic-gradient(transparent 0deg 4deg,#fff 4.1deg,transparent 4.25deg 11deg);
+  mask-image:radial-gradient(ellipse,transparent 57%,black); filter:blur(1px) }
+@media (prefers-reduced-motion: reduce) { .lp-rush { display:none } }

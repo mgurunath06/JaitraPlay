@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as T from 'three'
-import { routes, type Coach, type Config } from './data'
+import { modular, yardRoutes as routes, type Coach, type Config } from './data'
 import { Train } from './physics'
 import { fleet } from './stock'
 import { grain } from './scene'
@@ -54,7 +54,7 @@ function depot(train:Train,shed:boolean) {
     const sleepers=new T.InstancedMesh(cube,new T.MeshStandardMaterial({color:0x574c43}),Math.floor(span/.64))
     for(let j=0;j<sleepers.count;j++) sleepers.setMatrixAt(j,new T.Matrix4().makeScale(2.8,.18,.25).setPosition(x,-.1,j*.64-span/2))
     table.add(sleepers)
-    for(const side of [-1,1]) block(table,0xabb2b5,x+side*.875,.056,0,.076,.115,span)
+    for(const side of [-1,1]) block(table,0xabb2b5,x+side*(train.config.engine==='E5'?.755:.875),.056,0,.076,.115,span)
   }
   function pose(t:number,aspect:number,spin:boolean,join:boolean) {
     const angle=spin?2*Math.PI*t:0
@@ -75,7 +75,7 @@ function depot(train:Train,shed:boolean) {
   return {scene,pose}
 }
 
-export function Depot({engine,cars,turn=0}:{engine:Config['engine'],cars?:Coach[],turn?:number}) {
+export function Depot({engine,cars,second,middle,turn=0}:{engine:Config['engine'],cars?:Coach[],second?:Config["second"],middle?:number,turn?:number}) {
   const canvas=useRef<HTMLCanvasElement>(null)
   const renderer=useRef<T.WebGLRenderer|null>(null)
   const previous=useRef({turn,count:cars?.length,engine})
@@ -90,7 +90,7 @@ export function Depot({engine,cars,turn=0}:{engine:Config['engine'],cars?:Coach[
   useEffect(()=>{
     const r=renderer.current
     if(!r) return
-    const train=new Train({engine,coaches:cars?[...cars,'slr']:[],route:routes.plains})
+    const train=new Train({engine,second,middle,coaches:cars&&!modular(engine)?[...cars,'slr']:[],route:engine==='E5'?routes.hsr:routes.plains})
     const {scene,pose}=depot(train,!cars)
     const prev=previous.current
     const join=!!cars&&!train.engine.cars&&prev.engine===engine&&cars.length===(prev.count??0)+1
@@ -112,6 +112,6 @@ export function Depot({engine,cars,turn=0}:{engine:Config['engine'],cars?:Coach[
     observer.observe(r.domElement)
     paint()
     return ()=>{observer.disconnect();cancelAnimationFrame(id);disposeScene(scene)}
-  },[engine,cars,turn])
+  },[engine,cars,turn,second,middle])
   return <canvas ref={canvas} className={cars?'lp-lines':'lp-stage'} aria-hidden="true"/>
 }

@@ -1,4 +1,4 @@
-﻿import { configError, engines, type Config } from './data'
+﻿import { configError, ratings, engines, type Config } from './data'
 import { Driver } from './driver'
 import { Train, hz } from './physics'
 import { newTrace, sample, type Trace } from './trace'
@@ -32,9 +32,13 @@ export function compare(config: Config, actual?: Trip) {
     if (!configError(variant)) options.push({ label, config: variant, ...run(variant) })
   }
   const cars = config.coaches.filter(c => c !== 'slr')
-  for (const engine of ['WAP7', 'WDP4D', 'VB8', 'VB16'] as const)
-    if (engine !== config.engine) add(engine, { engine, coaches: engines[engine].cars ? []
-      : cars.length ? config.coaches : [...Array(engines[config.engine].cars).fill('chair'), 'slr'] })
+  if (config.engine === 'E5') {
+    add(config.trial ? 'Service' : 'Trial', { trial: !config.trial })
+    for (const middle of [2, 6, 10, 14])
+      if (middle !== config.middle) add((middle + 2) + ' cars', { middle })
+  } else for (const engine of ['WAP7', 'WDP4D', 'VB8', 'VB16'] as const)
+    if (engine !== config.engine) add(engine, { engine, middle: undefined, second: engines[engine].cars ? undefined : config.second, coaches: engines[engine].cars ? []
+      : cars.length ? config.coaches : [...Array(Math.min(24, ratings(config).cars)).fill('chair'), 'slr'] })
   if (!engines[config.engine].cars) {
     for (const delta of [-4, -8, 4, 8, 12]) {
       const count = cars.length + delta

@@ -137,9 +137,9 @@ export function buildScene(train: Train) {
       put(0x817970,x,0,-.42,4.5,.54,5.06)
       for(let j=0;j<8;j++) put(0xb5aa97,x+j*.625-2.2,0,-.12,2.8,.16,.25)
       for(const side of [-1,1]) {
-        put(rust,x,side*.875,-.033,.16,.026,5.02)
-        put(rust,x,side*.875,0,.055,.15,5.02)
-        put(steel,x,side*.875,.09,.075,.05,5.02)
+        put(rust,x,side*(s.standard?.755:.875),-.033,.16,.026,5.02)
+        put(rust,x,side*(s.standard?.755:.875),0,.055,.15,5.02)
+        put(steel,x,side*(s.standard?.755:.875),.09,.075,.05,5.02)
         if(s.bridge) {
           put(steel,x,side*2.4,-1,.32,2,5.1)
           put(steel,x,side*2.4,1.4,.13,.16,5.1)
@@ -155,11 +155,16 @@ export function buildScene(train: Train) {
           }
         }
       }
+      if(!s.tunnel&&!s.bridge&&x%50===0) {
+        put(steel,x,2.6,1.3,.1,3,.1)
+        put(0xffc025,x,2.6,2.5,.75,.7,.09)
+        put(black,x,2.6,2.5,.54,.12,.11)
+      }
       if(s.electrified) {
         put(black,x,0,5.65,.035,.035,5.1)
         put(steel,x,0,6.26,.03,.03,5.1)
         if(x%40===0) {
-          put(steel,x,-2.75,3,.18,7,.22)
+          put(steel,x,-2.52,3,.18,7,.22)
           put(steel,x,-1,6.3,3.7,.12,.11)
           put(steel,x,-1.53,5.86,2.62,.07,.07,0,false,.35)
           for(let i=0;i<4;i++) put(white,x,-2.4+i*.09,6.3,.05,.23,.21)
@@ -317,6 +322,9 @@ export function buildScene(train: Train) {
     const anchor=at(focus-back)
     camera.position.set(side+lean*2,height,0).applyQuaternion(anchor.q).add(anchor.p)
     camera.lookAt(at(focus+look).p.add(new T.Vector3(0,view===0?2.6:2,0)))
+    const shake=Math.min(1,b.speed/300)
+    camera.rotateZ(.002*shake*Math.sin(time*23))
+    camera.position.y+=.024*shake*Math.sin(time*39)
     stock.reset()
     for(let i=0;i<count+2;i++) {
       if(i>=count&&(!paired||(detached&&time-detached>=7))) continue

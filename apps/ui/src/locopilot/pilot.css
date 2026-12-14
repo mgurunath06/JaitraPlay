@@ -38,3 +38,11 @@
 .lp-bars { justify-content: center; gap: 5vw }
 .lp progress { width: 28vw; accent-color: #ffc251 }
 .lp label + label progress { accent-color: #51e1ab }
+
+.lp-shed .lp-options { display:grid; grid-template-columns:repeat(4,1fr); max-height:none; gap:.7vw }
+.lp:not(.lp-drive) .lp-options button { min-height:72px; font-size:.82em; min-width:0 }
+.lp:not(.lp-drive) .lp-options b { font-size:.85em }
+.lp:not(.lp-drive) .lp-options { gap:.65vw }
+.lp:not(.lp-drive) .lp-options span { font-size:.78em; align-self:center }
+
+.lp-picture { display:block; margin:auto; width: min(100%, 8vw); height: 3.4vh }

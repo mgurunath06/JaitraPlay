@@ -118,10 +118,12 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
   const profile=[0]
   train.route.forEach(s=>profile.push(profile.at(-1)!+s.length*s.grade))
   const y=(i:number)=>48-profile[i]*36/Math.max(1,...profile)
+  const dial=train.config.engine==='E5'?350:200
   const progress=Math.min(1,f.x[0]/train.length)
   const start=train.ends[f.segment-1]??0
   return <section className="lp lp-drive">
     <canvas ref={canvas}/>
+    <div className="lp-rush" style={{opacity:Math.min(.32,Math.max(0,(f.speed-110)/600))}}/>
     <header>
       <button onClick={exit}>← Yard</button>
       <button aria-pressed={u.auto} onClick={()=>change({auto:!u.auto})}>{u.auto?'Auto':'Levers'} · A</button>
@@ -134,7 +136,8 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
       lean.current=p?.[24]?T.MathUtils.clamp((p[23].x+p[24].x-p[11].x-p[12].x)*4,-1,1):0
     }}/></aside>}
     <div className="lp-dashboard">
-      <div className="lp-speed">{Math.round(f.speed)}<small>km/h</small></div>
+      <div className="lp-speed">{Math.round(f.speed)}<small>km/h</small>
+        <meter aria-label="Speed" max={dial} value={f.speed}/><small>0 – {dial}</small></div>
       <div>{grade>0?'↗':grade<0?'↘':'→'} {Math.abs(grade*100).toFixed(1)}%　{f.slip?'🟠 Slip':'🟢 Grip'}
         <div>💪 <progress aria-label="Pull against load" value={f.pull} max={Math.max(1,heavy*2)}/> 🏋️</div>
         <small>{'●'.repeat(f.x.length-1)}</small>

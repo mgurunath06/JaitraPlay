@@ -1,8 +1,8 @@
 // @vitest-environment node
 import { expect, test } from 'vitest'
-import { routes, track, type Config } from './data'
+import { yardRoutes, routes, track, type Config } from './data'
 import { Train, hz } from './physics'
-import { compare } from './whatif'
+import { run, compare } from './whatif'
 
 function config(engine: Config['engine'], count = 24, route = routes.kasara.slice(1)): Config {
   return { engine, coaches: [...Array(count).fill('sleeper'), 'slr'], route }
@@ -83,5 +83,36 @@ test('auto trips and alternatives', () => {
     console.log(route.at(-1)?.station, ms, results.map(r => r.label + ' ' + Math.round(r.seconds)))
     expect.soft(ms).toBeLessThan(300)
     expect.soft(results.every(r => r.completed || r.label === 'without banker' && r.neededBanker)).toBe(true)
+  }
+})
+
+test('two locomotives contribute individually and respect the slower limit', () => {
+  const t = new Train({ engine: 'WAP7HS', second: 'WDP4D', coaches: ['tank', 'slr'], route: routes.plains })
+  expect(t.cars.map(c => c.power)).toEqual([4740, 3360, 0, 0])
+  expect(t.engine.limit).toBe(135)
+  expect(() => new Train({ ...t.config, coaches: ['slr', 'coal'] })).toThrow()
+})
+
+test('modular cars alternate motors and cannot cross gauges or mix families', () => {
+  for (const engine of ['VB', 'VBS', 'E5'] as const) {
+    const route = engine === 'E5' ? yardRoutes.hsr : yardRoutes.speed
+    const t = new Train({ engine, coaches: [], route, middle: 1 })
+    const longer = new Train({ ...t.config, middle: 3 })
+    expect(longer.cars.map(c => !!c.power)).toEqual([true,false,true,false,true])
+    expect(longer.engine.mass).toBeGreaterThan(t.engine.mass)
+    expect(longer.engine.power).toBeGreaterThan(t.engine.power)
+    expect(() => new Train({ ...t.config, coaches: ['chair'] })).toThrow()
+    expect(() => new Train({ ...t.config, route: engine === 'E5' ? routes.plains : yardRoutes.hsr })).toThrow()
+  }
+  expect(() => new Train({ engine: 'E5', coaches: [], route: yardRoutes.hsr, middle: 15 })).toThrow()
+})
+
+test('speed track and high-speed line reach service and trial speeds', () => {
+  for (const [engine, trial, speed] of [['VB',false,160], ['VBS',false,200], ['E5',false,320], ['E5',true,330]] as const) {
+    for (const middle of [0, 14]) {
+      const trip = run({ engine, trial, middle, coaches: [], route: engine === 'E5' ? yardRoutes.hsr : yardRoutes.speed })
+      expect(trip.completed).toBe(true)
+      expect(trip.topKmh).toBeCloseTo(speed, 0)
+    }
   }
 })

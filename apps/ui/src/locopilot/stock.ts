@@ -20,10 +20,11 @@ export function prototypeFor(kind:string,level:number) {
     pieces[+(color===glass)].push(g)
   }
   const near=level===0, far=level===2
-  const diesel=kind==='WDP4D', electric=kind==='WAP7'||kind==='WAG9'
-  const motor=diesel||electric, nose=kind==='cab', vb=nose||kind==='VB', van=kind==='slr'
+  const diesel=kind==='WDP4D', electric=kind.startsWith('WAP7')||kind==='WAG9'
+  const bullet=kind.startsWith('E5')
+  const motor=diesel||electric, nose=kind==='cab'||kind==='E5cab', vb=nose||kind==='VB'||kind==='VBS'||bullet, van=kind==='slr'
   const paint=kind==='WAG9'?0x187045:diesel?blue:electric||vb?ivory:red
-  const stripe=kind==='WAG9'?yellow:diesel?ivory:electric?red:vb?blue:silver
+  const stripe=bullet?0xe13a82:kind==='VBS'?0xed8c26:kind==='WAG9'?yellow:diesel?ivory:electric?red:vb?blue:silver
   if(kind.startsWith('truck')) {
     part(black,0,.85,0,2.45,.43,3.65)
     if(!far) for(const z of kind==='truck3'?[-1.55,0,1.55]:[-1.18,1.18]) {
@@ -46,6 +47,37 @@ export function prototypeFor(kind:string,level:number) {
     part(black,0,1.12,0,3.08,.3,22.7)
     part(grey,0,.83,0,2.18,.74,8)
     part(black,0,1,-11.51,.42,.36,1)
+    if(kind==='tank') {
+      part(silver,0,2.78,0,2.92,21,2.92,Math.PI/2,0,0,cylinder)
+      for(const z of [-8,-3,3,8]) part(black,0,2.78,z,3,.18,3,Math.PI/2,0,0,cylinder)
+      part(grey,0,4.32,0,1,.27,1)
+    } else if(kind==='coal'||kind==='flat'||kind==='covered') {
+      const h=kind==='coal'?1.95:2.94
+      for(const z of [-5.5,5.5]) {
+        part(kind==='flat'&&z<0?blue:0x984935,0,1.25+h/2,z,3,h,10.87)
+        if(!far) for(const side of [-1,1]) for(let j=-5;j<=5;j++)
+          part(grey,side*1.51,1.25+h/2,z+j,.07,h,.11)
+      }
+      if(kind==='coal') for(let j=-10;j<=10;j++) part(black,0,3.2,j,2.84,.42+.23*Math.cos(j*5),1.05)
+      if(kind==='covered') part(silver,0,4.24,0,3.15,.15,22)
+    } else if(bullet) {
+      const hull=new T.BoxGeometry(3.24,3.06,22.6,1,1,48).toNonIndexed()
+      const p=hull.attributes.position
+      for(let i=0;i<p.count;i++) {
+        const t=nose?T.MathUtils.smoothstep(-p.getZ(i),3,11.3):0
+        p.setX(i,p.getX(i)*(1-.72*t))
+        p.setY(i,(p.getY(i)+1.53)*(1-.8*t)-1.53+.23*t)
+      }
+      hull.computeVertexNormals()
+      part(0x008e86,0,2.78,0,1,1,1,0,0,0,hull)
+      const z=nose?4:0,d=nose?14.5:22
+      part(ivory,0,1.77,z,3.27,1,d)
+      part(stripe,0,2.32,z,3.29,.12,d)
+      if(nose) part(glass,0,3.54,-6,2.16,.16,2.22,-.39)
+      if(!far) for(let j=nose?-3:-10;j<=10;j++) part(glass,0,3.1,j,3.28,.72,.74)
+    }
+    if(bullet||['tank','coal','flat','covered'].includes(kind))
+      return pieces.map(group=>group.length?mergeGeometries(group):null)
     if(!motor&&!nose) for(const end of [-1,1]) {
       part(black,0,2.52,end*11.47,1.39,2.47,.4)
       if(near) for(let j=0;j<4;j++) part(grey,0,2.52,end*(11.36+.1*j),1.46,2.53,.04)
@@ -220,7 +252,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       ctx.textAlign='center'
       ctx.font='bold 62px sans-serif'
       ctx.fillStyle='#172637'
-      const label=kind==='cab'||kind==='VB'?'VANDE BHARAT':kind==='WAP7'?'INDIAN RAILWAYS':
+      const label=kind==='cab'||kind==='VB'?'VANDE BHARAT':kind.startsWith('WAP7')?'INDIAN RAILWAYS':
         kind==='WAG9'?'WAG-9':kind==='WDP4D'?'WDP-4D':kind.toUpperCase()
       ctx.fillText(label,384,71,735)
       const material=new T.MeshStandardMaterial({map:new T.CanvasTexture(canvas)})
@@ -232,15 +264,19 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     }
     for(const side of [-1,1]) {
       const local=new T.Matrix4().makeRotationY(side*Math.PI/2)
-      local.setPosition(side*(kind==='WDP4D'?1.17:1.666),kind==='WAP7'||kind==='WAG9'||kind==='WDP4D'?3:1.75,0)
+      local.setPosition(side*(kind==='WDP4D'?1.17:1.666),kind.startsWith('WAP7')||kind==='WAG9'||kind==='WDP4D'?3:1.75,0)
       plate.setMatrixAt(plate.count++,local.premultiply(matrix))
     }
     plate.instanceMatrix.needsUpdate=true
   }
   function car(i:number,p:T.Vector3,q:T.Quaternion,level:number,track?:(offset:number)=>{p:T.Vector3,q:T.Quaternion},force=0) {
-    const rear=train.engine.cars&&i===train.cars.length-1
-    const kind=i>=train.cars.length?'WAG9':train.engine.cars?(!i||rear?'cab':'VB'):
-      !i?train.config.engine:train.config.coaches[i-1]
+    const {engine,second,coaches}=train.config
+    const rear=train.engine.cars && i===train.engine.cars-1
+    const cab=!i||rear
+    const kind=i>=train.cars.length-(train.banker==='paired'?2:0)?'WAG9':
+      engine==='E5'?(cab?'E5cab':'E5'):
+      train.engine.cars?(cab?'cab':engine==='VBS'?'VBS':'VB'):
+      !i?engine:i===1&&second?second:coaches[i-1-Number(!!second)]
     temp.position.copy(p)
     temp.quaternion.copy(q)
     if(rear) temp.rotateY(Math.PI)
@@ -251,14 +287,16 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     temp.updateMatrix()
     hitches.setMatrixAt(hitches.count++,temp.matrix)
     hitches.instanceMatrix.needsUpdate=true
-    const motor=kind==='WAG9'||kind==='WAP7'||kind==='WDP4D'
+    const motor=kind==='WAG9'||kind.startsWith('WAP7')||kind==='WDP4D'
     for(const offset of [-8,8]) {
       const point=track?.(offset)
       temp.position.copy(point?.p??p)
       temp.quaternion.copy(point?.q??q)
       if(!point) temp.translateZ(-offset)
+      if(engine==='E5') temp.scale.x=.86
       temp.updateMatrix()
       place(motor?'truck3':'truck',level,temp.matrix)
+      temp.scale.x=1
     }
   }
   function reset() {

@@ -29,25 +29,52 @@ it('keeps one locked SLR last, even at the 24 coach limit', () => {
   expect(train.children).toHaveLength(25)
 })
 
-it('offers only fixed Vande Bharat sets without an extra van', () => {
+it('adds matching cars between two cabs and limits bullet sets to 16', () => {
   const train = yard()
   tap(/Vande Bharat/)
-  for (const size of [8, 16, 20]) {
-    tap(new RegExp(String(size)))
-    expect(train.children).toHaveLength(size)
-    expect(screen.queryByLabelText('SLR')).toBeNull()
-    expect(screen.queryByText('Pantry')).toBeNull()
-  }
+  expect(train.children).toHaveLength(2)
+  tap(/Vande Bharat car/)
+  expect(train.children).toHaveLength(3)
+  expect(screen.queryByLabelText('SLR')).toBeNull()
+  expect(screen.queryByText('Pantry')).toBeNull()
+  tap(/Bullet train/)
+  expect(screen.getByRole('button', { name: /HSR/ })).toHaveAttribute('aria-pressed', 'true')
+  const add = screen.getByRole('button', { name: /Bullet train car/ })
+  for (let i = 0; i < 15; i++) fireEvent.click(add)
+  expect(train.children).toHaveLength(16)
+  tap(/Trial run/)
+  tap(/Plains/)
+  expect(screen.queryByText(/Trial run/)).toBeNull()
+})
+
+it('replaces the second engine and keeps the guard behind mixed freight', () => {
+  const train = yard()
+  tap(/Second WAG9/)
+  tap(/Second WDP4D/)
+  tap(/Tank/)
+  tap(/BOXN/)
+  expect(train.children).toHaveLength(6)
+  expect(train.lastElementChild).toHaveAttribute('aria-label', 'SLR')
 })
 
 it('explains missing wires and keeps diesel on desert until undo', () => {
   yard()
   tap(/Desert/)
-  for (const name of [/WAP-7/, /Vande Bharat/]) {
+  for (const name of [/WAP-7(?!HS)/, /Vande Bharat/]) {
     tap(name)
     expect(speakMimo).toHaveBeenLastCalledWith(expect.stringContaining('overhead wires'))
-    expect(screen.getByRole('button', { name: /WDP/ })).toHaveAttribute('aria-pressed', 'true')
+    expect(screen.getByRole('button', { name: /WDP-4D/ })).toHaveAttribute('aria-pressed', 'true')
   }
   tap(/Undo/)
-  expect(screen.getByRole('button', { name: /WAP/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: /WAP-7$/ })).toHaveAttribute('aria-pressed', 'true')
+})
+
+it('can start a freight-only consist and restore it', () => {
+  yard()
+  tap(/Last car/)
+  tap(/Container flat/)
+  cleanup()
+  const train = yard()
+  expect(train.children).toHaveLength(3)
+  expect(train.children[1]).toHaveAttribute('aria-label', 'Container flat')
 })

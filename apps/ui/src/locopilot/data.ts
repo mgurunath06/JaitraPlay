@@ -4,6 +4,12 @@ export const engines = {
   WAP7: { mass: 123, power: 4740, te: 322.4, limit: 140, cars: 0 },
   // Wikipedia WDP-4 and India Rail Info, 4500 hp variant
   WDP4D: { mass: 126, power: 3360, te: 429, limit: 135, cars: 0 },
+  WAP7HS: { mass: 123, power: 4740, te: 322.4, limit: 160, cars: 0 },
+  WAG9: { mass: 123, power: 4564, te: 475, limit: 100, cars: 0 },
+  // Modular units: estimated per-car mass and ratings per powered car.
+  VB: { mass: 24.5, power: 840, te: 106.4, limit: 160, design: 180, cars: 2 },
+  VBS: { mass: 29, power: 1000, te: 110, limit: 200, cars: 2 },
+  E5: { mass: 45, power: 2400, te: 130, limit: 320, design: 350, cars: 2 },
   // LP-01 Vande Bharat trainset totals, 20-car mass estimated at 24.5 t/car
   VB8: { mass: 200, power: 3360, te: 425.6, limit: 160, cars: 8 },
   VB16: { mass: 392, power: 6720, te: 851.2, limit: 160, cars: 16 },
@@ -12,9 +18,10 @@ export const engines = {
 // LP-01 WAG-9, used in pairs
 export const banker = { mass: 123, power: 4564, te: 475 }
 // LP-01 LHB tare figures, pantry tuned for gameplay
-export const tare = { chair: 39.5, ac3: 45.6, sleeper: 41, general: 40.7, pantry: 45, slr: 38.2 }
+export const tare = { chair: 39.5, ac3: 45.6, sleeper: 41, general: 40.7, pantry: 45, slr: 38.2, coal: 76, tank: 68, flat: 62, covered: 70 }
 export type Coach = keyof typeof tare
 export type Segment = {
+  standard?: boolean
   length: number
   grade: number // signed rise/run
   radius: number // zero for straight
@@ -28,6 +35,9 @@ export type Segment = {
 }
 export type Config = {
   engine: keyof typeof engines
+  second?: Loco
+  middle?: number
+  trial?: boolean
   coaches: Coach[]
   route: Segment[]
   banker?: 'auto' | 'off' | 'paired'
@@ -51,7 +61,44 @@ export const routes = {
   desert: [track(8000, 120, { electrified: false, station: 'Desert' })],
 }
 
+export type Loco = 'WAP7' | 'WAP7HS' | 'WDP4D' | 'WAG9'
+export const yardRoutes = {
+  ...routes,
+  speed: [track(14000, 200, { station: 'Speed track' })],
+  hsr: [track(30000, 350, { standard: true, station: 'Ahmedabad' })],
+}
+
+export function modular(id: Config['engine']) {
+  return id === 'VB' || id === 'VBS' || id === 'E5'
+}
+
+export function ratings(c: Config) {
+  const e = engines[c.engine]
+  if (modular(c.engine)) {
+    const cars = 2 + (c.middle ?? 0)
+    const motors = Math.ceil(cars / 2)
+    return { cars, mass: cars * e.mass, power: motors * e.power, te: motors * e.te,
+      limit: c.engine === 'E5' && c.trial ? 330 : e.limit }
+  }
+  if (!c.second) return e
+  const other = engines[c.second]
+  return { cars: 0, mass: e.mass + other.mass, te: e.te + other.te, power: e.power + other.power,
+    limit: Math.min(e.limit, other.limit) }
+}
+
 export function configError(c: Config) {
+  if (c.route.some(s => !!s.standard !== (c.engine === 'E5')))
+    return 'Only the bullet train fits the Mumbai–Ahmedabad high-speed line.'
+  if (c.second && (engines[c.engine].cars || !Object.hasOwn(engines, c.second) || engines[c.second].cars))
+    return 'Use two locomotives for a double-header.'
+  if (modular(c.engine) && (c.coaches.length || !Number.isInteger(c.middle ?? 0)
+    || (c.middle ?? 0) < 0 || (c.middle ?? 0) > (c.engine === 'E5' ? 14 : 24)))
+    return 'Use matching cars only. Bullet trains take up to 16 cars.'
+  if (c.coaches.includes('slr') && c.coaches.indexOf('slr') !== c.coaches.length - 1)
+    return 'The guard van goes last.'
+  if (c.second && c.second !== 'WDP4D' && c.route.some(s => !s.electrified))
+    return 'The second engine needs overhead wires.'
+
   if ((c.engine !== 'WDP4D' || c.banker === 'paired') && c.route.some(s => !s.electrified))
     return 'This train needs overhead wires. Try the WDP-4D diesel here!'
 }

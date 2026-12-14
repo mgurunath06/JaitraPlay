@@ -1,4 +1,4 @@
-import { banker, configError, engines, tare, type Config, type Segment } from './data'
+import { banker, configError, engines, ratings, tare, type Config, type Segment } from './data'
 
 export const hz = 120
 const dt = 1 / hz
@@ -17,6 +17,8 @@ export class Train {
   readonly engine
   readonly route: Segment[]
   readonly length: number
+  private readonly noseDrag: number
+  private readonly carDrag: number
   private readonly drag: number[] = []
   private readonly pipe: Float64Array
   private slow = 0
@@ -34,6 +36,9 @@ export class Train {
   constructor(readonly config: Config) {
     const error = configError(config)
     if (error) throw new Error(error)
+    // Streamlined E5 nose, including short two-cab formations.
+    this.noseDrag = config.engine === 'E5' ? 0.000024 : 0.00009
+    this.carDrag = config.engine === 'E5' ? 0.000016 : 0.000025
     this.route = config.route
     let end = 0
     for (const s of this.route) {
@@ -41,14 +46,18 @@ export class Train {
       this.drag.push(9.81 * s.grade / Math.hypot(1, s.grade) + (s.radius ? 4 / s.radius : 0))
     }
     this.length = end
-    const e = this.engine = engines[config.engine]
+    const e = this.engine = ratings(config)
     if (e.cars) {
       for (let i = 0; i < e.cars; i++) {
-        const share = i % 2 ? 0 : 2 / e.cars
+        const share = i % 2 ? 0 : 1 / Math.ceil(e.cars / 2)
         this.cars.push(vehicle(-i * 23.54, e.mass / e.cars, e.te * share, e.power * share))
       }
     } else {
-      this.cars.push(vehicle(0, e.mass, e.te, e.power))
+      for (const id of [config.engine, config.second]) {
+        if (!id) continue
+        const loco = engines[id]
+        this.cars.push(vehicle(-23.54 * this.cars.length, loco.mass, loco.te, loco.power))
+      }
       for (const kind of config.coaches)
         this.cars.push(vehicle(-23.54 * this.cars.length, tare[kind] + 4))
     }
@@ -74,7 +83,7 @@ export class Train {
     const limit = Math.min(this.engine.limit, this.route[lead.segment].limit)
     this.guardian = lead.v * 3.6 > limit + (this.guardian ? 0 : 8)
     this.brake = this.guardian ? 1 : input.brake
-    this.notch = this.brake ? 0 : input.notch
+    this.notch = this.brake || lead.v * 3.6 >= this.engine.limit ? 0 : input.notch
     this.slip = false
     let delay = this.ticks++ % this.pipe.length
     this.pipe[delay] = this.brake
@@ -114,7 +123,7 @@ export class Train {
       if (c.te && braking && (i > 0 || this.config.engine !== 'WDP4D'))
         this.regen += 0.7 * Math.min(c.power, braking * c.mass * v) * dt / 3600
       // Forward-only controls: static reactions hold at zero instead of reversing.
-      const davis = 0.014 + v * (0.00018 + v * (i ? 0.000025 : 0.00009))
+      const davis = 0.014 + v * (0.00018 + v * (i ? this.carDrag : this.noseDrag))
       c.v = Math.max(0, v + dt * (force / c.mass - this.drag[c.segment] - davis - braking))
       c.x += c.v * dt
       if (c.x >= this.ends[c.segment] && c.segment + 1 < this.route.length) c.segment++

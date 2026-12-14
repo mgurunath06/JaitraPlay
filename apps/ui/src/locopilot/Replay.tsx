@@ -1,7 +1,7 @@
 ﻿import { useEffect, useState } from 'react'
 import { speakMimo } from '../components/mimo'
 import { whatIf } from './client'
-import { engines, type Config } from './data'
+import { ratings, type Config } from './data'
 import { atTime } from './trace'
 import type { Trip } from './whatif'
 import './replay.css'
@@ -50,7 +50,7 @@ export default function Replay({config, actual, exit, choose}: Props) {
       <div>{finished ? 'Mimo · '+data.lesson : '⏱ '+Math.floor(seconds)+' s　·　Watch the ghost trains!'}</div>
       {data.results.map((r,i)=>{
         const {x,paired,stopped} = atTime(r.trace,seconds)
-        const cars = engines[r.config.engine].cars || r.config.coaches.length+1
+        const cars = ratings(r.config).cars || r.config.coaches.length+1+Number(!!r.config.second)
         const arrived = r.completed && seconds>=r.seconds
         return <div className="lp-lane" key={r.label}>
           <div>{i ? r.label : '⭐ You'} <small>{r.config.engine} · {cars} vehicles</small></div>

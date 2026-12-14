@@ -57,10 +57,13 @@ export function runningSound(engine:Config['engine'],length:number) {
     source.start()
     return gain.gain
   }
-  const air=noise(4100),crowd=noise(560)
+  const air=noise(4100),crowd=noise(560),wind=noise(1450),rail=noise(310)
   let joint=0,previous=0,nextBell=0
   function update(f:Frame,brake:number) {
     const t=ctx.currentTime,x=f.x[0]
+    const rolling=f.record?0:Math.min(1,f.speed/330)
+    wind.setTargetAtTime(.17*rolling**2,t,.18)
+    rail.setTargetAtTime(.12*rolling,t,.1)
     motor.frequency.setTargetAtTime(diesel?26+f.notch*4:vb?95+f.speed*1.9:145+f.speed*5,t,.12)
     power.gain.setTargetAtTime(f.record?0:.024+.006*f.notch,t,.09)
     if(Math.floor(x/13)>joint) {

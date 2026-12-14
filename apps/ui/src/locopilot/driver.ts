@@ -26,9 +26,11 @@ export class Driver {
       const next = i === this.stop ? 0 : route[i + 1].limit / 3.6
       target = Math.min(target, Math.max(0.65, Math.sqrt(next * next + 0.72 * Math.max(0, ends[i] - x - 2))))
     }
+    // Hold power to the governor on fast straights, then follow the braking curve.
+    const cruise = route[segment].limit >= 200 && target === train.engine.limit / 3.6
     const error = target - v
     u.brake = error < -0.1 ? Math.min(1, -error * 0.75) : 0
-    u.notch = error <= 0 ? 0 : route[segment].grade > 0 ? 8 : Math.min(8, Math.ceil(error * 6))
+    u.notch = error <= 0 ? 0 : cruise || route[segment].grade > 0 ? 8 : Math.min(8, Math.ceil(error * 6))
     return u
   }
 }
