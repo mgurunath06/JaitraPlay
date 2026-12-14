@@ -112,6 +112,9 @@ async function initHands(cpuOnly) {
       hands = await Vision.GestureRecognizer.createFromOptions(files, {
         baseOptions: { modelAssetPath: asset("gesture_recognizer.task"), delegate },
         runningMode: "VIDEO", numHands: 2,
+        minHandDetectionConfidence: 0.3,
+        minHandPresenceConfidence: 0.3,
+        minTrackingConfidence: 0.3,
       });
       const blank = new OffscreenCanvas(640, 480);
       blank.getContext("2d").fillRect(0, 0, 640, 480);
@@ -148,9 +151,9 @@ async function processFrame(frame, time, room, drive, check, only, learn) {
     const face = only === "hands" || only === "pose" ? undefined : await driveSample("face",frame,time);
     const pose = room ? (await driveSample("pose",frame,time))?.landmarks[0] : undefined;
     const scores = Object.fromEntries((face?.faceBlendshapes[0]?.categories ?? []).map(c => [c.categoryName,c.score]));
-    self.postMessage({type:"result",time,drive:{scores,pose,width:frame.width,faceDevice:backend,
+    self.postMessage({type:"result",time,drive:{handMs,scores,pose,width:frame.width,faceDevice:backend,
       handsRan:!!result,landmarkerRan:!!face,matrix:face?.facialTransformationMatrixes[0]?.data,
-      world:only === "hands" ? result?.worldLandmarks : undefined,
+      world:result?.worldLandmarks,
       hands:result?.landmarks, signs:result?.gestures.map(g => g[0]), aspect:frame.width/frame.height,
       backend:driving.face?.delegate, handBackend}});
     return;

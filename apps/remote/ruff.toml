@@ -1,0 +1,6 @@
+# JaitraPlay Remote: long PowerShell one-liners and Windows env-var names are intentional.
+extend = "../../pyproject.toml"
+line-length = 120
+
+[lint]
+ignore = ["SIM105", "SIM112"]

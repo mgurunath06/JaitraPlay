@@ -1,6 +1,7 @@
 type Point = { x: number; y: number; visibility?: number };
 export interface Sample {
   width?: number;
+  handMs?: number;
   faceDevice?: string;
   handBackend?: string;
   backend?: string;
@@ -46,7 +47,37 @@ export class Euro {
     return Math.abs(this.x) < 0.07 ? 0 : Math.min(1, Math.max(-1, this.x));
   }
 }
+export function thumbSeen(s: Sample) {
+  if (s.signs?.some(g => g?.categoryName === "Thumb_Up" && g.score >= 0.3)) return true;
+  return !!s.world?.some((p, i) => {
+    const sign = s.signs?.[i]?.categoryName;
+    if (sign === "Closed_Fist" || sign === "Open_Palm" || p.length < 21) return false;
+    const distance = (a: number, b: number) =>
+      Math.hypot(p[a].x - p[b].x, p[a].y - p[b].y, p[a].z - p[b].z);
+    // Compare joint spans to bone lengths so the rule scales with the child's hand.
+    const thumb = distance(2, 4);
+    return p[2].y - p[4].y > 0.7 * thumb &&
+      thumb > 0.9 * (distance(2, 3) + distance(3, 4)) &&
+      distance(4, 5) > 0.55 * distance(5, 17) &&
+      [8, 12, 16, 20].every(tip =>
+        distance(tip, tip-3) < 0.85 * (distance(tip, tip-1) + distance(tip-1, tip-2) + distance(tip-2, tip-3)));
+  });
+}
+
+class FrameHold {
+  private frames: { t: number; seen: boolean }[] = [];
+  private start = -Infinity;
+  update(t: number, seen: boolean) {
+    this.frames = this.frames.filter(frame => frame.t > t - 300);
+    if (!this.frames.length) this.start = t;
+    this.frames.push({ t, seen });
+    return t - this.start >= 300 && this.frames.filter(frame => frame.seen).length >= 0.6 * this.frames.length;
+  }
+}
+
 export class Driver {
+  private thumbHold = new FrameHold();
+  private palmHold = new FrameHold();
   filters = Array.from({ length: 6 }, () => new Euro());
   smile = -1;
   ready = 0;
@@ -95,9 +126,11 @@ export class Driver {
       }
     }
     const smooth = (i: number, value: number) => this.filters[i].filter(value, t);
-    const go = smooth(1, Number(room ? !!p && t < this.runUntil : !!sign("Thumb_Up"))) > 0.44;
-    const stop =
-      smooth(2, Number(room ? !!p && p[15].y < p[11].y && p[16].y < p[12].y : !!sign("Open_Palm"))) > 0.44;
+    const thumb = !room && thumbSeen(s);
+    const go = room ? smooth(1, Number(!!p && t < this.runUntil)) > 0.44 : this.thumbHold.update(t, thumb);
+    const stop = room
+      ? smooth(2, Number(!!p && p[15].y < p[11].y && p[16].y < p[12].y)) > 0.44
+      : this.palmHold.update(t, !!sign("Open_Palm"));
     const smile = smooth(3, ((s.scores.mouthSmileLeft ?? 0) + (s.scores.mouthSmileRight ?? 0)) / 2) > 0.4;
     if (!smile) this.smile = -1;
     else if (this.smile < 0) this.smile = t;
@@ -108,6 +141,7 @@ export class Driver {
     const horn = jaw > 0.44 && !this.mouth;
     this.mouth = jaw > (this.mouth ? 0.32 : 0.44);
     return {
+      thumb,
       go,
       stop,
       turbo,

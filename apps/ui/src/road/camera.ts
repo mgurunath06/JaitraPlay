@@ -24,9 +24,17 @@ export function camera(
     indicator(false);
   }
   async function start() {
-    stream = await navigator.mediaDevices.getUserMedia({
-      video: { width: 640, height: 480, frameRate: 30, ...(id ? { deviceId: { exact: id } } : {}) },
-    });
+    const open = (width: number, height: number) =>
+      navigator.mediaDevices.getUserMedia({
+        video: { width: { exact: width }, height: { exact: height }, frameRate: 30,
+          ...(id ? { deviceId: { exact: id } } : {}) },
+      });
+    try {
+      stream = await open(1280, 720);
+    } catch (error) {
+      if (closed || (error instanceof DOMException && error.name === "NotAllowedError")) throw error;
+      stream = await open(640, 480);
+    }
     if (closed) return stop();
     indicator(true);
     stream.getVideoTracks()[0].onended = stop;

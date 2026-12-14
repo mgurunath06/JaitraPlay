@@ -25,6 +25,7 @@ export function RoadTrip({
   const [settings] = useState(readSettings);
   const [track, setTrack] = useState(0),
     [round, replay] = useState(0);
+  const [thumb, light] = useState(false);
   const [live, indicator] = useState(false),
     [end, finish] = useState("");
   const [hud, show] = useState(() => ({
@@ -116,7 +117,13 @@ export function RoadTrip({
     const stopCamera = camera(
       settings.cameraId,
       room,
-      (s, t) => controls.read(s, t, room, !!settings.bigKid, !!settings.headSteer, action),
+      (s, t) => {
+        const state = controls.read(s, t, room, !!settings.bigKid, !!settings.headSteer, action);
+        light(state.thumb);
+        if (!room && !lap.distance && !cruise.target && controls.needsHint(s, t)) {
+          speakMimo("Show me your thumb, near the camera!");
+        }
+      },
       indicator,
     );
     function down(e: KeyboardEvent) {
@@ -321,7 +328,11 @@ export function RoadTrip({
           </button>
         )}
         <strong>
-          {live ? "🟢 📷" : ""} {hud.hand} {hud.face}
+          {live ? "🟢 📷" : ""} {live && !room && (
+            <span style={{ opacity: thumb ? 1 : 0.35, background: thumb ? "#73efab" : "transparent", borderRadius: "50%" }}>
+              {thumb ? "👍" : "✋"}
+            </span>
+          )} {hud.hand} {hud.face}
         </strong>
         <strong>
           🪙 {hud.coins} ⭐ {hud.stars}

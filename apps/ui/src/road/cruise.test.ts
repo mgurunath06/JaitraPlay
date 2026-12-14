@@ -100,3 +100,28 @@ it("distinguishes a two-fist push from closing the gap to clap", () => {
   }
   expect(action.mock.calls).toEqual([["pump"], ["lights"]]);
 });
+
+it.each(["road", "express"] as const)("fires at 60 percent despite missing frames in %s", game => {
+  const controls = new Controls(game), action = vi.fn();
+  const read = (t: number, categoryName: string, score = 0.3) =>
+    controls.read({aspect: 1, scores: {}, signs: [{categoryName: "None", score: 0}, {categoryName, score}]},
+      t, false, false, false, action);
+  expect(read(0, "Thumb_Up").thumb).toBe(true);
+  for (let i = 1; i < 10; i++) read(i * 30, i % 5 < 3 ? "Thumb_Up" : "");
+  expect(action).not.toHaveBeenCalled();
+  read(300, "Thumb_Up");
+  expect(action).toHaveBeenCalledWith("go");
+  for (let t = 330; t <= 900; t += 30) read(t, "Closed_Fist", 1);
+  for (let t = 930; t <= 1500; t += 30) read(t, "Open_Palm", 1);
+  expect(action.mock.calls).toEqual([["go"], ["stop"]]);
+});
+
+it("prompts once after four hand-free seconds", () => {
+  const c = new Controls("road"), sample = {scores: {}, aspect: 1};
+  expect(c.needsHint(sample, 0)).toBe(false);
+  expect(c.needsHint({...sample, hands:[[]]}, 3000)).toBe(false);
+  expect(c.needsHint(sample, 4000)).toBe(false);
+  expect(c.needsHint(sample, 7999)).toBe(false);
+  expect(c.needsHint(sample, 8000)).toBe(true);
+  expect(c.needsHint(sample, 13000)).toBe(false);
+});

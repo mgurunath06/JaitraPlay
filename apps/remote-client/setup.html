@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>JaitraPlay Remote</title>
+<style>
+  body { margin: 0; height: 100vh; display: flex; align-items: center; justify-content: center;
+    background: radial-gradient(circle at 30% 20%, #26357a, #0f1630); color: #eef2ff;
+    font: 15px/1.5 "Segoe UI", Arial, sans-serif; }
+  .card { background: #18224a; padding: 28px; border-radius: 20px; width: min(460px, 90vw); border: 1px solid #2c3a74; }
+  h1 { margin: 0 0 6px; font-size: 22px; }
+  input { width: 100%; box-sizing: border-box; font: inherit; color: #eef2ff; background: #0b1126;
+    border: 1px solid #2c3a74; border-radius: 10px; padding: 10px; margin: 12px 0; }
+  button { font: inherit; border: 0; border-radius: 10px; padding: 10px 18px; color: #fff; cursor: pointer;
+    background: linear-gradient(135deg, #3d8bff, #19c3b1); font-weight: 600; }
+  .muted { color: #9aa6d1; } .err { color: #ff5468; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>Connect to JaitraPC</h1>
+  <p class="muted">Make sure Tailscale is running on this laptop and signed in with your account.
+    Enter the PC's Tailscale address (shown in the Tailscale admin console), for example
+    <b>jaitrapc.tail1234.ts.net</b>.</p>
+  <p id="err" class="err"></p>
+  <input id="host" placeholder="jaitrapc.tailXXXX.ts.net" autofocus>
+  <button id="go">Connect</button>
+</div>
+<script>
+  const params = new URLSearchParams(location.search);
+  document.getElementById("err").textContent = params.get("error") || "";
+  window.jaitraRemote.getHost().then((h) => { document.getElementById("host").value = h; });
+  const go = () => window.jaitraRemote.setHost(document.getElementById("host").value.trim());
+  document.getElementById("go").onclick = go;
+  document.getElementById("host").addEventListener("keydown", (e) => { if (e.key === "Enter") go(); });
+</script>
+</body>
+</html>

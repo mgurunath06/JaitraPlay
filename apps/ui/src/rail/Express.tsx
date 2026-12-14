@@ -18,6 +18,7 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
   const [settings] = useState(readSettings);
   const room = !!settings.roomMode,
     still = !!settings.reducedMotion;
+  const [thumb, light] = useState(false);
   const [live, indicator] = useState(false);
   const [end, finish] = useState("");
   const [round, replay] = useState(0);
@@ -139,7 +140,13 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
     const close = camera(
       settings.cameraId,
       room,
-      (s, t) => controls.read(s, t, room, !!settings.bigKid, false, action),
+      (s, t) => {
+        const state = controls.read(s, t, room, !!settings.bigKid, false, action);
+        light(state.thumb);
+        if (!room && !train.distance && !cruise.target && controls.needsHint(s, t)) {
+          speakMimo("Show me your thumb, near the camera!");
+        }
+      },
       indicator,
     );
     function tick(t: number) {
@@ -330,7 +337,11 @@ export function Express({ home, unlocked }: { home: () => void; unlocked: boolea
           🏠
         </button>
         <strong>
-          {live ? "🟢 📷" : ""} {hud.effect}
+          {live ? "🟢 📷" : ""} {live && !room && (
+            <span style={{ opacity: thumb ? 1 : 0.35, background: thumb ? "#73efab" : "transparent", borderRadius: "50%" }}>
+              {thumb ? "👍" : "✋"}
+            </span>
+          )} {hud.effect}
         </strong>
       </header>
       {!end ? (

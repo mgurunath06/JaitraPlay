@@ -1,3 +1,4 @@
+import { GestureLog } from "./gestureLog";
 import { Engineer } from "../rail/journey";
 import { metrics, log } from "../camera/tuning";
 import type { Sample } from "./drive";
@@ -26,6 +27,17 @@ export class Edges {
 export class Controls {
   engineer = new Engineer();
   edges = new Edges();
+
+  private diagnostics = new GestureLog();
+  private missingSince?: number;
+  private hinted = false;
+  needsHint(s: Sample, t: number) {
+    if (s.hands?.length) this.missingSince = undefined;
+    else this.missingSince ??= t;
+    if (this.hinted || this.missingSince === undefined || t - this.missingSince < 4000) return false;
+    this.hinted = true;
+    return true;
+  }
 
   wrist = 0;
   direction = 0;
@@ -88,17 +100,19 @@ export class Controls {
     const steer = big && state.wheel && Math.abs(state.steer) > 0.38 ? Math.sign(state.steer) : 0;
     const lane = point || tilt || steer;
 
+    const diagnostics = this.diagnostics;
     function trigger(name: string, key: string, on: boolean, hold = 280, cool = 480) {
       if (!on) return;
       const id = key;
       if (!edges.fire(id, true, t, hold, cool)) return;
+      diagnostics.fired(key);
       action(key);
       log(game, name, "action", { ...metrics(s, name), hold: edges.held });
     }
     const edges = this.edges,
       game = this.game;
-    trigger(room ? "arms" : "palm", "stop", palm);
-    trigger(room ? (rail ? "pump" : "run") : "thumb", "go", state.go && !palm, room && rail ? 0 : 260);
+    trigger(room ? "arms" : "palm", "stop", palm, room ? 280 : 0);
+    trigger(room ? (rail ? "pump" : "run") : "thumb", "go", state.go && !palm, room && !rail ? 260 : 0);
     trigger("push", "pump", push && !clap, 90);
     trigger("wave", "wave", wave, 0, 1100);
     trigger("clap", "lights", clap, 0, 900);
@@ -116,6 +130,7 @@ export class Controls {
       !!lane,
       point ? 70 : 240,
     );
+    diagnostics.sample(game, s, t);
     return state;
   }
 }

@@ -30,6 +30,18 @@ function trace(event: string, data: Record<string, unknown> = {}) {
   } catch { console.error("JAITRA_DIAGNOSTIC_WRITE_FAILED"); }
 }
 
+function gestureLog(data: Record<string, unknown>) {
+  const root = process.env.JAITRA_RUN_LOG_DIR;
+  if (!root) return;
+  try {
+    mkdirSync(root, { recursive: true });
+    const path = join(root, "gestures.jsonl");
+    const line = JSON.stringify({ ts: new Date().toISOString(), ...data }) + "\n";
+    const size = statSync(path, { throwIfNoEntry: false })?.size ?? 0;
+    if (size + Buffer.byteLength(line) <= 2 * 1024 * 1024) appendFileSync(path, line);
+  } catch { console.error("JAITRA_GESTURE_WRITE_FAILED"); }
+}
+
 function coreEndpoint(path: string): string {
   const url = new URL(path, coreUrl);
   if (!['127.0.0.1', 'localhost', '::1'].includes(url.hostname)) {
@@ -80,14 +92,17 @@ function installIpcHandlers(): void {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) return;
     if (Date.now() - diagnosticWindow > 1000) { diagnosticWindow = Date.now(); diagnosticCount = 0; }
     if (++diagnosticCount > 20 || typeof name !== "string" || !/^[a-z.]{1,60}$/.test(name) || !data || typeof data !== "object") return;
-    const allowed = new Set(["source", "error", "line", "column", "sampleRate", "samples", "peak", "rms", "gain", "durationMs", "processing", "muted", "enabled", "channels", "people", "gesture", "backend", "visibility", "matched", "words", "stage", "status", "storyId", "frames", "reason"]);
+    const allowed = name === "gestures"
+      ? new Set(["game", "width", "height", "fps", "hands", "handPx", "handPx2", "sign", "score", "sign2", "score2", "go", "stop", "handMs", "backend"])
+      : new Set(["source", "error", "line", "column", "sampleRate", "samples", "peak", "rms", "gain", "durationMs", "processing", "muted", "enabled", "channels", "people", "gesture", "backend", "visibility", "matched", "words", "stage", "status", "storyId", "frames", "reason"]);
     const safe: Record<string, string | number | boolean> = {};
     for (const [key, value] of Object.entries(data).slice(0, 24)) {
       if (!allowed.has(key)) continue;
       if (typeof value === "number" && Number.isFinite(value) || typeof value === "boolean") safe[key] = value;
       else if (typeof value === "string" && /^[a-zA-Z0-9_. :/-]{0,100}$/.test(value)) safe[key] = value;
     }
-    trace(name, safe);
+    if (name === "gestures") gestureLog(safe);
+    else trace(name, safe);
   });
   ipcMain.handle("jaitra:faces", (event, crops: unknown, enroll: boolean | {id:string; name:string; relationship?:string; nickname?:string|null; append?:boolean; angles?:number[]} | {verify:string} | {observation:unknown}) => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error("Unknown sender");

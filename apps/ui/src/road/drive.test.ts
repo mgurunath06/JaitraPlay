@@ -1,5 +1,5 @@
 import { it, expect, vi } from "vitest";
-import { Driver, gate, gateHit, keys, Lap, wheel } from "./drive";
+import { Driver, gate, gateHit, keys, Lap, thumbSeen, wheel } from "./drive";
 const hand = (x: number, y: number) => Array.from({ length: 21 }, () => ({ x, y }));
 it("mirrors palm centres independently of hand order and aspect", () => {
   expect(wheel([hand(0.25, 0.6), hand(0.75, 0.1)], 2)).toBeCloseTo(Math.atan(0.5));
@@ -45,4 +45,28 @@ it("awards one sticker per completed lap", () => {
   for (let i = 0; i < 160 * 60; i++) lap.advance(20, 1 / 60, reward);
   expect(lap.finished).toBe(true);
   expect(reward).toHaveBeenCalledOnce();
+});
+
+it("recognizes an upright extended thumb with four curled fingers on either hand", () => {
+  const p = Array.from({ length: 21 }, () => ({ x: 0, y: 0, z: 0 }));
+  p[3].y = -1;
+  p[4].y = -2;
+  for (const tip of [8, 12, 16, 20]) {
+    p[tip - 2].x = 1;
+    p[tip - 1].x = 1;
+    p[tip - 1].z = 1;
+    p[tip].z = 1;
+  }
+  const seen = (categoryName: string) => thumbSeen({
+    scores: {}, aspect: 1, world: [[], p], signs: [{categoryName:"None", score:0}, {categoryName, score:0.2}],
+  });
+  expect(seen("None")).toBe(true);
+  expect(seen("Closed_Fist")).toBe(false);
+  expect(seen("Open_Palm")).toBe(false);
+  p[4].y = 2;
+  expect(seen("None")).toBe(false);
+  p[4].y = -2;
+  p[7] = {x:2, y:0, z:0};
+  p[8] = {x:3, y:0, z:0};
+  expect(seen("None")).toBe(false);
 });

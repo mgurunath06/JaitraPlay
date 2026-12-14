@@ -113,7 +113,7 @@ export function MoveGame({id,home}: {id:string; home:()=>void}) {
   return <section className="panel move-game" data-still={settings.reducedMotion}>
     <header><button aria-label="Home" onClick={home}>🏝️</button>
       <button onClick={()=>{ void audio.current?.resume(); speakMimo(prompt); }}>{balloon ? "☝️🎈" : "🔊"} {prompt}</button>
-      {!done && <GameCamera model={balloon ? "hands":"pose"} observe={(s,t)=>{
+      {!done && <GameCamera game={id} model={balloon ? "hands":"pose"} observe={(s,t)=>{
         if (balloon) {
           const tip=s.hands?.[0]?.[8];
           const x=tip ? (1-tip.x-.12)/.76 : -1, y=tip ? (tip.y-.1)/.75 : -1;

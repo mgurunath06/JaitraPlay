@@ -140,11 +140,11 @@ function QuizRound({ activityId, question, hintUsed, onHint, onCorrect, onNext, 
   return (
     <>
       <h2 className="game-question">{question.prompt}</h2>
-      {hands && choice === null && <GameCamera observe={(s,t) => {
+      {hands && choice === null && <GameCamera game={activityId} observe={(s,t) => {
         const n = gesture(quizGesture(s,question.choices.length, binary?.yes === question.choices[1].value),t);
         if (n) choose(question.choices[n-1].value);
       }} />}
-      {binary && !hands && choice === null && <Thumbs answer={yes=>choose(yes ? binary.yes : binary.no)} />}
+      {binary && !hands && choice === null && <Thumbs game={activityId} answer={yes=>choose(yes ? binary.yes : binary.no)} />}
       {questionSpeech && <div className="hint-row"><button className="hint-button" type="button" onClick={() => speakMimo(questionSpeech(question))}>🔊 Hear Mimo again</button></div>}
       <div className="hint-row">
         {!hintUsed ? <button className="hint-button" type="button" onClick={onHint}>💡 Show a hint</button> : <p className="game-clue">💡 {question.hint}</p>}
