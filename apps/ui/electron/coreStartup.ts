@@ -3,11 +3,13 @@ import { access, readFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
-import { coreFetch } from "./coreFetch.js";
 
 const run = promisify(execFile);
 export const managedCoreUrl = "http://127.0.0.1:8765";
 const powershell = ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass"];
+const taskName = "\\JaitraPlay Core";
+const taskStartWait = 15000;
+type Log = (event: string, data: Record<string, unknown>) => void;
 
 interface Version {
   gitVersion: string | null;
@@ -20,7 +22,7 @@ interface Version {
 
 async function version(): Promise<Version | null> {
   try {
-    const response = await coreFetch(`${managedCoreUrl}/api/v1/version`, {
+    const response = await fetch(`${managedCoreUrl}/api/v1/version`, {
       signal: AbortSignal.timeout(1000), redirect: "error",
     });
     return response.ok ? await response.json() as Version : null;
@@ -61,70 +63,106 @@ export async function expectedVersion(root: string): Promise<string | null> {
   return SHA.test(text.trim()) ? text.trim() : null;
 }
 
-export async function ensureCurrentCore(root: string, log: (event: string, data: Record<string, unknown>) => void) {
-  const expected = await expectedVersion(root);
-  if (!expected) {
-    // Never block the child's app on version bookkeeping: just wait for a ready Core.
-    log("core.startup.version_unknown", {});
-    const deadline = Date.now() + 60000;
-    let health = await version();
-    while (!health?.ready && Date.now() < deadline) {
-      await delay(500);
-      health = await version();
+async function waitForVersion(milliseconds: number, accept: (health: Version | null) => boolean) {
+  const deadline = Date.now() + milliseconds;
+  let health = await version();
+  while (!accept(health) && Date.now() < deadline) {
+    await delay(250);
+    health = await version();
+  }
+  return health;
+}
+
+async function scheduledTask(action: "/Query" | "/End" | "/Run", log: Log) {
+  try {
+    await run("schtasks.exe", [action, "/TN", taskName], { windowsHide: true, timeout: 5000 });
+    if (action !== "/Query") log("core.startup.task", { action });
+    return true;
+  } catch (error) {
+    if (action !== "/Query") log("core.startup.task_failed", { action, error: String(error) });
+    return false;
+  }
+}
+
+async function verifyCore(root: string, current: Version | null, pid: number) {
+  if (current?.pid !== pid) {
+    const python = join(root, ".venv", "Scripts", "python.exe");
+    const command = "import json, psutil, sys; print(json.dumps(psutil.Process(int(sys.argv[1])).cmdline()))";
+    const { stdout } = await run(python, ["-c", command, String(pid)], { windowsHide: true, timeout: 5000 });
+    const [executable, mode, module] = JSON.parse(stdout) as string[];
+    if (!/^pythonw?\.exe$/i.test(basename(executable ?? "")) || mode !== "-m" || module !== "jaitra_core.main") {
+      throw new Error(`Could not verify the process on port 8765 (PID ${pid}) is JAITRA Core`);
     }
-    if (!health?.ready) throw new Error("Core did not become ready");
+  }
+}
+
+async function stopCore(root: string, script: string[], pid: number, log: Log) {
+  // Task Scheduler can stop PowerShell and leave its Python child running.
+  if (await listenerPid() !== pid) return;
+  try {
+    await run("powershell.exe", [...script, "-RestartPid", String(pid)], {
+      cwd: root, windowsHide: true, timeout: 32000,
+    });
+  } catch (error) {
+    log("core.startup.shutdown_failed", { pid, error: String(error) });
+    // Older Core builds may have no restart event.
+    if (await listenerPid() === pid) process.kill(pid);
+  }
+  const deadline = Date.now() + 15000;
+  while (await listenerPid() === pid) {
+    if (Date.now() >= deadline) throw new Error(`Core PID ${pid} did not release port 8765`);
+    await delay(250);
+  }
+}
+
+async function launchCore(root: string, script: string[], log: Log) {
+  log("core.startup.launcher", {});
+  const launcher = spawn("powershell.exe", [...script, "-WaitForPrevious"], {
+    cwd: root, detached: true, stdio: "ignore", windowsHide: true,
+  });
+  await new Promise<void>((resolve, reject) => {
+    launcher.once("spawn", resolve);
+    launcher.once("error", reject);
+  });
+  launcher.unref();
+}
+
+export async function ensureCurrentCore(root: string, log: Log) {
+  const expected = await expectedVersion(root);
+  const ready = (health: Version | null) => !!health?.ready && (!expected || health.gitVersion === expected);
+  if (!expected) {
+    log("core.startup.version_unknown", {});
+    if (!ready(await waitForVersion(60000, ready))) throw new Error("Core did not become ready");
     return;
   }
 
   const script = [...powershell, "-File", join(root, "deploy", "windows", "run-core.ps1")];
-  const current = await version();
-  if (current?.gitVersion !== expected) {
-    const python = join(root, ".venv", "Scripts", "python.exe");
-    await access(python);
+  let health = await version();
+  if (health?.gitVersion !== expected) {
+    const hasTask = await scheduledTask("/Query", log);
     const pid = await listenerPid();
+    if (pid !== undefined) await verifyCore(root, health, pid);
+    if (pid !== undefined) log("core.startup.restart", { pid, running: health?.gitVersion ?? null, expected });
+    if (hasTask) await scheduledTask("/End", log);
     if (pid !== undefined) {
-      if (current?.pid !== pid) {
-        // The first upgrade can encounter a Core that predates the restart event.
-        const command = "import json, psutil, sys; print(json.dumps(psutil.Process(int(sys.argv[1])).cmdline()))";
-        const { stdout } = await run(python, ["-c", command, String(pid)], {
-          windowsHide: true, timeout: 5000,
-        });
-        const [executable, mode, module] = JSON.parse(stdout) as string[];
-        if (!/^pythonw?\.exe$/i.test(basename(executable ?? "")) ||
-            mode !== "-m" || module !== "jaitra_core.main" || await listenerPid() !== pid) {
-          throw new Error(`Could not verify the process on port 8765 (PID ${pid}) is JAITRA Core`);
-        }
-        log("core.startup.restart", { pid, running: "unversioned", expected });
-        process.kill(pid);
-      } else {
-        log("core.startup.restart", { pid, running: current.gitVersion, expected });
-        await run("powershell.exe", [...script, "-RestartPid", String(pid)], {
-          cwd: root, windowsHide: true, timeout: 32000,
-        });
-      }
-      const deadline = Date.now() + 15000;
-      while (await listenerPid() === pid) {
-        if (Date.now() >= deadline) throw new Error(`Core PID ${pid} did not release port 8765`);
-        await delay(250);
-      }
+      await stopCore(root, script, pid, log).catch((error: unknown) => {
+        log("core.startup.stop_failed", { pid, error: String(error) });
+      });
     }
 
-    const launcher = spawn("powershell.exe", [...script, "-WaitForPrevious"], {
-      cwd: root, detached: true, stdio: "ignore", windowsHide: true,
-    });
-    await new Promise<void>((resolve, reject) => {
-      launcher.once("spawn", resolve);
-      launcher.once("error", reject);
-    });
-    launcher.unref();
+    if (hasTask) {
+      await scheduledTask("/Run", log);
+      health = await waitForVersion(taskStartWait, info => info !== null);
+      if (!health) {
+        log("core.startup.task_retry", {});
+        await scheduledTask("/Run", log);
+        health = await waitForVersion(taskStartWait, info => info !== null);
+      }
+    }
+    if (!hasTask || !health) await launchCore(root, script, log);
   }
 
-  const deadline = Date.now() + 60000;
-  let health = current?.gitVersion === expected ? current : await version();
-  while (health?.gitVersion !== expected && Date.now() < deadline) {
-    await delay(250);
-    health = await version();
-  }
+  if (!ready(health)) health = await waitForVersion(60000, ready);
   if (health?.gitVersion !== expected) throw new Error(`Core build ${expected} did not become ready`);
   if (!health.ready) {
     const issues = [health.core, health.storage, health.content].map(part => part?.reason_code).filter(Boolean);
