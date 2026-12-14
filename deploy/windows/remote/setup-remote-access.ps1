@@ -3,7 +3,12 @@ param()
 $ErrorActionPreference = 'Stop'
 $root = 'C:\ProgramData\JaitraGuardian'
 $repo = Resolve-Path "$PSScriptRoot\..\..\.."
-Write-Host 'Read-only Guardian configuration only. No network or service changes.'
+$shortcut = Join-Path $repo '.tools\JAITRA Play.lnk'
+$desktop = [Environment]::GetFolderPath('DesktopDirectory')
+if ((Test-Path -LiteralPath $shortcut) -and $PSCmdlet.ShouldProcess($desktop, 'Copy JAITRA Play shortcut')) {
+    Copy-Item -LiteralPath $shortcut -Destination $desktop
+}
+Write-Host 'Read-only Guardian configuration. No network or service changes.'
 if (!(Test-Path "$repo\.venv\Scripts\python.exe")) { throw 'Missing repository venv' }
 if (!$PSCmdlet.ShouldProcess($root, 'Create protected read-only dashboard configuration')) { return }
 $principal = [Security.Principal.WindowsPrincipal][Security.Principal.WindowsIdentity]::GetCurrent()

@@ -131,18 +131,18 @@ def test_model_settings_and_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
     local = ollama.Ollama()
     models = {"other": 10, "qwen3:8b": 5_000_000_000}
     assert local.resolve(models) is None
-    models.update({"qwen3:1.7b": 1300, "qwen3:small": 500})
+    models.update({"qwen3:4b": 2500, "qwen3:small": 500})
     assert local.resolve(models) == "qwen3:small"
-    models["qwen3:4b"] = 2500
-    assert local.resolve(models) == "qwen3:4b"
+    models["qwen3:1.7b"] = 1300
+    assert local.resolve(models) == "qwen3:1.7b"
     monkeypatch.setattr(local, "models", lambda: models)
     with pytest.raises(ValueError):
         local.settings("qwen3:8b")
-    assert local.settings("other")["active"] == "other"
+    assert local.settings("qwen3:4b")["active"] == "qwen3:4b"
     restored = ollama.Ollama()
-    assert restored.resolve(models) == "other"
-    del models["other"]
     assert restored.resolve(models) == "qwen3:4b"
+    del models["qwen3:4b"]
+    assert restored.resolve(models) == "qwen3:1.7b"
 
 
 def test_unload_without_waiting(monkeypatch: pytest.MonkeyPatch) -> None:

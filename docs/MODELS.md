@@ -79,6 +79,11 @@ Install Ollama from [ollama.com](https://ollama.com/download/windows) and run
 `ollama pull qwen3:1.7b`. Core checks the local service on port 11434 and tries
 `ollama.exe serve` on demand if unreachable. Setup and `/api/v1/health` show
 model status. Games other than Build-a-Story request a pause in refills and unload the model with `keep_alive: 0`.
+In Setup > Learning > AI model, hold an installed model such as `qwen3:4b`
+for two seconds to save it. Core uses the saved choice first, then
+`qwen3:1.7b`, then the smallest installed Qwen3 model. Only models up to
+3 GB qualify. If none qualify, play uses built-in questions.
+
 The server stays running. Questions can fall back during model warmup.
 
 ## Recognition and play in v1.2

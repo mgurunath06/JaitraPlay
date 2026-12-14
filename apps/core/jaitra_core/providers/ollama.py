@@ -17,7 +17,7 @@ from jaitra_core.paths import data_root
 from jaitra_core.providers.variety import RNG, local_question_candidates
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:11434"
-DEFAULT_MODEL = "qwen3:4b"
+DEFAULT_MODEL = "qwen3:1.7b"
 MAX_BYTES = 3_000_000_000
 
 
