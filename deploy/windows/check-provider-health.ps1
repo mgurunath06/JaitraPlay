@@ -1,5 +1,6 @@
 param([switch]$Force)
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\require-uv.ps1"
 $root = (Resolve-Path "$PSScriptRoot\..\..").Path
 $guard = @()
 if (!$Force) { $guard += '--require-recent-activity' }

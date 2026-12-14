@@ -25,14 +25,12 @@ Removal leaves config.yaml, downloaded models, personal data and backups intact.
 
 ### Build the installer from source
 
-Use the checkout prerequisites below plus NSIS 3 on PATH. Run from the root
+Use NSIS 3 on PATH or place its distribution in `.tools\nsis`. Run from the root
 after `npm ci` and Electron installation. Copy the resulting EXE from
 `dist-installer` for distribution.
 
 ```powershell
-npm run build
-New-Item -ItemType Directory -Force dist-installer | Out-Null
-makensis "/DUV=$((Get-Command uv.exe).Source)" deploy\windows\installer.nsi
+.\deploy\windows\build-installer.ps1
 ```
 
 ## Source checkout
@@ -50,7 +48,11 @@ and find tuning exports in `.local\exports\`. The desktop shortcut runs
 `deploy\windows\start-jaitraplay.ps1` from this checkout. State, backups,
 logs and camera models live under `%LOCALAPPDATA%\JaitraPlay`.
 
-Install [Node.js](https://nodejs.org/) for your account. Install uv in PowerShell
+Install [Node.js](https://nodejs.org/) for your account. For the portable checkout,
+keep uv.exe in `.tools\bin` and Python 3.12 in `.tools\python`. In each new
+PowerShell session run `. .\deploy\windows\require-uv.ps1` from the root.
+The launcher does this automatically. Skip the uv and Python install commands
+below when both tools are present. For a standard installation, install uv in PowerShell
 and reopen PowerShell before continuing.
 
 ```powershell
@@ -76,7 +78,7 @@ folder, rename .venv to .venv-old before syncing with the new Python.
 ## Install and launch
 
 ```powershell
-uv sync --locked --python 3.12 --extra voice
+uv sync --locked --extra voice
 npm ci
 node node_modules/electron/install.js
 npm run build
@@ -131,9 +133,6 @@ It leaves the service running. Run dependency checks with Core stopped if files 
 
 ## Stop using Codex
 
-Disable **JaitraPlay Codex Runner** in Task Scheduler and let any active job
-finish. Leave the separate Core task enabled if you use it. Open a fresh
-PowerShell, verify the commands above run without runner paths, and launch
-from the checkout. Check Setup for the model status. Save any needed cards
-or reports, then delete only `C:\Guru\Learning\_codex`. Keep the neighboring
-JaitraPlay checkout and the app data folder.
+Disable **JaitraPlay Codex Runner** in Task Scheduler and wait for active jobs
+to finish. Keep the Core task, checkout, app data and identity backups.
+Verify the checkout launcher from a fresh PowerShell session.

@@ -8,7 +8,7 @@ not be deleted."
 - `%LOCALAPPDATA%\JaitraPlay\state\identity\people\jaitra.json`: version 2, model buffalo_l-w600k-r50,
   6 embeddings (512-d), saved 13 Dec 18:35. Stored outside the repo, so code updates don't touch it.
 - `fee735dc-….json` (Gurunath M, father): legacy face-api 128-d descriptor, needs re-enrolling.
-- A copy of both files is in `_codex\backups\identity-2026-12-13\`. Do not modify it.
+- A copy of both files is in `<runner>\backups\identity-2026-12-13\`. Do not modify it.
 - Risk: only embeddings are stored. If the face model ever changes, they become unusable and the child
   has to be enrolled again.
 

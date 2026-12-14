@@ -4,7 +4,7 @@
 Owner's direction: face recognition must be user-friendly, accurate and fast, even if it takes more work.
 Today the UI runs face-api on the tfjs **CPU** backend at 1280 px with a 200 ms sleep, so it is slow and
 jittery, and identity flickers. This card moves "who is this?" to the Python core on the RTX 3050.
-T-003 (app pipeline and UX) builds on this API. First, copy `C:\Guru\Learning\_codex\AGENTS.md` over the
+T-003 (app pipeline and UX) builds on this API. First, copy `<runner>\AGENTS.md` over the
 repo's `AGENTS.md` (the rules changed: the runner now does all git writes).
 
 ## Scope

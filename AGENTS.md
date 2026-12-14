@@ -17,8 +17,8 @@ or logs by default, so your result note is the only thing reviewed. Keep it accu
 4. Run every test command the card lists, and also, unless the card says otherwise:
    `uv run pytest`, `uv run ruff check .`, `uv run mypy apps/core/jaitra_core`, `npm test`, `npm run build`.
    Fix failures you caused. If a failure is pre-existing or environmental, record it, do not hide it.
-5. Leave changes uncommitted. Put any shortcut you create in `C:\Guru\Learning\_codex\outbox\` as a
-   .lnk; the runner copies it to the Desktop. Keep tool installs and caches under `C:\Guru\Learning\_codex\tools\`.
+5. Leave changes uncommitted. Keep checkout shortcuts, portable tools and caches under `.tools\`.
+   Put installer output in `dist-installer\`. Reserve the runner outbox for reports.
 6. Write the result note (format below) to the path given in your instructions.
 
 ## Result note format (30 lines maximum)

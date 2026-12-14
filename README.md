@@ -53,6 +53,6 @@ to replace any old runner-based environment, then use the launcher above.
 
 ## Stop using Codex
 
-Verify a standalone launch first. In Task Scheduler disable **JaitraPlay Codex Runner**.
-Wait for active jobs to finish, save any wanted cards or reports, then delete
-`C:\Guru\Learning\_codex`. Keep the checkout and Windows app data.
+Disable **JaitraPlay Codex Runner** in Task Scheduler and wait for active jobs
+to finish. Keep the Core task, checkout, app data and identity backups.
+Verify the checkout launcher from a fresh PowerShell session.

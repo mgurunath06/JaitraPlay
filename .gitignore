@@ -56,3 +56,20 @@ config.yaml
 
 # Generated local camera runtime/model assets
 apps/ui/public/camera/vendor/
+
+.tools/
+docs/archive/T-026/
+*.onnx
+*.gguf
+*.tflite
+*.task
+*.safetensors
+*.pt
+*.pth
+*.db*
+*.sqlite*
+**/state/
+**/people/
+**/face-album/
+**/face_album/
+**/models/

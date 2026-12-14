@@ -6,7 +6,7 @@ monitor, and the core reports healthy. Smallest changes that achieve this; the f
 (service, desk/room modes, Ubuntu removal) comes in later cards.
 
 ## Scope
-1. Use the T-000 findings in `C:\Guru\Learning\_codex\outbox\T-000-windows-baseline.result.md` if present.
+1. Use the T-000 findings in `<runner>\outbox\T-000-windows-baseline.result.md` if present.
 2. Fix only what blocks start-up on Windows (paths, permissions, config defaults, scripts).
    Keep camera and voice optional and off by default; tap-only play must work.
 3. Add `deploy/windows/start-jaitraplay.ps1` that:

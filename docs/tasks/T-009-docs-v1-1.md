@@ -5,7 +5,7 @@ Use python-docx to edit the three files in `docs/` in place: `JAITRA Play _ MVP 
 Document.docx`, `JAITRA_Play_HLD_v1.0_Complete.docx`, `JAITRA_Play_LLD_v1.0_Complete.docx`. Save as v1.1
 (update titles and version fields; rename the HLD/LLD files to `_v1.1_`). Add a change log table at the top
 of each. Keep the existing styles. Reflect what is actually implemented by T-002 to T-008 (read their
-result notes in `C:\Guru\Learning\_codex\outbox`).
+result notes in `<runner>\outbox`).
 
 ## Required changes
 - **Everywhere:** "TV-based companion / Ubuntu appliance / HDMI / kiosk" becomes a companion on the home

@@ -22,5 +22,5 @@ Owner decision: plain English relations only, no regional names.
    across the repo. Anything left outside the LEGACY/REGIONAL_NAMES migration tables in identity.py and
    its tests → switch to English (voice lines, docs, Hub, greetings, family.py folder hints).
 3. Confirm the live people store migrates cleanly on start (backup first, ids/embeddings unchanged):
-   test against a temp copy of `_codex\backups\identity-2026-12-13\`.
+   test against a temp copy of `<runner>\backups\identity-2026-12-13\`.
 4. Result note: the relation list as shown in Setup, test counts, and the grep result.

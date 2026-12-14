@@ -16,7 +16,7 @@ sandbox, so produce scripts the owner runs once, and make them idempotent.
    itself.
 3. **Launcher polish:** `start-jaitraplay.ps1` shows a small branded splash while it waits, gives a
    friendly error if the core isn't ready within 60 s, and no longer stops an always-on core on exit.
-   Recreate `JAITRA Play.lnk` (icon: the JL logo converted to .ico) in `_codex\outbox`.
+   Recreate `JAITRA Play.lnk` (icon: the JL logo converted to .ico) in `<runner>\outbox`.
 4. **Paths:** runtime data under `%LOCALAPPDATA%\JaitraPlay` (state, logs, models) with a one-time
    migration from `.local/`. Replace POSIX file-mode logic with Windows ACL (owner-only) and fix the
    related test.

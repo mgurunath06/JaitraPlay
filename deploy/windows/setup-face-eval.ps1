@@ -1,9 +1,11 @@
 $ErrorActionPreference = 'Stop'
+. "$PSScriptRoot\require-uv.ps1"
 Push-Location "$PSScriptRoot\..\.."
 try {
     nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader
     if ($LASTEXITCODE) { throw 'NVIDIA driver check failed.' }
-    uv.exe venv --python 3.12 --allow-existing .local/face-eval-venv
+    $basePython = if ($env:UV_PYTHON) { $env:UV_PYTHON } else { '3.12' }
+    uv.exe venv --python $basePython --allow-existing .local/face-eval-venv
     if ($LASTEXITCODE) { throw 'Cannot prepare the evaluation environment.' }
     $python = '.\.local\face-eval-venv\Scripts\python.exe'
     uv.exe pip install --python $python -r deploy/face_eval/requirements-gpu.txt
