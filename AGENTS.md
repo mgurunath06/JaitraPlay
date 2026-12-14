@@ -49,3 +49,9 @@ No pasted logs or code in the note. Full logs stay on the PC.
 - Run the targeted tests first; run the full suite once at the end. Do not paste long logs into your context — grep for failures.
 - Keep reasoning and messages brief; no restating the card. Result note stays within the 30-line format.
 - If a fix fails twice the same way, stop and record it under "Questions for Claude" instead of looping.
+
+## Loco Pilot frame-rate rule (owner, hard)
+- Every LP-* change must keep **60+ fps average and 1% low >= 55 fps** at the PC's native display resolution on every
+  route and camera (cockpit, outside, movie), measured in the real Electron app, plus the route visible within 3 s.
+- Measure before and after, put the table in the result note. If a change breaks this, fix it or revert it in the
+  same card — never ship a regression. Adaptive quality may lower resolution scale/shadows/vegetation, never the physics rate.

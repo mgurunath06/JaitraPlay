@@ -6,6 +6,8 @@ import { Tokens } from './Cab'
 import Drive from './Drive'
 import { Depot } from './Depot'
 import { cue } from './sound'
+import { CameraPanel } from '../camera/CameraPanel'
+import { readSettings } from '../setup/settings'
 import './pilot.css'
 
 const stock = {
@@ -70,14 +72,16 @@ function restore(): Build {
 
 function PilotSetup() {
   const dialog=useRef<HTMLDialogElement>(null)
+  const [open,setOpen]=useState(false)
   const [lean,setLean]=useState(()=>localStorage.getItem('locopilot.lean')==='on')
   return <>
-    <button onClick={()=>dialog.current?.showModal()}>⚙ Setup</button>
-    <dialog ref={dialog}>
+    <button onClick={()=>{dialog.current?.showModal();setOpen(true)}}>⚙ Setup</button>
+    <dialog ref={dialog} onClose={()=>setOpen(false)}>
       <label><input type="checkbox" checked={lean} onChange={e=>{
         localStorage.setItem('locopilot.lean',e.target.checked?'on':'off')
         setLean(e.target.checked)
       }}/> Body lean with camera (beta)</label>
+      {open&&lean&&<CameraPanel settings={readSettings()} simple/>}
       <button onClick={()=>dialog.current?.close()}>Done</button>
     </dialog>
   </>

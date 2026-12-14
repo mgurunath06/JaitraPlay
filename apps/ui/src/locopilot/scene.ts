@@ -74,7 +74,7 @@ export function grain(amount: number) {
   return map
 }
 
-export function buildScene(train: Train, replayTracks=0) {
+export function buildScene(train: Train, replayTracks=0, streaming=false) {
   const scene = new T.Scene(), at = alignment(train)
   const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet)
   const sand = !train.route[0].electrified
@@ -117,14 +117,14 @@ export function buildScene(train: Train, replayTracks=0) {
   blades.computeVertexNormals()
   const grass=0x758336
   paint(grass).side=T.DoubleSide
-  const chunks: {x:number,group:T.Group}[] = []
+  const chunks = new Map<number,T.Group>()
   const platform=Math.round(train.length/5)*5
   const temp = new T.Object3D()
-  for(let base=-800;base<train.length+600;base+=200) {
+  function buildChunk(base:number) {
     const group = new T.Group()
     const trees:T.Matrix4[]=[],bushes:T.Matrix4[]=[],fallback:T.InstancedMesh[]=[]
     plants.push({group,trees,bushes,fallback})
-    chunks.push({x:base+100,group})
+    chunks.set(base,group)
     scene.add(group)
     // Sample a continuous height field in track coordinates at shared chunk edges.
     for(const side of [-1,1]) {
@@ -380,7 +380,10 @@ export function buildScene(train: Train, replayTracks=0) {
       mesh.receiveShadow = true
       group.add(mesh)
     }
+    if(streaming) freezeChunk(group)
+    return group
   }
+  if(!streaming) for(let base=-800;base<train.length+600;base+=200) buildChunk(base)
 
   const services=traffic(place,0).map(({kind,lane,rear,direction})=>{
     const engine=kind==='local'?'VB8':kind==='goods'?'WAG9':elevated?'E5':sand?'WDP4D':'WAP7'
@@ -429,8 +432,18 @@ export function buildScene(train: Train, replayTracks=0) {
   const rain=new T.LineSegments(rainGeometry,new T.LineBasicMaterial({color:0xe1f4ff,transparent:true,opacity:.36}))
   scene.add(rain)
   let selected=-1, cutTime=0, post=0
-  function showChunks(focus:number,quality:number) {
-    for(const chunk of chunks) chunk.group.visible=Math.abs(chunk.x-focus)<850-quality*135
+  function showChunks(focus:number,quality:number,budget=0) {
+    const range=850-quality*135
+    const nearest=Math.floor(focus/200)*200
+    if(streaming) {
+      const candidates=[]
+      for(let base=Math.max(-800,nearest-800);base<train.length+600&&base<=nearest+800;base+=200) {
+        if(!chunks.has(base)&&Math.abs(base+100-focus)<range) candidates.push(base)
+      }
+      candidates.sort((a,b)=>Math.abs(a+100-focus)-Math.abs(b+100-focus))
+      for(const base of candidates.slice(0,budget)) buildChunk(base)
+    }
+    for(const [base,group] of chunks) group.visible=Math.abs(base+100-focus)<range
   }
   let paired=0, detached=0, tail=0
   const positions=new Float64Array(count+2)
@@ -439,18 +452,19 @@ export function buildScene(train: Train, replayTracks=0) {
   const roll=new T.Quaternion(),axis=new T.Vector3(0,0,1)
   let currentMid=0
   const bogie=(offset:number)=>at(currentMid+offset,truckPose)
+  function freezeChunk(group:T.Group) {
+    group.updateMatrixWorld(true)
+    group.traverse(object=>{
+      object.matrixAutoUpdate=false
+      object.matrixWorldAutoUpdate=false
+    })
+  }
   function prepare() {
-    for(const {group} of chunks) {
-      group.updateMatrixWorld(true)
-      group.traverse(object=>{
-        object.matrixAutoUpdate=false
-        object.matrixWorldAutoUpdate=false
-      })
-    }
+    for(const group of chunks.values()) freezeChunk(group)
     stock.prepare()
     for(const service of services) service.model.prepare()
   }
-  function update(a:Frame,b:Frame,t:number,u:Input,time:number,lean:number,quality=0) {
+  function update(a:Frame,b:Frame,t:number,u:Input,time:number,lean:number,quality=0,preview=false) {
     for(let i=0;i<b.x.length;i++) positions[i]=T.MathUtils.lerp(a.x[i]??b.x[i],b.x[i],t)
     const x=positions[0]
     if(b.x.length>count) {
@@ -503,10 +517,10 @@ export function buildScene(train: Train, replayTracks=0) {
       side=62
       height=Math.max(85,length*.65)
     }
-    showChunks((eye+target)/2,quality)
+    showChunks((eye+target)/2,quality,preview&&chunks.size===0?2:1)
     const anchor=at(eye,anchorPose)
     camera.position.set(side+lean*(cab?.65:2),height,0).applyQuaternion(anchor.q).add(anchor.p)
-    showValley(camera.position)
+    showValley(camera.position,2,quality>=2)
     const aim=at(target,anchorPose).p
     aim.y+=cab?2.6:2
     camera.lookAt(aim)
@@ -546,7 +560,7 @@ export function buildScene(train: Train, replayTracks=0) {
       if(distance>570) continue
       if(s.radius) q.multiply(roll.setFromAxisAngle(axis,Math.sin(time*3+i)*.016*b.speed/45))
       const spacing=i+1<b.x.length?positions[i]-positions[i+1]:undefined
-      stock.car(i,p,q,detail(distance,quality),bogie,b.forces[i],spacing)
+      stock.car(i,p,q,preview?2:detail(distance,quality),bogie,b.forces[i],spacing)
       if(!i) {
         head.position.set(0,0,-11.77).applyQuaternion(q).add(p)
         head.quaternion.copy(q)
@@ -564,5 +578,5 @@ export function buildScene(train: Train, replayTracks=0) {
     rain.position.copy(camera.position)
     rain.position.y-=time*16%6
   }
-  return {scene,camera,showValley,prepare,update,showChunks,at,plants,stock,paints:materials,materials:[...materials.values(),...stock.materials],coast}
+  return {scene,camera,showValley,prepare,update,showChunks,at,plants,stock,paint,materials,coast}
 }

@@ -1,79 +1,96 @@
 import * as T from 'three'
 
-type Tile={x:number,z:number,arrays:[Float32Array,Float32Array,Float32Array,Uint16Array],split:number}
-const range=3400
-const detail=1500
-
-export function valley(scene:T.Scene,place:string) {
-  const tiles:T.Mesh<T.BufferGeometry,T.MeshStandardMaterial>[]=[]
-  const pending:typeof tiles=[]
-  let uploaded=0
-  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
-  const worker=typeof Worker==='undefined'?null:new Worker(new URL('./valley.worker.ts',import.meta.url),{type:'module'})
-  let finish:()=>void
-  const ready=new Promise<void>(resolve=>{finish=resolve})
-  // This hidden mesh gives compileAsync the same material and vertex attributes
-  // even before the worker has delivered a tile.
-  const prototype=new T.Mesh(new T.BufferGeometry(),material)
-  prototype.geometry.setAttribute('color',new T.BufferAttribute(new Float32Array(0),3))
-  prototype.visible=false
-  scene.add(prototype)
-  if(worker) {
-    worker.onmessage=({data}:MessageEvent<Tile[]|null>)=>{
-      if(!data) {
-        worker.terminate()
-        finish()
-        return
-      }
-      for(const {x,z,arrays,split} of data) {
-        const geometry=new T.BufferGeometry()
-        geometry.setAttribute('position',new T.BufferAttribute(arrays[0],3))
-        geometry.setAttribute('color',new T.BufferAttribute(arrays[1],3))
-        geometry.setAttribute('normal',new T.BufferAttribute(arrays[2],3))
-        geometry.setIndex(new T.BufferAttribute(arrays[3],1))
-        geometry.userData.split=split
-        const tile=new T.Mesh(geometry,material)
-        tile.position.set(x,0,z)
-        tile.updateMatrix()
-        tile.matrixAutoUpdate=false
-        pending.push(tile)
-      }
-    }
-    worker.onerror=()=>{worker.terminate();finish()}
-    worker.postMessage(place)
-  } else finish!()
-  function show(eye:T.Vector3,budget=2) {
-    while(uploaded<tiles.length) tiles[uploaded++].frustumCulled=true
-    // Admit the nearest meshes first. Both LODs share one index upload.
-    for(;budget>0;budget--) {
-      let best=-1,distance=range**2
-      for(let i=0;i<pending.length;i++) {
-        const d=pending[i].position.distanceToSquared(eye)
-        if(d<distance) {best=i;distance=d}
-      }
-      if(best<0) break
-      const tile=pending[best]
-      pending[best]=pending[pending.length-1]
-      pending.pop()
-      tile.frustumCulled=false
-      tiles.push(tile)
-      scene.add(tile)
-    }
-    for(const tile of tiles) {
-      const distance=tile.position.distanceToSquared(eye)
-      tile.visible=distance<range**2
-      const {geometry}=tile
-      const split=geometry.userData.split
-      const start=distance<detail**2?0:split
-      geometry.setDrawRange(start,start===0?split:geometry.index!.count-split)
+const range=3400, detail=1500, side=17, vertices=side**2
+const indices:number[]=[]
+for(const step of [1,4]) for(let z=0;z<16;z+=step) for(let x=0;x<16;x+=step) {
+  const a=z*side+x, b=a+step, d=a+step*side, c=d+step
+  if(step===1 || (x>0&&z>0&&x+step<16&&z+step<16)) indices.push(a,b,c,a,c,d)
+  else {
+    const center=(a+c)/2
+    for(const [start,end,edge] of [[a,b,z===0],[b,c,x+step===16],[c,d,z+step===16],[d,a,x===0]] as const) {
+      const count=edge?step:1, stride=(end-start)/count
+      for(let n=0;n<count;n++) indices.push(center,start+n*stride,start+(n+1)*stride)
     }
   }
-  show.ready=ready
+}
+const split=16*16*6
+type Tile={i:number,x:number,z:number,last:number,mesh?:T.Mesh}
+
+export function valley(scene:T.Scene,place:string) {
+  const tiles:Tile[]=[]
+  const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
+  const request=new AbortController()
+  let data:DataView|undefined
+  let started=false
+  const station=['Plains','Igatpuri','Konkan','Desert','Speed track','Ahmedabad'].includes(place)?place:'Plains'
+  function start() {
+    if(started || typeof document==='undefined') return
+    started=true
+    const file='terrain-'+station.toLowerCase().replaceAll(' ','-')+'.bin'
+    void fetch('./locopilot/'+file,{signal:request.signal}).then(response=>{
+      if(!response.ok) throw Error(file)
+      return response.arrayBuffer()
+    }).then(buffer=>{
+      if(request.signal.aborted) return
+      const view=new DataView(buffer)
+      const columns=view.getUint16(0,true), intervals=view.getUint16(2,true),rows=Math.ceil(intervals/16)
+      if(buffer.byteLength!==4+columns*rows*vertices*8) throw Error(file)
+      data=view
+      for(let j=0;j<rows;j++) for(let i=0;i<columns;i++) {
+        tiles.push({i:j*columns+i,x:i*800-2800,z:3600-j*800,last:Math.min(16,intervals-j*16)})
+      }
+      performance.mark('locopilot:terrain-loaded')
+    }).catch(error=>{
+      if(!request.signal.aborted) console.warn('Loco Pilot terrain unavailable',error)
+    })
+  }
+  function mesh(tile:Tile,source:DataView) {
+    const positions=new Float32Array(vertices*3),colors=new Float32Array(vertices*3),normals=new Int8Array(vertices*3)
+    const color=new T.Color()
+    let offset=4+tile.i*vertices*8
+    for(let z=0;z<side;z++) for(let x=0;x<side;x++) {
+      const index=3*(z*side+x)
+      positions.set([x*50-400,source.getInt16(offset,true),400-Math.min(z,tile.last)*50],index)
+      color.setRGB(source.getUint8(offset+2)/255,source.getUint8(offset+3)/255,source.getUint8(offset+4)/255,T.SRGBColorSpace)
+      colors.set([color.r,color.g,color.b],index)
+      for(let axis=0;axis<3;axis++) normals[index+axis]=source.getInt8(offset+5+axis)
+      offset+=8
+    }
+    const geometry=new T.BufferGeometry()
+    geometry.setAttribute('position',new T.BufferAttribute(positions,3))
+    geometry.setAttribute('color',new T.BufferAttribute(colors,3))
+    geometry.setAttribute('normal',new T.BufferAttribute(normals,3,true))
+    geometry.setIndex(new T.Uint16BufferAttribute(indices,1))
+    const object=new T.Mesh(geometry,material)
+    object.position.set(tile.x,0,tile.z)
+    object.updateMatrix()
+    object.matrixAutoUpdate=false
+    scene.add(object)
+    return object
+  }
+  function show(eye:T.Vector3,budget=2,low=false) {
+    if(!budget) return
+    start()
+    if(!data) return
+    const candidates:{tile:Tile,distance:number}[]=[]
+    for(const tile of tiles) {
+      const distance=(tile.x-eye.x)**2+(tile.z-eye.z)**2
+      if(tile.mesh) {
+        tile.mesh.visible=distance<range**2
+        const near=!low&&distance<detail**2
+        tile.mesh.geometry.setDrawRange(near?0:split,near?split:indices.length-split)
+      } else if(distance<range**2) candidates.push({tile,distance})
+    }
+    candidates.sort((a,b)=>a.distance-b.distance)
+    for(const {tile,distance} of candidates.slice(0,budget)) {
+      tile.mesh=mesh(tile,data)
+      const near=!low&&distance<detail**2
+      tile.mesh.geometry.setDrawRange(near?0:split,near?split:indices.length-split)
+    }
+  }
   show.dispose=()=>{
-    worker?.terminate()
-    finish()
-    for(const tile of pending) tile.geometry.dispose()
-    pending.length=0
+    request.abort()
+    material.dispose()
   }
   return show
 }

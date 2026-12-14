@@ -13,7 +13,7 @@
     "lint": "eslint apps/ui --max-warnings=0",
     "setup:camera": "node deploy/scripts/setup-camera.mjs",
     "predev": "npm run setup:camera",
-    "prebuild": "npm run setup:camera"
+    "prebuild": "npm run setup:camera && node tools/locopilot-terrain.mjs"
   },
   "dependencies": {
     "@mediapipe/tasks-vision": "1.0.1",

@@ -7,6 +7,7 @@ vi.mock('../components/mimo', () => ({ speakMimo: vi.fn() }))
 afterEach(() => {
   cleanup()
   localStorage.removeItem('locopilot.yard')
+  localStorage.removeItem('locopilot.lean')
 })
 function tap(name: RegExp) {
   fireEvent.click(screen.getByRole('button', { name }))
@@ -95,5 +96,20 @@ it('uses pictures instead of charts in the yard and every driving view',()=>{
       expect(document.querySelector(charts)).toBeNull()
       expect(!!screen.queryByLabelText('Driving desk')).toBe(name.source==='Cockpit')
     }
+  } finally { context.mockRestore() }
+})
+
+it('keeps the camera test off Drive even when the Setup beta is enabled',()=>{
+  localStorage.setItem('locopilot.lean','on')
+  const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null)
+  try {
+    yard()
+    tap(/^Drive$/)
+    expect(screen.getByRole('button',{name:'Outside'})).toBeVisible()
+    expect(screen.getByRole('button',{name:'Movie'})).toBeVisible()
+    expect(screen.getByText('km/h',{exact:true})).toBeVisible()
+    expect(screen.queryByRole('button',{name:'Test camera'})).toBeNull()
+    expect(screen.queryByText('Camera off')).toBeNull()
+    expect(document.querySelector('.lp-drive video')).toBeNull()
   } finally { context.mockRestore() }
 })

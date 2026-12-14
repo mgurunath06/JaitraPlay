@@ -1,27 +1,49 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
-import { DRACOLoader } from 'three/examples/jsm/loaders/DRACOLoader.js'
+import { CachedDracoLoader } from './decoded'
 import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
-import { KTX2Loader } from 'three/examples/jsm/loaders/KTX2Loader.js'
 import dracoJS from 'three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url'
 import dracoWasm from 'three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url'
-import basisJS from 'three/examples/jsm/libs/basis/basis_transcoder.js?url'
-import basisWasm from 'three/examples/jsm/libs/basis/basis_transcoder.wasm?url'
 import type { buildScene } from './scene'
 
 const root='./locopilot/'
 const binaries:Record<string,string>={
   'draco_wasm_wrapper.js':dracoJS,'draco_decoder.wasm':dracoWasm,
-  'basis_transcoder.js':basisJS,'basis_transcoder.wasm':basisWasm,
 }
 
-export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildScene>,sky:T.Object3D) {
+async function grime(signal:AbortSignal) {
+  const response=await fetch(root+'grime-r8.bin',{signal})
+  if(!response.ok) throw Error('Could not load locomotive roughness')
+  const data=new Uint8Array(await response.arrayBuffer())
+  const view=new DataView(data.buffer)
+  const width=view.getUint16(0,true), height=view.getUint16(2,true)
+  const mips:{data:Uint8Array,width:number,height:number}[]=[]
+  let offset=4
+  for(let w=width,h=height;offset<data.length;w=Math.max(1,w>>1),h=Math.max(1,h>>1)) {
+    const size=w*h
+    if(offset+size>data.length) throw Error('Invalid locomotive roughness mip')
+    const pixels=new Uint8Array(size*2)
+    for(let i=0;i<size;i++) pixels[i*2+1]=data[offset+i]
+    mips.push({width:w,height:h,data:pixels})
+    offset+=size
+  }
+  const texture=new T.DataTexture(mips[0].data,width,height,T.RGFormat)
+  texture.mipmaps=mips as unknown as typeof texture.mipmaps
+  texture.minFilter=T.LinearMipmapLinearFilter
+  texture.magFilter=T.LinearFilter
+  texture.needsUpdate=true
+  return texture
+}
+
+export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildScene>,sky:T.Object3D,setupShadow:(m:T.Material)=>void) {
   const manager=new T.LoadingManager().setURLModifier(url=>binaries[url]??url)
-  const draco=new DRACOLoader(manager).setWorkerLimit(2)
+  const draco=new CachedDracoLoader(manager).setWorkerLimit(2)
   const models=new GLTFLoader(manager).setDRACOLoader(draco)
-  const ktx=new KTX2Loader(manager).detectSupport(renderer)
+  const request=new AbortController()
   const loader=new T.TextureLoader()
-  const {scene,paints,stock,plants}=world
+  const {scene,stock,plants}=world
+  const upgrades:(()=>void)[]=[]
+  const plantUpdates:(()=>void)[]=[]
   let closed=false
   const resources=new Set<T.Texture|T.BufferGeometry|T.Material>()
   function own<R extends T.Texture|T.BufferGeometry|T.Material>(item:R) {
@@ -41,19 +63,21 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
     return sets.get(name)!
   }
   async function paint(color:number,name:string,repeat:number,terrain=false) {
-    const m=paints.get(color)
-    if(!m) return
+    const m=world.paint(color)
+    setupShadow(m)
     const maps=(await surface(name)).map(t=>{
       const copy=own(t.clone())
       copy.repeat.set(repeat,terrain?repeat:1)
       return copy
     })
     if(closed) return
-    ;[m.map,m.normalMap,m.roughnessMap]=maps
-    m.bumpMap=null
-    if(name!=='brown_mud') m.color.setScalar(terrain?1.18:.96)
-    m.roughness=.93
-    m.needsUpdate=true
+    upgrades.push(()=>{
+      ;[m.map,m.normalMap,m.roughnessMap]=maps
+      m.bumpMap=null
+      if(name!=='brown_mud') m.color.setScalar(terrain?1.18:.96)
+      m.roughness=.93
+      m.needsUpdate=true
+    })
     if(!terrain) return
     const [soil,normal]=await surface('brown_mud')
     const shadow=m.onBeforeCompile
@@ -73,8 +97,7 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
     m.needsUpdate=true
   }
   async function rockFaces() {
-    const m=paints.get(0x484748)
-    if(!m) return
+    const m=world.paint(0x484748)
     await paint(0x484748,'rock_face',2)
     const [cliff,wall]=await Promise.all(['rock_face_03','rock_wall_02'].map(async name=>{
       const map=own(await loader.loadAsync(root+name+'_Diffuse.jpg'))
@@ -170,9 +193,14 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
     const card=own(new T.PlaneGeometry(2,1).translate(0,.5,0))
     const leaves=own(new T.MeshBasicMaterial({map:target.texture,side:T.DoubleSide,alphaTest:.36}))
     const cross=new T.Matrix4().makeRotationY(Math.PI/2)
-    for(const {group,trees,bushes,fallback} of plants) {
+    const planted=new Set<T.Group>()
+    plantUpdates.push(()=>{
+      const chunk=plants.find(({group})=>group.visible&&!planted.has(group))
+      if(!chunk) return
+      const {group,trees,bushes,fallback}=chunk
+      planted.add(group)
       const list=bush?bushes:trees
-      if(!list.length) continue
+      if(!list.length) return
       const lod=new T.LOD(),near=new T.Group()
       const center=new T.Vector3().setFromMatrixPosition(list[list.length>>1])
       lod.position.copy(center)
@@ -193,26 +221,33 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
       lod.addLevel(far,bush?165:275,.1)
       group.add(lod)
       if(!bush) fallback.forEach(mesh=>mesh.visible=false)
-    }
+    })
   }
   const ready=Promise.allSettled([
     new HDRLoader().loadAsync(root+'kloofendal_38d_partly_cloudy.hdr').then(map=>{
       own(map)
       if(closed) return
-      map.mapping=T.EquirectangularReflectionMapping
-      scene.background=scene.environment=map
-      scene.backgroundIntensity=world.coast?.48:.76
-      sky.visible=false
+      upgrades.push(()=>{
+        map.mapping=T.EquirectangularReflectionMapping
+        scene.background=scene.environment=map
+        scene.backgroundIntensity=world.coast?.48:.76
+        sky.visible=false
+      })
     }),
-    loadModel('fleet').then(model=>{if(!closed) stock.install(model)}),
-    Promise.all([ktx.loadAsync(root+'grime.ktx2'),surface('rust_coarse_01')]).then(([map,rust])=>{
-      own(map)
+    loadModel('fleet').then(model=>{
+      if(!closed) upgrades.push(()=>stock.install(model))
+      performance.mark('locopilot:fleet-decoded')
+    }),
+    Promise.all([grime(request.signal).then(own),surface('rust_coarse_01')]).then(([map,rust])=>{
       if(closed) return
-      const m=stock.materials[0]
-      m.roughnessMap=map
-      m.normalMap=rust[1]
-      m.normalScale.setScalar(.12)
-      m.needsUpdate=true
+      performance.mark('locopilot:roughness-loaded')
+      upgrades.push(()=>{
+        const m=stock.materials[0]
+        m.roughnessMap=map
+        m.normalMap=rust[1]
+        m.normalScale.setScalar(.12)
+        m.needsUpdate=true
+      })
     }),
     plant('tree_small_02',false),plant('wild_rooibos_bush',true),
     paint(0x817970,'gravel',2),paint(0xb5aa97,'concrete_floor',2),
@@ -221,13 +256,18 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
     paint(0x879a40,'grass_ground',42,true),paint(0x586a36,'grass_ground',42,true),
     paint(0x79883e,'grass_ground',4),paint(0xe8b06a,'brown_mud',36),
   ]).then(results=>{
-    for(const result of results) if(result.status==='rejected') console.warn('Loco Pilot asset unavailable',result.reason)
-    if(!closed) for(const item of resources) if(item instanceof T.Texture) renderer.initTexture(item)
+    if(!closed) {
+      for(const result of results) if(result.status==='rejected') console.warn('Loco Pilot asset unavailable',result.reason)
+      performance.mark('locopilot:scenery-loaded')
+    }
     draco.dispose()
-    ktx.dispose()
   })
-  return {ready,wind,dispose(){
+  return {ready,wind,update(){
+    upgrades.shift()?.()
+    for(const update of plantUpdates) update()
+  },dispose(){
     closed=true
+    request.abort()
     resources.forEach(item=>item.dispose())
     portraits.forEach(target=>target.dispose())
     resources.clear()

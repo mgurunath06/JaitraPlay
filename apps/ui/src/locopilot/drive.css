@@ -10,15 +10,27 @@
 .lp-speed { border: .1em solid #5ee7d1; border-radius:50%; text-align:center; width:2.5em; padding:.35em 0; font-size:2.5em }
 .lp-speed small { font-size:.3em }
 .lp-drive input { display:block; width:14vw; height:2em; accent-color:#ffbc29 }
-.lp-drive aside { position:absolute; top:16%; right:2%; width:22vw }
 .lp-drive > header strong { text-align:center; color:#ffdd80 }
+.lp-drive > header,.lp-drive > footer,.lp-dashboard { position:relative; z-index:1 }
+.lp-loading {
+  position:absolute; inset:0; pointer-events:none; display:grid; place-content:center; justify-items:center;
+  gap:.55em; background:linear-gradient(#193e59,#10283d);
+}
+.lp-loading progress { width:100%; accent-color:#ffbd42 }
+.lp-loading-platform {
+  width:min(65vw,24em); height:4em; overflow:hidden; display:flex; align-items:flex-end;
+  border-bottom:.26em solid #98aeba; background:linear-gradient(transparent 20%,#405a6a 20% 88%,#ead19c 88%);
+}
+.lp-loading-platform span { font-size:2.8em; margin-left:65%; animation:lp-arrive 1.35s ease-out both }
+@keyframes lp-arrive { from { transform:translateX(140%); margin-left:100% } }
+@media (prefers-reduced-motion:reduce) { .lp-loading-platform span { animation:none } }
 
 .lp-rush { position:absolute; inset:0; pointer-events:none; z-index:-1;
   background:repeating-conic-gradient(transparent 0deg 4deg,#fff 4.1deg,transparent 4.25deg 11deg);
   mask-image:radial-gradient(ellipse,transparent 57%,black); filter:blur(1px) }
 @media (prefers-reduced-motion: reduce) { .lp-rush { display:none } }
 
-.lp-cameras { display:flex; gap:.45em }
+.lp-cameras { display:flex; flex:none; gap:.45em }
 .lp-cameras button { padding:.15em .4em; font-size:.8em }
 .lp-cameras svg { display:block; width:5em; border-radius:.45em }
 .lp-hill { width:13vw; overflow:hidden; border-radius:.65em; border-bottom:.3em solid #72a951 }

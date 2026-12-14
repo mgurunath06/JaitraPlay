@@ -1,0 +1,57 @@
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { afterEach, expect, it, vi } from 'vitest'
+import Drive from './Drive'
+import { yardRoutes, type Config } from './data'
+import { Run, type Input } from './run'
+import { Train } from './physics'
+import type { buildScene } from './scene'
+
+vi.mock('three',async importOriginal=>({
+  ...await importOriginal<typeof import('three')>(),
+  WebGLRenderer: class {},
+}))
+vi.mock('./render',async importOriginal=>({
+  ...await importOriginal<typeof import('./render')>(),
+  pipeline: (_renderer:unknown,world:ReturnType<typeof buildScene>)=>({
+    draw:()=>world.plants.length>=2&&world.scene.children.some(object=>object.type==='Mesh'||object.type==='InstancedMesh'),
+    startDetails:vi.fn(),
+    dispose:()=>world.showValley.dispose(),
+  }),
+}))
+vi.mock('./sound',()=>({runningSound:()=>null,cue:vi.fn()}))
+vi.mock('../components/mimo',()=>({speakMimo:vi.fn()}))
+
+afterEach(()=>{
+  cleanup()
+  vi.restoreAllMocks()
+  vi.unstubAllGlobals()
+})
+
+it.each(Object.entries(yardRoutes))('renders %s and accepts driving input within the headless budget',async (place,route)=>{
+  const inputs:Input[]=[]
+  class PhysicsWorker {
+    onmessage?: (event:MessageEvent)=>void
+    run?: Run
+    postMessage({config,input}:{config?:Config,input:Input}) {
+      if(config) this.run=new Run(config)
+      inputs.push(input)
+      this.run?.change(input)
+      queueMicrotask(()=>this.onmessage?.({data:this.run?.frame()} as MessageEvent))
+    }
+    terminate() { this.onmessage=undefined }
+  }
+  vi.stubGlobal('Worker',PhysicsWorker)
+  vi.stubGlobal('ResizeObserver',class {observe(){} disconnect(){}})
+  vi.stubGlobal('fetch',vi.fn(()=>new Promise(()=>{})))
+  vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({fillRect(){},fillText(){}} as unknown as ReturnType<HTMLCanvasElement['getContext']>)
+  const engine=place==='hsr'?'E5':place==='desert'?'WDP4D':'WAP7'
+  const train=new Train({engine,route,coaches:engine==='E5'?[]:['chair','slr']})
+  const budget=process.env.CI?3000:1500
+  const start=performance.now()
+  render(<Drive train={train} exit={vi.fn()} choose={vi.fn()}/>)
+  expect(screen.getByRole('progressbar')).toBeVisible()
+  await waitFor(()=>expect(screen.queryByRole('progressbar')).toBeNull(),{timeout:budget})
+  fireEvent.click(screen.getByRole('button',{name:/Guard/}))
+  expect(inputs.at(-1)?.flag).toBe(true)
+  expect(performance.now()-start).toBeLessThanOrEqual(budget)
+})

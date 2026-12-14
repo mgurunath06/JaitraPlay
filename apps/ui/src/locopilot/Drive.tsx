@@ -2,8 +2,6 @@ import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
 import { pipeline, Quality } from './render'
 import { cue, runningSound } from './sound'
-import { CameraPanel } from '../camera/CameraPanel'
-import { readSettings } from '../setup/settings'
 import { speakMimo } from '../components/mimo'
 import { Train } from './physics'
 import { initialInput, Run, type Frame, type Input } from './run'
@@ -36,9 +34,8 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
   const [u,set]=useState(defaults)
   const current=useRef(u)
   const [f,show]=useState(()=>new Run(train.config).frame())
-  const [beta]=useState(()=>localStorage.getItem('locopilot.lean')==='on')
   const [notice,report]=useState('')
-  const lean=useRef(0)
+  const [progress,setProgress]=useState(0)
   function change(delta:Partial<Input>) {
     const input={...current.current,...delta}
     current.current=input
@@ -54,22 +51,37 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
       report('Driving needs WebGL 2. Please enable graphics acceleration.')
       return
     }
-    const world=buildScene(train)
-    const graphics=pipeline(new T.WebGLRenderer({canvas:el}),world)
-    const quality=new Quality()
+    const started=performance.now()
+    performance.mark('locopilot:drive-start',{startTime:started})
+    let graphics:ReturnType<typeof pipeline>|undefined
+    let world:ReturnType<typeof buildScene>|undefined
+    const quality=new Quality(el.clientWidth>=2400?1:0)
     const audio=runningSound(train.config.engine,train.length)
     const w=new Worker(new URL('./drive.worker.ts',import.meta.url),{type:'module'})
-    let closed=false
-    report('Preparing the route…')
     let a=new Run(train.config).frame(), b=a, last=performance.now(), lastHud=0
     let clunk=0, lastWarning=-10
+    let playing=false, painted=false, running=false, details=false
+    let animation=0, launchTimer=0, detailTimer=0
+    function ready() {
+      if(!painted||!running||playing) return
+      playing=true
+      performance.measure('locopilot:drive-ready',{start:started,end:performance.now()})
+      setProgress(2)
+      detailTimer=window.setTimeout(()=>{details=true;graphics?.startDetails()},750)
+    }
     let width=el.clientWidth,height=el.clientHeight
     const resize=new ResizeObserver(([entry])=>{
       width=Math.round(entry.contentRect.width)
       height=Math.round(entry.contentRect.height)
     })
     resize.observe(el)
+    w.onerror=()=>report('Could not start the train. Please return to the yard.')
     w.onmessage=({data}:MessageEvent<Frame & {trace:Trip['trace']}>)=>{
+      if(!running) {
+        running=true
+        performance.mark('locopilot:physics-first')
+        ready()
+      }
       a=b
       b=data
       if(b.warning && b.warning!==a.warning && b.seconds-lastWarning>8) {
@@ -94,20 +106,22 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
       }
     }
     function draw(time:number) {
-      const level=quality.sample(time)
-      world.update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,lean.current,level)
-      graphics.draw(width,height,level,time)
+      const level=details?quality.sample(time):2
+      world ??= buildScene(train,0,true)
+      graphics ??= pipeline(new T.WebGLRenderer({canvas:el}),world)
+      world.update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,0,level,!details)
+      if(graphics.draw(width,height,level,time)&&!painted) {
+        painted=true
+        performance.mark('locopilot:first-frame')
+        if(!running) setProgress(1)
+        ready()
+      }
       animation=requestAnimationFrame(draw)
     }
-    let animation=0
-    world.update(a,b,0,current.current,performance.now()/1000,lean.current)
-    graphics.ready.then(()=>{
-      if(closed) return
-      worker.current=w
-      w.postMessage({config:train.config,input:current.current})
-      report('')
-      animation=requestAnimationFrame(draw)
-    }).catch(()=>{if(!closed) report('Could not prepare the route. Please return to the yard.')})
+    worker.current=w
+    w.postMessage({config:train.config,input:current.current})
+    // Allow the loading card to paint without waiting on two compositor frames.
+    launchTimer=window.setTimeout(()=>draw(performance.now()),32)
     function key(e:KeyboardEvent) {
       const v=current.current
       const actions:Record<string,Partial<Input>>={
@@ -124,13 +138,14 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     return ()=>{
       window.removeEventListener('keydown',key)
       clearTimeout(clunk)
-      closed=true
+      clearTimeout(launchTimer)
+      clearTimeout(detailTimer)
       resize.disconnect()
       w.terminate()
       worker.current=null
       cancelAnimationFrame(animation)
       audio?.close()
-      graphics.dispose()
+      graphics?.dispose()
     }
   },[train,arrive])
   const grade=train.route[f.segment].grade
@@ -146,23 +161,24 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
       {train.route.at(-1)?.station==='Igatpuri' && ' · © OpenStreetMap contributors · ODbL'}
     </small>
     <div className="lp-rush" style={{opacity:Math.min(.32,Math.max(0,(f.speed-110)/600))}}/>
+    {progress<2&&!notice&&<div className="lp-loading" role="status">
+      <div className="lp-loading-platform" aria-hidden="true"><span>🚂</span></div>
+      <span>{progress?'Starting the train…':'Preparing the route…'}</span>
+      <progress aria-label="Route loading progress" max={2} value={progress}/>
+    </div>}
     <header>
       <button onClick={exit}>← Yard</button>
       <button aria-pressed={u.auto} onClick={()=>change({auto:!u.auto})}>{u.auto?'Auto':'Levers'} · A</button>
       <strong>{f.warning||notice||(f.record?'🏁 Arrived!':!u.flag?'Wave the green flag!':distance+' m · '+train.route.at(-1)?.station)}</strong>
       <Cameras selected={u.camera} change={camera=>change({camera})}/>
     </header>
-    {beta&&<aside><CameraPanel settings={readSettings()} simple onPoses={poses=>{
-      const p=poses[0]
-      lean.current=p?.[24]?T.MathUtils.clamp((p[23].x+p[24].x-p[11].x-p[12].x)*4,-1,1):0
-    }}/></aside>}
     {cab&&<Cab speed={f.speed} notch={u.auto?f.notch:u.notch} brake={u.brake} wet={!!train.route[f.segment].wet}
       horn={()=>change({horn:u.horn+1})}/>}
     <div className="lp-dashboard">
       <div className="lp-speed">{Math.round(f.speed)}<small>km/h</small></div>
-      <div className="lp-hill" style={{rotate:Math.atan(grade*6)+'rad'}}>
+      {progress===2&&<div className="lp-hill" style={{rotate:Math.atan(grade*6)+'rad'}}>
         <Depot engine={engine} second={second} middle={middle} cars={coaches} complete/>
-      </div>
+      </div>}
       <Tokens pull={f.pull} load={heavy}/>
       <div><big aria-label={f.slip?'Slip':'Grip'}>{f.slip?'🟠':'🟢'}</big>{f.slip?'Slip':'Grip'}</div>
       <div><big aria-label={'Next signal '+f.aspect}>{signal}</big>{train.route[f.segment].limit} km/h</div>
