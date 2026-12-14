@@ -1,7 +1,6 @@
 import * as T from 'three'
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js'
 import { CachedDracoLoader } from './decoded'
-import { HDRLoader } from 'three/examples/jsm/loaders/HDRLoader.js'
 import dracoJS from 'three/examples/jsm/libs/draco/gltf/draco_wasm_wrapper.js?url'
 import dracoWasm from 'three/examples/jsm/libs/draco/gltf/draco_decoder.wasm?url'
 import type { buildScene } from './scene'
@@ -9,6 +8,35 @@ import type { buildScene } from './scene'
 const root='./locopilot/'
 const binaries:Record<string,string>={
   'draco_wasm_wrapper.js':dracoJS,'draco_decoder.wasm':dracoWasm,
+}
+export const environmentSize={width:768,height:1024}
+
+async function unpack(name:string,signal:AbortSignal) {
+  const response=await fetch(root+name,{signal})
+  if(!response.ok||!response.body) throw Error('Could not load '+name)
+  return new Response(response.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
+async function loadEnvironment(signal:AbortSignal) {
+  // Three r180's 256px-face CubeUV PMREM, baked from the adjacent 1024px HDR.
+  const data=new Uint16Array(await unpack('kloofendal_38d_partly_cloudy.pmrem.gz',signal))
+  const {width,height}=environmentSize
+  if(data[0]!==width||data[1]!==height||data.length!==2+width*height*4) throw Error('Invalid HDR environment')
+  const texture=new T.DataTexture(data.subarray(2),width,height,T.RGBAFormat,T.HalfFloatType)
+  texture.mapping=T.CubeUVReflectionMapping
+  texture.minFilter=texture.magFilter=T.LinearFilter
+  texture.colorSpace=T.LinearSRGBColorSpace
+  texture.needsUpdate=true
+  return texture
+}
+
+async function loadPortrait(name:string,signal:AbortSignal) {
+  const data=new Uint8Array(await unpack(name+'.portrait.gz',signal))
+  if(data.length!==256*128*4) throw Error('Invalid plant portrait')
+  const texture=new T.DataTexture(data,256,128)
+  texture.minFilter=texture.magFilter=T.LinearFilter
+  texture.needsUpdate=true
+  return texture
 }
 
 async function grime(signal:AbortSignal) {
@@ -35,83 +63,143 @@ async function grime(signal:AbortSignal) {
   return texture
 }
 
-export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildScene>,sky:T.Object3D,setupShadow:(m:T.Material)=>void) {
+export function sceneryFiles() {
   const manager=new T.LoadingManager().setURLModifier(url=>binaries[url]??url)
   const draco=new CachedDracoLoader(manager).setWorkerLimit(2)
   const models=new GLTFLoader(manager).setDRACOLoader(draco)
   const request=new AbortController()
   const loader=new T.TextureLoader()
-  const {scene,stock,plants}=world
-  const upgrades:(()=>void)[]=[]
-  const plantUpdates:(()=>void)[]=[]
   let closed=false
   const resources=new Set<T.Texture|T.BufferGeometry|T.Material>()
+  const bitmaps=new Set<ImageBitmap>()
   function own<R extends T.Texture|T.BufferGeometry|T.Material>(item:R) {
     if(closed) item.dispose()
     else resources.add(item)
     return item
   }
-  const sets=new Map<string,Promise<T.Texture[]>>()
-  function surface(name:string) {
-    if(!sets.has(name)) sets.set(name,Promise.all(['Diffuse','nor_gl','Rough'].map(async suffix=>{
-      const map=own(await loader.loadAsync(root+name+'_'+suffix+'.jpg'))
+  async function loadSurface(name:string,srgb:boolean) {
+    const map=own(await loader.loadAsync(root+name+'.jpg'))
+    if(closed) return map
+    const {width,height}=map.image as HTMLImageElement
+    const scale=Math.min(1,1024/Math.max(width,height))
+    const image=await createImageBitmap(map.image,{
+      imageOrientation:'flipY',colorSpaceConversion:'none',
+      resizeWidth:Math.round(width*scale),resizeHeight:Math.round(height*scale),
+    })
+    if(closed) image.close()
+    else {
+      bitmaps.add(image)
+      map.image=image
       map.wrapS=map.wrapT=T.RepeatWrapping
       map.anisotropy=4
-      if(suffix==='Diffuse') map.colorSpace=T.SRGBColorSpace
-      return map
-    })))
+      if(srgb) map.colorSpace=T.SRGBColorSpace
+      map.needsUpdate=true
+    }
+    return map
+  }
+  const sets=new Map<string,Promise<T.Texture[]>>()
+  function surface(name:string) {
+    if(!sets.has(name)) sets.set(name,Promise.all(['Diffuse','nor_gl','Rough'].map(suffix=>
+      loadSurface(name+'_'+suffix,suffix==='Diffuse'))))
     return sets.get(name)!
   }
+  async function loadModel(name:string) {
+    const {scene:model}=await models.loadAsync(root+name+'.glb')
+    model.updateMatrixWorld()
+    model.traverse(child=>{
+      if(!(child instanceof T.Mesh)) return
+      own(child.geometry)
+      const m=own(child.material as T.MeshStandardMaterial)
+      for(const value of Object.values(m)) if(value instanceof T.Texture) own(value)
+    })
+    return model
+  }
+  function loadPlant(name:string,alphaName:string) {
+    return Promise.all([loadModel(name),loader.loadAsync(root+alphaName+'.png').then(own),
+      loadPortrait(name,request.signal).then(own)])
+  }
+  const fleet=loadModel('fleet')
+  const tree=loadPlant('tree_small_02','tree_small_02_leaves_alpha')
+  const bush=loadPlant('wild_rooibos_bush','wild_rooibos_bush_alpha')
+  const environment=loadEnvironment(request.signal).then(own)
+  const roughness=grime(request.signal).then(own)
+  const rockMaps=Promise.all(['rock_face_03','rock_wall_02'].map(name=>loadSurface(name+'_Diffuse',true)))
+  // Handle failures even if the player leaves the yard without starting a run.
+  void Promise.allSettled([fleet,tree,bush,environment,roughness,rockMaps,
+    ...['gravel','concrete_floor','rust_coarse_01','metal_plate','rock_face','grass_ground','brown_mud'].map(surface),
+  ]).then(()=>draco.dispose())
+  return {fleet,tree,bush,environment,roughness,rockMaps,surface,own,
+    closed:()=>closed,
+    close(){
+      closed=true
+      request.abort()
+    },
+    dispose(){
+      resources.forEach(item=>item.dispose())
+      resources.clear()
+      bitmaps.forEach(image=>image.close())
+      bitmaps.clear()
+    },
+  }
+}
+
+export function scenery(world:ReturnType<typeof buildScene>,files=sceneryFiles()) {
+  const {scene,stock,plants}=world
+  const {own,surface,closed}=files
+  const plantUpdates:(()=>void)[]=[]
+  const plantTemplates=new T.Group()
+  plantTemplates.visible=false
+  scene.add(plantTemplates)
+  // Keep texture slots and shader hooks fixed while the decoded images arrive.
+  const diffuse=own(new T.DataTexture(new Uint8Array([255,255,255,255]),1,1))
+  const normal=own(new T.DataTexture(new Uint8Array([128,128,255,255]),1,1))
+  diffuse.needsUpdate=normal.needsUpdate=true
   async function paint(color:number,name:string,repeat:number,terrain=false) {
     const m=world.paint(color)
-    setupShadow(m)
+    m.map=m.roughnessMap=diffuse
+    m.normalMap=normal
+    m.bumpMap=null
+    const soil={value:diffuse as T.Texture},soilNormal={value:normal as T.Texture}
+    if(terrain) {
+      const shadow=m.onBeforeCompile
+      m.customProgramCacheKey=()=> 'lp-ground'
+      m.onBeforeCompile=(shader,r)=>{
+        shadow.call(m,shader,r)
+        shader.uniforms.soil=soil
+        shader.uniforms.soilNormal=soilNormal
+        shader.fragmentShader='uniform sampler2D soil, soilNormal;\n'+shader.fragmentShader
+          .replace('#include <map_fragment>',`#include <map_fragment>
+            float patchWeight=smoothstep(.24,.74,sin(vMapUv.x*.61+sin(vMapUv.y))*.32+
+              cos(vMapUv.y*.52)*.34+diffuseColor.r);
+            diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(soil,vMapUv*.63).rgb,patchWeight);`)
+          .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps
+            .replaceAll('texture2D( normalMap, vNormalMapUv )','mix(texture2D(normalMap,vNormalMapUv),texture2D(soilNormal,vMapUv*.63),patchWeight)'))
+      }
+    }
     const maps=(await surface(name)).map(t=>{
       const copy=own(t.clone())
       copy.repeat.set(repeat,terrain?repeat:1)
       return copy
     })
-    if(closed) return
-    upgrades.push(()=>{
-      ;[m.map,m.normalMap,m.roughnessMap]=maps
-      m.bumpMap=null
-      if(name!=='brown_mud') m.color.setScalar(terrain?1.18:.96)
-      m.roughness=.93
-      m.needsUpdate=true
-    })
+    if(closed()) return
+    ;[m.map,m.normalMap,m.roughnessMap]=maps
+    m.bumpMap=null
+    if(name!=='brown_mud') m.color.setScalar(terrain?1.18:.96)
+    m.roughness=.93
     if(!terrain) return
-    const [soil,normal]=await surface('brown_mud')
-    const shadow=m.onBeforeCompile
-    m.customProgramCacheKey=()=> 'lp-ground'
-    m.onBeforeCompile=(shader,r)=>{
-      shadow.call(m,shader,r)
-      shader.uniforms.soil={value:soil}
-      shader.uniforms.soilNormal={value:normal}
-      shader.fragmentShader='uniform sampler2D soil, soilNormal;\n'+shader.fragmentShader
-        .replace('#include <map_fragment>',`#include <map_fragment>
-          float patchWeight=smoothstep(.24,.74,sin(vMapUv.x*.61+sin(vMapUv.y))*.32+
-            cos(vMapUv.y*.52)*.34+diffuseColor.r);
-          diffuseColor.rgb=mix(diffuseColor.rgb,texture2D(soil,vMapUv*.63).rgb,patchWeight);`)
-        .replace('#include <normal_fragment_maps>',T.ShaderChunk.normal_fragment_maps
-          .replaceAll('texture2D( normalMap, vNormalMapUv )','mix(texture2D(normalMap,vNormalMapUv),texture2D(soilNormal,vMapUv*.63),patchWeight)'))
-    }
-    m.needsUpdate=true
+    const mapsForSoil=await surface('brown_mud')
+    if(closed()) return
+    ;[soil.value,soilNormal.value]=mapsForSoil
   }
   async function rockFaces() {
     const m=world.paint(0x484748)
-    await paint(0x484748,'rock_face',2)
-    const [cliff,wall]=await Promise.all(['rock_face_03','rock_wall_02'].map(async name=>{
-      const map=own(await loader.loadAsync(root+name+'_Diffuse.jpg'))
-      map.wrapS=map.wrapT=T.RepeatWrapping
-      map.colorSpace=T.SRGBColorSpace
-      return map
-    }))
-    if(closed) return
+    const cliff={value:diffuse as T.Texture},wall={value:diffuse as T.Texture}
     const shadow=m.onBeforeCompile
     m.customProgramCacheKey=()=> 'lp-rock'
     m.onBeforeCompile=(shader,r)=>{
       shadow.call(m,shader,r)
-      shader.uniforms.cliff={value:cliff}
-      shader.uniforms.wall={value:wall}
+      shader.uniforms.cliff=cliff
+      shader.uniforms.wall=wall
       const varying='varying vec3 rockPosition;\n'
       shader.vertexShader=varying+shader.vertexShader.replace('#include <worldpos_vertex>',
         '#include <worldpos_vertex>\n rockPosition=(modelMatrix*instanceMatrix*vec4(transformed,1.)).xyz;')
@@ -129,26 +217,14 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
           diffuseColor.rgb*=mix(base,stone(wall,p*.73,w),smoothstep(.1,1.,sin(p.z*.82+p.y*.55)));
         `)
     }
-    m.needsUpdate=true
+    const [, maps]=await Promise.all([paint(0x484748,'rock_face',2),files.rockMaps])
+    if(closed()) return
+    ;[cliff.value,wall.value]=maps
   }
-  async function loadModel(name:string) {
-    const {scene:model}=await models.loadAsync(root+name+'.glb')
-    model.updateMatrixWorld()
-    model.traverse(child=>{
-      if(!(child instanceof T.Mesh)) return
-      own(child.geometry)
-      const m=own(child.material as T.MeshStandardMaterial)
-      for(const value of Object.values(m)) if(value instanceof T.Texture) own(value)
-    })
-    return model
-  }
-  const portraits:T.WebGLRenderTarget[]=[]
   const wind={value:0}
-  async function plant(name:string,bush:boolean) {
-    const alphaName=bush?'wild_rooibos_bush_alpha':'tree_small_02_leaves_alpha'
-    const [model,opacity]=await Promise.all([loadModel(name),
-      loader.loadAsync(root+alphaName+'.png').then(own)])
-    if(closed) return
+  async function plant(bush:boolean) {
+    const [model,opacity,portrait]=await (bush?files.bush:files.tree)
+    if(closed()) return
     opacity.flipY=false
     opacity.anisotropy=4
     const meshes:T.Mesh[]=[]
@@ -159,13 +235,6 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
     const center=bounds.getCenter(new T.Vector3())
     const scale=1/(bounds.max.y-bounds.min.y)
     if(!parts.length) return
-    // Capture one transparent front view of the normalized scan for crossed cards.
-    const portrait=new T.Scene()
-    portrait.add(new T.HemisphereLight(0xfff8dc,0x858876,2.4))
-    const view=new T.OrthographicCamera(-1,1,1,0,.1,8)
-    view.position.z=4
-    const target=new T.WebGLRenderTarget(256,128)
-    portraits.push(target)
     for(const part of parts) {
       const material=part.material as T.MeshStandardMaterial
       material.side=T.DoubleSide
@@ -179,28 +248,13 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
         shader.vertexShader='uniform float wind;\n'+shader.vertexShader.replace('#include <begin_vertex>',
           '#include <begin_vertex>\n transformed.x+=.014*position.y*sin(wind+instanceMatrix[3].z*.31+position.y*.5);')
       }
-      const geometry=part.geometry as T.BufferGeometry
-      geometry.applyMatrix4(part.matrixWorld).translate(-center.x,-bounds.min.y,-center.z).scale(scale,scale,scale)
-      portrait.add(new T.Mesh(geometry,material.clone()))
+      part.geometry.applyMatrix4(part.matrixWorld).translate(-center.x,-bounds.min.y,-center.z).scale(scale,scale,scale)
     }
-    const clear=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
-    renderer.setClearColor(0,0)
-    renderer.setRenderTarget(target)
-    renderer.render(portrait,view)
-    renderer.setRenderTarget(null)
-    renderer.setClearColor(clear,alpha)
-    portrait.traverse(o=>{if(o instanceof T.Mesh) o.material.dispose()})
     const card=own(new T.PlaneGeometry(2,1).translate(0,.5,0))
-    const leaves=own(new T.MeshBasicMaterial({map:target.texture,side:T.DoubleSide,alphaTest:.36}))
+    const leaves=own(new T.MeshBasicMaterial({map:portrait,side:T.DoubleSide,alphaTest:.36}))
     const cross=new T.Matrix4().makeRotationY(Math.PI/2)
     const planted=new Set<T.Group>()
-    plantUpdates.push(()=>{
-      const chunk=plants.find(({group})=>group.visible&&!planted.has(group))
-      if(!chunk) return
-      const {group,trees,bushes,fallback}=chunk
-      planted.add(group)
-      const list=bush?bushes:trees
-      if(!list.length) return
+    function instances(list:T.Matrix4[]) {
       const lod=new T.LOD(),near=new T.Group()
       const center=new T.Vector3().setFromMatrixPosition(list[list.length>>1])
       lod.position.copy(center)
@@ -219,57 +273,50 @@ export function scenery(renderer:T.WebGLRenderer,world:ReturnType<typeof buildSc
       })
       lod.addLevel(near,0)
       lod.addLevel(far,bush?165:275,.1)
-      group.add(lod)
+      return lod
+    }
+    plantTemplates.add(instances([new T.Matrix4()]))
+    plantUpdates.push(()=>{
+      const chunk=plants.find(({group})=>group.visible&&!planted.has(group))
+      if(!chunk) return
+      const {group,trees,bushes,fallback}=chunk
+      planted.add(group)
+      const list=bush?bushes:trees
+      if(!list.length) return
+      group.add(instances(list))
       if(!bush) fallback.forEach(mesh=>mesh.visible=false)
     })
   }
+  stock.materials[0].roughnessMap=diffuse
+  stock.materials[0].normalMap=normal
   const ready=Promise.allSettled([
-    new HDRLoader().loadAsync(root+'kloofendal_38d_partly_cloudy.hdr').then(map=>{
-      own(map)
-      if(closed) return
-      upgrades.push(()=>{
-        map.mapping=T.EquirectangularReflectionMapping
-        scene.background=scene.environment=map
-        scene.backgroundIntensity=world.coast?.48:.76
-        sky.visible=false
-      })
-    }),
-    loadModel('fleet').then(model=>{
-      if(!closed) upgrades.push(()=>stock.install(model))
+    files.fleet.then(model=>{
+      if(!closed()) world.installFleet(model)
       performance.mark('locopilot:fleet-decoded')
     }),
-    Promise.all([grime(request.signal).then(own),surface('rust_coarse_01')]).then(([map,rust])=>{
-      if(closed) return
+    Promise.all([files.roughness,surface('rust_coarse_01')]).then(([map,rust])=>{
+      if(closed()) return
       performance.mark('locopilot:roughness-loaded')
-      upgrades.push(()=>{
-        const m=stock.materials[0]
-        m.roughnessMap=map
-        m.normalMap=rust[1]
-        m.normalScale.setScalar(.12)
-        m.needsUpdate=true
-      })
+      const m=stock.materials[0]
+      m.roughnessMap=map
+      m.normalMap=rust[1]
+      m.normalScale.setScalar(.12)
     }),
-    plant('tree_small_02',false),plant('wild_rooibos_bush',true),
+    plant(false),plant(true),
     paint(0x817970,'gravel',2),paint(0xb5aa97,'concrete_floor',2),
     paint(0xc7bba5,'concrete_floor',2),paint(0x91492c,'rust_coarse_01',1),
     paint(0x52616a,'metal_plate',1),rockFaces(),
     paint(0x879a40,'grass_ground',42,true),paint(0x586a36,'grass_ground',42,true),
     paint(0x79883e,'grass_ground',4),paint(0xe8b06a,'brown_mud',36),
   ]).then(results=>{
-    if(!closed) {
+    if(!closed()) {
       for(const result of results) if(result.status==='rejected') console.warn('Loco Pilot asset unavailable',result.reason)
       performance.mark('locopilot:scenery-loaded')
     }
-    draco.dispose()
   })
-  return {ready,wind,update(){
-    upgrades.shift()?.()
+  return {ready,wind,environment:files.environment.catch(error=>{
+    if(!closed()) console.warn('Loco Pilot environment unavailable',error)
+  }),update(){
     for(const update of plantUpdates) update()
-  },dispose(){
-    closed=true
-    request.abort()
-    resources.forEach(item=>item.dispose())
-    portraits.forEach(target=>target.dispose())
-    resources.clear()
-  }}
+  },close:files.close,dispose:files.dispose}
 }

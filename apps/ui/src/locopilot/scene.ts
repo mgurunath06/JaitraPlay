@@ -93,6 +93,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
   foliage.repeat.set(3,2)
   const cube = new T.BoxGeometry(), rock = new T.IcosahedronGeometry(1,1)
   const materials = new Map<number,T.MeshStandardMaterial>()
+  let setupPaint:((material:T.MeshStandardMaterial)=>void)|undefined
   function paint(color: number) {
     let m = materials.get(color)
     if (!m) {
@@ -103,6 +104,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
       m = new T.MeshStandardMaterial({color,map,bumpMap:map,bumpScale:metal?.012:.22,
         metalness:metal?.42:water?.24:.04,roughness:water?.17:coast&&color===steel?.12:color===0x163444?.09:metal?(coast?.21:.38):.86})
       materials.set(color,m)
+      setupPaint?.(m)
     }
     return m
   }
@@ -464,6 +466,10 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
     stock.prepare()
     for(const service of services) service.model.prepare()
   }
+  function installFleet(model:T.Group) {
+    stock.install(model)
+    for(const service of services) service.model.install(model)
+  }
   function update(a:Frame,b:Frame,t:number,u:Input,time:number,lean:number,quality=0,preview=false) {
     for(let i=0;i<b.x.length;i++) positions[i]=T.MathUtils.lerp(a.x[i]??b.x[i],b.x[i],t)
     const x=positions[0]
@@ -578,5 +584,9 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
     rain.position.copy(camera.position)
     rain.position.y-=time*16%6
   }
-  return {scene,camera,showValley,prepare,update,showChunks,at,plants,stock,paint,materials,coast}
+  function onPaint(setup:(material:T.MeshStandardMaterial)=>void) {
+    setupPaint=setup
+    for(const material of materials.values()) setup(material)
+  }
+  return {scene,camera,showValley,prepare,update,showChunks,at,plants,stock,paint,materials,coast,onPaint,installFleet}
 }

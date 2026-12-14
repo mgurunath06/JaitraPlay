@@ -1,3 +1,5 @@
+import { engines, type Coach, type Config } from './data'
+
 export function Tokens({pull,load}:{pull:number,load:number}) {
   const count=(value:number)=>Math.min(5,Math.ceil(value/100))
   return <div className="lp-tokens">
@@ -26,10 +28,10 @@ export function Cameras({selected,change}:{selected:number,change:(n:number)=>vo
   </nav>
 }
 
-export function Cab({speed,notch,brake,wet,horn}:{
-  speed:number,notch:number,brake:number,wet:boolean,horn:()=>void
+export function Cab({speed,notch,brake,wet,horn,visible=true}:{
+  speed:number,notch:number,brake:number,wet:boolean,horn:()=>void,visible?:boolean
 }) {
-  return <div className="lp-cab">
+  return <div className="lp-cab" style={{visibility:visible?'visible':'hidden'}}>
     <svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-label="Driving desk">
       <defs>
         <linearGradient id="desk" x2="0" y2="1">
@@ -66,4 +68,25 @@ export function Cab({speed,notch,brake,wet,horn}:{
     </svg>
     <button aria-label="Cab horn" onClick={horn}>📣</button>
   </div>
+}
+
+export function VehiclePicture({ id }: { id: Coach | Config['engine'] }) {
+  const cab = id in engines
+  const color = id === 'WAG9' ? '#16865b' : id === 'WDP4D' ? '#2861b5' :
+    id === 'E5' ? '#00978b' : cab ? '#e2e9ee' : id === 'covered' ? '#965439' : '#ca4036'
+  return <svg viewBox="0 0 104 36" aria-hidden="true" className="lp-picture">
+    <path d="M2 33H102" stroke="#788990" strokeWidth="2"/>
+    {[16,26,78,88].map(x => <circle key={x} cx={x} cy="28" r="5" fill="#263542"/>)}
+    <path d="M5 25H99" stroke="#233844" strokeWidth="4"/>
+    {id === 'tank' ? <rect x="7" y="3" width="90" height="21" rx="10" fill="#8197a6"/> :
+      id === 'coal' ? <><path d="M9 15L19 5L39 9L63 4L94 15" fill="#232c36"/>
+        <path d="M6 11H98L94 24H10Z" fill="#90503c"/></> :
+      id === 'flat' ? <><rect x="7" y="5" width="44" height="19" fill="#bd5636"/>
+        <rect x="53" y="5" width="44" height="19" fill="#30669c"/></> :
+      <><path d={id === 'VB' || id === 'VBS' || id === 'E5' ? 'M5 24Q9 17 33 4H98V24Z' : 'M6 24V7Q6 4 10 4H94Q98 4 98 7V24Z'}
+        stroke="#41505c" fill={color}/>
+        {id !== 'covered' && <path d={cab ? 'M30 11H94' : 'M10 11H94'} stroke="#163449" strokeWidth="7" strokeDasharray="9 3"/>}
+        <path d="M17 19H98" stroke={id === 'E5' ? '#fe4589' : cab ? '#ec9526' : '#f2dfbd'} strokeWidth="3"/>
+        {id === 'slr' && <path d="M76 6L93 22M93 6L76 22" stroke="#ffe146" strokeWidth="4"/>}</>}
+  </svg>
 }

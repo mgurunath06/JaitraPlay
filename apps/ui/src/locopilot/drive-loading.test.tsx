@@ -6,6 +6,8 @@ import { Run, type Input } from './run'
 import { Train } from './physics'
 import type { buildScene } from './scene'
 
+const warm=vi.hoisted(()=>vi.fn<()=>Promise<void>>())
+
 vi.mock('three',async importOriginal=>({
   ...await importOriginal<typeof import('three')>(),
   WebGLRenderer: class {},
@@ -14,7 +16,11 @@ vi.mock('./render',async importOriginal=>({
   ...await importOriginal<typeof import('./render')>(),
   pipeline: (_renderer:unknown,world:ReturnType<typeof buildScene>)=>({
     draw:()=>world.plants.length>=2&&world.scene.children.some(object=>object.type==='Mesh'||object.type==='InstancedMesh'),
-    startDetails:vi.fn(),
+    warm:async (pose:(mode:number)=>void)=>{
+      pose(1)
+      await warm()
+    },
+    useEnvironment:vi.fn(),
     dispose:()=>world.showValley.dispose(),
   }),
 }))
@@ -24,6 +30,7 @@ vi.mock('../components/mimo',()=>({speakMimo:vi.fn()}))
 afterEach(()=>{
   cleanup()
   vi.restoreAllMocks()
+  warm.mockReset()
   vi.unstubAllGlobals()
 })
 
@@ -47,9 +54,14 @@ it.each(Object.entries(yardRoutes))('renders %s and accepts driving input within
   const engine=place==='hsr'?'E5':place==='desert'?'WDP4D':'WAP7'
   const train=new Train({engine,route,coaches:engine==='E5'?[]:['chair','slr']})
   const budget=process.env.CI?3000:1500
+  let finishWarm!:()=>void
+  warm.mockReturnValue(new Promise<void>(resolve=>{finishWarm=resolve}))
   const start=performance.now()
   render(<Drive train={train} exit={vi.fn()} choose={vi.fn()}/>)
   expect(screen.getByRole('progressbar')).toBeVisible()
+  await waitFor(()=>expect(warm).toHaveBeenCalled(),{timeout:budget})
+  expect(screen.getByRole('progressbar')).toBeVisible()
+  finishWarm()
   await waitFor(()=>expect(screen.queryByRole('progressbar')).toBeNull(),{timeout:budget})
   fireEvent.click(screen.getByRole('button',{name:/Guard/}))
   expect(inputs.at(-1)?.flag).toBe(true)

@@ -92,5 +92,6 @@ export function valley(scene:T.Scene,place:string) {
     request.abort()
     material.dispose()
   }
+  show.material=material
   return show
 }

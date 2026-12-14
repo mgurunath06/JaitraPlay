@@ -1,12 +1,13 @@
 import * as T from 'three'
-import { scenery } from './assets'
+import { environmentSize, scenery, type sceneryFiles } from './assets'
 import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { CSM } from 'three/examples/jsm/csm/CSM.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
 import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
-import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js'
+import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
+import { OutputShader } from 'three/examples/jsm/shaders/OutputShader.js'
 import type { buildScene } from './scene'
 
 export function disposeScene(scene:T.Scene) {
@@ -44,117 +45,210 @@ export class Quality {
   }
 }
 
-export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildScene>) {
+export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildScene>,files?:ReturnType<typeof sceneryFiles>) {
   const {scene,camera,materials,coast}=world
+  // Link status is polled during warm-up. Keep synchronous shader logs in development.
+  renderer.debug.checkShaderErrors=import.meta.env.DEV
   renderer.toneMapping=T.ACESFilmicToneMapping
-  const sun=new T.DirectionalLight(0xffedcc,2)
-  sun.position.set(48,75,-32)
-  scene.add(sun)
-  let sky:Sky|undefined, csm:CSM|undefined
-  let assets:ReturnType<typeof scenery>|undefined, composer:EffectComposer|undefined, ao:SSAOPass|undefined
-  const shadowMaterials=new Set<T.Material>()
-  const previewMaterials=new Map<T.MeshStandardMaterial,T.MeshBasicMaterial>()
-  const previewObjects=new Map<T.Mesh,T.MeshStandardMaterial>()
+  renderer.shadowMap.enabled=true
+  renderer.shadowMap.type=T.PCFSoftShadowMap
+  renderer.shadowMap.autoUpdate=false
+  const csm=new CSM({camera,parent:scene,cascades:2,maxFar:180,shadowMapSize:512,
+    lightDirection:new T.Vector3(-48,-75,32).normalize(),lightIntensity:coast?1.65:3.1})
+  for(const light of csm.lights) {
+    light.color.setHex(0xffedcc)
+    light.shadow.normalBias=.028
+  }
+  world.onPaint(material=>csm.setupMaterial(material))
+  for(const material of world.stock.materials) csm.setupMaterial(material)
+
+  const sky=new Sky()
+  sky.scale.setScalar(3200)
+  sky.material.uniforms.sunPosition.value.set(48,75,-32)
+  sky.material.uniforms.turbidity.value=coast?14:6
+  scene.add(sky)
+  scene.environmentIntensity=coast?.44:.64
+
+  const composer=new EffectComposer(renderer)
+  composer.addPass(new RenderPass(scene,camera))
+  const ao=new SSAOPass(scene,camera,512,512,12)
+  ao.kernelRadius=6
+  ao.minDistance=.0001
+  ao.maxDistance=.003
+  composer.addPass(ao)
+  const smaa=new SMAAPass() as SMAAPass&{
+    _materialEdges:T.ShaderMaterial,_materialWeights:T.ShaderMaterial,_materialBlend:T.ShaderMaterial
+  }
+  composer.addPass(smaa)
+  const output=new ShaderPass(new T.RawShaderMaterial({
+    ...OutputShader,
+    uniforms:T.UniformsUtils.clone(OutputShader.uniforms),
+    defines:{SRGB_TRANSFER:'',ACES_FILMIC_TONE_MAPPING:''},
+  }))
+  composer.addPass(output)
+  const assets=scenery(world,files)
+  let environment:T.Texture|undefined
+  let placeholder:T.WebGLRenderTarget|undefined
   let width=0,height=0,lastShadow=-Infinity
-  function drawPreview() {
-    scene.traverseVisible(object=>{
-      if(!(object instanceof T.Mesh)||!(object.material instanceof T.MeshStandardMaterial)) return
-      const main=object.material
-      let preview=previewMaterials.get(main)
-      if(!preview) {
-        preview=new T.MeshBasicMaterial({color:main.color,vertexColors:main.vertexColors,side:main.side})
-        previewMaterials.set(main,preview)
-      }
-      previewObjects.set(object,main)
-      object.material=preview
+  let closed=false,warming=false
+  const depthPrograms=new Map<string,T.MeshDepthMaterial>()
+
+  async function warmPost() {
+    const geometry=new T.PlaneGeometry()
+    const quad=new T.Group()
+    for(const material of [ao.ssaoMaterial,ao.blurMaterial,ao.copyMaterial,
+      smaa._materialEdges,smaa._materialWeights,smaa._materialBlend]) {
+      quad.add(new T.Mesh(geometry,material))
+    }
+    const view=new T.OrthographicCamera()
+    renderer.setRenderTarget(composer.readBuffer)
+    const effects=renderer.compileAsync(quad,view)
+    const normals=new T.Group()
+    normals.add(new T.Mesh(geometry,ao.normalMaterial),new T.InstancedMesh(geometry,ao.normalMaterial,1))
+    renderer.setRenderTarget(ao.normalRenderTarget)
+    const normalPass=renderer.compileAsync(normals,camera,scene)
+    renderer.setRenderTarget(null)
+    const outputPass=renderer.compileAsync(new T.Mesh(geometry,output.material),view)
+    await Promise.all([effects,normalPass,outputPass])
+    geometry.dispose()
+  }
+
+  async function warmShadows() {
+    const casters=new T.Group()
+    scene.traverse(object=>{
+      if(!(object instanceof T.InstancedMesh)||!object.castShadow||Array.isArray(object.material)) return
+      const source=object.material as T.MeshStandardMaterial
+      const side=source.shadowSide??(source.side===T.DoubleSide?T.DoubleSide:T.BackSide)
+      const key=[side,source.map?.channel,source.alphaMap?.channel,source.alphaTest>0].join(',')
+      if(depthPrograms.has(key)) return
+      const depth=new T.MeshDepthMaterial({
+        depthPacking:T.RGBADepthPacking,side,map:source.map,alphaMap:source.alphaMap,alphaTest:source.alphaTest,
+      })
+      depthPrograms.set(key,depth)
+      casters.add(new T.InstancedMesh(object.geometry,depth,1))
     })
-    try { renderer.render(scene,camera) }
-    finally {
-      for(const [object,main] of previewObjects) object.material=main
-      previewObjects.clear()
-    }
+    const shadows=new T.WebGLRenderTarget(1,1)
+    renderer.setRenderTarget(shadows)
+    const compiled=renderer.compileAsync(casters,camera,scene)
+    renderer.setRenderTarget(null)
+    await compiled
+    shadows.dispose()
   }
-  function startDetails() {
-    for(const material of previewMaterials.values()) material.dispose()
-    previewMaterials.clear()
-    sky=new Sky()
-    sky.scale.setScalar(3200)
-    sky.material.uniforms.sunPosition.value.set(48,75,-32)
-    sky.material.uniforms.turbidity.value=coast?14:6
-    scene.add(sky)
-    scene.environmentIntensity=coast?.44:.64
-    csm=new CSM({camera,parent:scene,cascades:2,maxFar:180,shadowMapSize:1024,
-      lightDirection:new T.Vector3(-48,-75,32).normalize(),lightIntensity:coast?1.65:3.1})
-    for(const light of csm.lights) {
-      light.color.setHex(0xffedcc)
-      light.shadow.normalBias=.028
-    }
-    scene.remove(sun)
-    renderer.shadowMap.enabled=true
-    renderer.shadowMap.type=T.PCFSoftShadowMap
-    composer=new EffectComposer(renderer)
-    composer.addPass(new RenderPass(scene,camera))
-    ao=new SSAOPass(scene,camera,512,512,12)
-    ao.kernelRadius=6
-    ao.minDistance=.0001
-    ao.maxDistance=.003
-    composer.addPass(ao)
-    composer.addPass(new SMAAPass())
-    composer.addPass(new OutputPass())
-    // Register shadow hooks before async material upgrades wrap them.
-    for(const material of world.stock.materials) setupShadow(material)
-    assets=scenery(renderer,world,sky,setupShadow)
-    width=height=0
-  }
-  function setupShadow(material:T.Material) {
-    if(!csm||shadowMaterials.has(material)) return
-    shadowMaterials.add(material)
-    csm.setupMaterial(material)
-    material.needsUpdate=true
-  }
+
   function draw(clientWidth:number,clientHeight:number,level:number,time:number):boolean {
-    const scale=composer?(level===0?1:level===1?.85:.7):.55
+    const scale=level===0?1:level===1?.85:.7
     const w=Math.round(clientWidth*scale),h=Math.round(clientHeight*scale)
     if(!w||!h) return false
-    if(assets) {
-      for(const material of materials.values()) setupShadow(material)
-      assets.update()
-      assets.wind.value=time*.0016
-    }
+    assets.update()
+    assets.wind.value=time*.0016
     if(width!==w||height!==h) {
       width=w
       height=h
       renderer.setSize(w,h,false)
-      composer?.setSize(w,h)
-      ao?.setSize(Math.ceil(w/2),Math.ceil(h/2))
+      composer.setSize(w,h)
+      ao.setSize(Math.ceil(w/3),Math.ceil(h/3))
       camera.aspect=w/h
       camera.updateProjectionMatrix()
-      csm?.updateFrustums()
+      csm.updateFrustums()
     }
-    if(ao) ao.enabled=level===0
-    sky?.position.copy(camera.position)
+    sky.position.copy(camera.position)
     camera.updateMatrixWorld()
-    // Keep the light matrices in sync with their maps on skipped shadow frames.
-    renderer.shadowMap.autoUpdate=false
-    if(csm&&time-lastShadow>=25+level*12) {
+    if(time-lastShadow>=49) {
       lastShadow=time
       csm.update()
       renderer.shadowMap.needsUpdate=true
     }
-    if(composer) composer.render()
-    else drawPreview()
+    composer.render()
     return true
   }
-  function dispose() {
-    world.showValley.dispose()
-    for(const pass of composer?.passes??[]) pass.dispose()
-    assets?.dispose()
-    composer?.dispose()
-    csm?.dispose()
-    for(const material of previewMaterials.values()) material.dispose()
+
+  async function warm(pose:(mode:number)=>void) {
+    warming=true
+    try {
+      // A flat radiance field in the same CubeUV layout as the 1024px panorama.
+      placeholder=new T.WebGLRenderTarget(environmentSize.width,environmentSize.height,{
+        type:T.HalfFloatType,colorSpace:T.LinearSRGBColorSpace,depthBuffer:false,
+      })
+      placeholder.texture.mapping=T.CubeUVReflectionMapping
+      const clear=renderer.getClearColor(new T.Color()),alpha=renderer.getClearAlpha()
+      renderer.setRenderTarget(placeholder)
+      renderer.setClearColor(new T.Color().setScalar(.35),1)
+      renderer.clear()
+      renderer.setClearColor(clear,alpha)
+      renderer.setRenderTarget(null)
+      scene.environment=placeholder.texture
+      const templates=new T.Group()
+      templates.visible=false
+      scene.add(templates)
+      // These materials also appear in chunks streamed after departure.
+      const box=new T.BoxGeometry()
+      for(const material of materials.values()) templates.add(new T.InstancedMesh(box,material,1))
+      const terrain=box.clone()
+      terrain.setAttribute('color',new T.BufferAttribute(new Float32Array(terrain.attributes.position.count*3),3))
+      templates.add(new T.Mesh(terrain,world.showValley.material))
+
+      function compile() {
+        renderer.setRenderTarget(composer.readBuffer)
+        const compiled=renderer.compileAsync(scene,camera)
+        renderer.setRenderTarget(null)
+        return compiled
+      }
+      const base=compile()
+      const post=warmPost()
+      const shadows=warmShadows()
+      const lighting=assets.environment.then(texture=>{
+        if(!texture||closed) return
+        environment=texture
+        scene.background=texture
+        scene.backgroundBlurriness=.001
+        scene.backgroundIntensity=coast?.48:.76
+        sky.visible=false
+        performance.mark('locopilot:environment-ready')
+      })
+      try {
+        await assets.ready
+        if(closed) return
+        world.prepare()
+        performance.mark('locopilot:stock-prepared')
+        await warmShadows()
+        for(const mode of [0,1,2,3,4,5,6,7]) {
+          pose(mode)
+          assets.update()
+          await compile()
+          if(closed) return
+        }
+      } finally {
+        await Promise.all([base,lighting,post,shadows])
+      }
+      performance.mark('locopilot:shaders-ready')
+    } finally {
+      warming=false
+      if(closed) release()
+    }
+  }
+
+  function useEnvironment() {
+    if(environment) scene.environment=environment
+  }
+
+  function release() {
+    for(const pass of composer.passes) pass.dispose()
+    ao.ssaoMaterial.dispose()
+    ao.noiseTexture.dispose()
+    for(const material of depthPrograms.values()) material.dispose()
+    assets.dispose()
+    composer.dispose()
+    csm.dispose()
+    placeholder?.dispose()
     disposeScene(scene)
-    sun.dispose()
     renderer.dispose()
   }
-  return {draw,dispose,startDetails}
+
+  function dispose() {
+    closed=true
+    world.showValley.dispose()
+    assets.close()
+    if(!warming) release()
+  }
+  return {draw,dispose,warm,useEnvironment}
 }

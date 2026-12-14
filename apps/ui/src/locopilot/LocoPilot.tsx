@@ -1,9 +1,10 @@
-﻿import { useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
 import { configError, engines, modular, yardRoutes as routes, type Loco, type Config } from './data'
 import { Train } from './physics'
-import { Tokens } from './Cab'
+import { Tokens, VehiclePicture } from './Cab'
 import Drive from './Drive'
+import { sceneryFiles } from './assets'
 import { Depot } from './Depot'
 import { cue } from './sound'
 import { CameraPanel } from '../camera/CameraPanel'
@@ -33,27 +34,6 @@ type Kind = keyof typeof stock
 type Build = Pick<Config, 'second' | 'middle' | 'trial'> & { engine: keyof typeof shed, cars: Kind[], place: keyof typeof places, banker?: Config['banker'] }
 const initial: Build = { engine: 'WAP7', cars: ['chair'], place: 'plains' }
 const keys = <T extends object>(o: T) => Object.keys(o) as (keyof T)[]
-
-function VehiclePicture({ id }: { id: Kind | keyof typeof shed | 'slr' }) {
-  const cab = id in shed
-  const color = id === 'WAG9' ? '#16865b' : id === 'WDP4D' ? '#2861b5' :
-    id === 'E5' ? '#00978b' : cab ? '#e2e9ee' : id === 'covered' ? '#965439' : '#ca4036'
-  return <svg viewBox="0 0 104 36" aria-hidden="true" className="lp-picture">
-    <path d="M2 33H102" stroke="#788990" strokeWidth="2"/>
-    {[16,26,78,88].map(x => <circle key={x} cx={x} cy="28" r="5" fill="#263542"/>)}
-    <path d="M5 25H99" stroke="#233844" strokeWidth="4"/>
-    {id === 'tank' ? <rect x="7" y="3" width="90" height="21" rx="10" fill="#8197a6"/> :
-      id === 'coal' ? <><path d="M9 15L19 5L39 9L63 4L94 15" fill="#232c36"/>
-        <path d="M6 11H98L94 24H10Z" fill="#90503c"/></> :
-      id === 'flat' ? <><rect x="7" y="5" width="44" height="19" fill="#bd5636"/>
-        <rect x="53" y="5" width="44" height="19" fill="#30669c"/></> :
-      <><path d={id === 'VB' || id === 'VBS' || id === 'E5' ? 'M5 24Q9 17 33 4H98V24Z' : 'M6 24V7Q6 4 10 4H94Q98 4 98 7V24Z'}
-        stroke="#41505c" fill={color}/>
-        {id !== 'covered' && <path d={cab ? 'M30 11H94' : 'M10 11H94'} stroke="#163449" strokeWidth="7" strokeDasharray="9 3"/>}
-        <path d="M17 19H98" stroke={id === 'E5' ? '#fe4589' : cab ? '#ec9526' : '#f2dfbd'} strokeWidth="3"/>
-        {id === 'slr' && <path d="M76 6L93 22M93 6L76 22" stroke="#ffe146" strokeWidth="4"/>}</>}
-  </svg>
-}
 
 function restore(): Build {
   try {
@@ -96,6 +76,20 @@ export default function LocoPilot({ home }: { home: () => void }) {
   const [hint, caption] = useState('Pick an engine!')
   const yard = useRef<HTMLDivElement>(null)
   const drag = useRef<Kind | null>(null)
+  const files = useRef<ReturnType<typeof sceneryFiles>>(undefined)
+  const takeFiles = useCallback(() => {
+    const loaded = files.current
+    files.current = undefined
+    return loaded
+  }, [])
+  useEffect(() => {
+    if (!driving && !files.current && typeof WebGL2RenderingContext !== 'undefined') files.current = sceneryFiles()
+  }, [driving])
+  useEffect(() => () => {
+    files.current?.close()
+    files.current?.dispose()
+    files.current = undefined
+  }, [])
   const { engine, cars, place } = build
   const unit = modular(engine)
   const middle = build.middle ?? 0
@@ -118,7 +112,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
     change({ ...build, cars: [...cars, kind] }, stock[kind][1] + '! ' + (count + 1) + ' vehicles.')
   }
 
-  if (driving) return <Drive train={driving} exit={() => drive(null)} choose={config => {
+  if (driving) return <Drive train={driving} takeFiles={takeFiles} exit={() => drive(null)} choose={config => {
     drive(null)
     const legacy = !modular(config.engine) && engines[config.engine].cars
     change({ engine: legacy ? 'VB' : config.engine as Build['engine'], place, banker: config.banker,

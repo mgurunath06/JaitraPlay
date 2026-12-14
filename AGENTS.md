@@ -55,3 +55,15 @@ No pasted logs or code in the note. Full logs stay on the PC.
   route and camera (cockpit, outside, movie), measured in the real Electron app, plus the route visible within 3 s.
 - Measure before and after, put the table in the result note. If a change breaks this, fix it or revert it in the
   same card — never ship a regression. Adaptive quality may lower resolution scale/shadows/vegetation, never the physics rate.
+
+## Real-world testing without the sandbox (owner, 14 Dec 2026)
+All cards run without the sandbox so you can verify on the real PC: launch the real app, use the camera, GPU,
+Core on 127.0.0.1:8765 and the owner's live data read-only. You must test real scenarios, not only mocks, and say
+in the result what was verified live vs simulated. Guardrails (hard):
+- Write only inside the JaitraPlay repo and `.tools\`, plus Electron/temp caches. Read-only everywhere else.
+- Never delete, overwrite or move face data, embeddings, anchors, backups or %LOCALAPPDATA%\JaitraPlay\state;
+  take a timestamped backup before any additive change there.
+- Never touch other apps, Windows settings, scheduled tasks (except restarting the JaitraPlay Core/app), the runner,
+  credentials, or anything outside this project. No installs outside `.tools\`.
+- Close every window/process you start. If Jaitra might be using the PC (app in the foreground with activity in the
+  last 2 min), do not restart the app or take over the camera; test later in the card or report it.

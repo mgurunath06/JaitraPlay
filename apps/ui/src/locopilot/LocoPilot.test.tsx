@@ -94,7 +94,9 @@ it('uses pictures instead of charts in the yard and every driving view',()=>{
       tap(name)
       expect(screen.getAllByRole('slider')).toHaveLength(2)
       expect(document.querySelector(charts)).toBeNull()
-      expect(!!screen.queryByLabelText('Driving desk')).toBe(name.source==='Cockpit')
+      const desk=screen.getByLabelText('Driving desk').closest('.lp-cab')
+      if(name.source==='Cockpit') expect(desk).toBeVisible()
+      else expect(desk).not.toBeVisible()
     }
   } finally { context.mockRestore() }
 })
@@ -107,7 +109,7 @@ it('keeps the camera test off Drive even when the Setup beta is enabled',()=>{
     tap(/^Drive$/)
     expect(screen.getByRole('button',{name:'Outside'})).toBeVisible()
     expect(screen.getByRole('button',{name:'Movie'})).toBeVisible()
-    expect(screen.getByText('km/h',{exact:true})).toBeVisible()
+    expect(screen.getByText('km/h',{selector:'.lp-speed small'})).toBeVisible()
     expect(screen.queryByRole('button',{name:'Test camera'})).toBeNull()
     expect(screen.queryByText('Camera off')).toBeNull()
     expect(document.querySelector('.lp-drive video')).toBeNull()

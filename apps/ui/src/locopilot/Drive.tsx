@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
 import { pipeline, Quality } from './render'
+import type { sceneryFiles } from './assets'
 import { cue, runningSound } from './sound'
 import { speakMimo } from '../components/mimo'
 import { Train } from './physics'
@@ -14,21 +15,24 @@ const lines = {
   station:'Here is our station!', summit:'We made it to the top!', tunnel:'Into the tunnel!',
   coupled:'Two helpers are here!', detached:'Goodbye, helpers!', stalled:'This hill is steep!'
 }
-import { Cab, Cameras, Tokens } from './Cab'
-import { Depot } from './Depot'
+import { Cab, Cameras, Tokens, VehiclePicture } from './Cab'
 function defaults() {
   let runs=0
   try { runs=Number(localStorage.getItem('locopilot.runs')) } catch { /* optional */ }
   return {...initialInput,auto:runs<3,camera:1}
 }
 
-export default function Drive({train,exit,choose}:{train:Train,exit:()=>void,choose:(config:Train['config'])=>void}) {
+type TakeFiles=()=>ReturnType<typeof sceneryFiles>|undefined
+
+export default function Drive({train,exit,choose,takeFiles}:{
+  train:Train,exit:()=>void,choose:(config:Train['config'])=>void,takeFiles?:TakeFiles
+}) {
   const [trip,arrive]=useState<Trip>()
   if(trip) return <Replay config={train.config} actual={trip} exit={exit} choose={choose}/>
-  return <Journey train={train} exit={exit} arrive={arrive}/>
+  return <Journey train={train} exit={exit} arrive={arrive} takeFiles={takeFiles}/>
 }
 
-function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Trip)=>void}) {
+function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive:(trip:Trip)=>void,takeFiles?:TakeFiles}) {
   const canvas=useRef<HTMLCanvasElement>(null)
   const worker=useRef<Worker|null>(null)
   const [u,set]=useState(defaults)
@@ -55,19 +59,18 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     performance.mark('locopilot:drive-start',{startTime:started})
     let graphics:ReturnType<typeof pipeline>|undefined
     let world:ReturnType<typeof buildScene>|undefined
-    const quality=new Quality(el.clientWidth>=2400?1:0)
+    const quality=new Quality(2)
     const audio=runningSound(train.config.engine,train.length)
     const w=new Worker(new URL('./drive.worker.ts',import.meta.url),{type:'module'})
     let a=new Run(train.config).frame(), b=a, last=performance.now(), lastHud=0
     let clunk=0, lastWarning=-10
-    let playing=false, painted=false, running=false, details=false
-    let animation=0, launchTimer=0, detailTimer=0
+    let playing=false, painted=false, running=false, closed=false
+    let animation=0, launchTimer=0
     function ready() {
       if(!painted||!running||playing) return
       playing=true
       performance.measure('locopilot:drive-ready',{start:started,end:performance.now()})
       setProgress(2)
-      detailTimer=window.setTimeout(()=>{details=true;graphics?.startDetails()},750)
     }
     let width=el.clientWidth,height=el.clientHeight
     const resize=new ResizeObserver(([entry])=>{
@@ -106,22 +109,39 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
       }
     }
     function draw(time:number) {
-      const level=details?quality.sample(time):2
-      world ??= buildScene(train,0,true)
-      graphics ??= pipeline(new T.WebGLRenderer({canvas:el}),world)
-      world.update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,0,level,!details)
-      if(graphics.draw(width,height,level,time)&&!painted) {
+      const level=quality.sample(time)
+      world!.update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,0,level)
+      if(graphics!.draw(width,height,level,time)&&!painted) {
         painted=true
         performance.mark('locopilot:first-frame')
+        graphics!.useEnvironment()
         if(!running) setProgress(1)
         ready()
       }
       animation=requestAnimationFrame(draw)
     }
+    async function launch() {
+      try {
+        world=buildScene(train,0,true)
+        const startTime=performance.now()/1000
+        world.showChunks(b.x[0],quality.level,2)
+        world.showValley(world.camera.position)
+        performance.mark('locopilot:initial-chunks')
+        graphics=pipeline(new T.WebGLRenderer({canvas:el}),world,takeFiles?.())
+        performance.mark('locopilot:pipeline-ready')
+        await graphics.warm(camera=>world!.update(b,b,0,{...current.current,camera},startTime,0,quality.level,true))
+        if(!closed) draw(performance.now())
+      } catch(error) {
+        if(!closed) {
+          console.warn('Loco Pilot renderer could not start',error)
+          report('Could not prepare the route. Please return to the yard.')
+        }
+      }
+    }
     worker.current=w
     w.postMessage({config:train.config,input:current.current})
     // Allow the loading card to paint without waiting on two compositor frames.
-    launchTimer=window.setTimeout(()=>draw(performance.now()),32)
+    launchTimer=window.setTimeout(()=>void launch(),32)
     function key(e:KeyboardEvent) {
       const v=current.current
       const actions:Record<string,Partial<Input>>={
@@ -137,22 +157,25 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     window.addEventListener('keydown',key)
     return ()=>{
       window.removeEventListener('keydown',key)
+      closed=true
       clearTimeout(clunk)
       clearTimeout(launchTimer)
-      clearTimeout(detailTimer)
       resize.disconnect()
       w.terminate()
       worker.current=null
       cancelAnimationFrame(animation)
       audio?.close()
       graphics?.dispose()
+      if(!graphics) world?.showValley.dispose()
     }
-  },[train,arrive])
+  },[train,arrive,takeFiles])
   const grade=train.route[f.segment].grade
   const distance=Math.max(0,Math.round(train.length-f.x[0]))
   const heavy=f.weight*(.014+9.81*Math.max(grade,0))
-  const cab=u.camera===0||train.route[f.segment].tunnel
-  const {engine,second,middle,coaches}=train.config
+  const cab=u.camera===0||!!train.route[f.segment].tunnel
+  const {engine,second,coaches}=train.config
+  const consist=train.engine.cars?Array.from({length:train.engine.cars},()=>engine):
+    [engine,...(second?[second]:[]),...coaches]
   const signal=f.aspect==='green'?'🟢':f.aspect==='red'?'🔴':f.aspect==='yellow'?'🟡':'🟡🟡'
   return <section className="lp lp-drive">
     <canvas ref={canvas}/>
@@ -172,13 +195,13 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
       <strong>{f.warning||notice||(f.record?'🏁 Arrived!':!u.flag?'Wave the green flag!':distance+' m · '+train.route.at(-1)?.station)}</strong>
       <Cameras selected={u.camera} change={camera=>change({camera})}/>
     </header>
-    {cab&&<Cab speed={f.speed} notch={u.auto?f.notch:u.notch} brake={u.brake} wet={!!train.route[f.segment].wet}
-      horn={()=>change({horn:u.horn+1})}/>}
+    <Cab visible={cab} speed={f.speed} notch={u.auto?f.notch:u.notch} brake={u.brake} wet={!!train.route[f.segment].wet}
+      horn={()=>change({horn:u.horn+1})}/>
     <div className="lp-dashboard">
       <div className="lp-speed">{Math.round(f.speed)}<small>km/h</small></div>
-      {progress===2&&<div className="lp-hill" style={{rotate:Math.atan(grade*6)+'rad'}}>
-        <Depot engine={engine} second={second} middle={middle} cars={coaches} complete/>
-      </div>}
+      <div className="lp-hill" style={{rotate:Math.atan(grade*6)+'rad'}} aria-hidden="true">
+        {consist.map((id,i)=><VehiclePicture id={id} key={i}/>)}
+      </div>
       <Tokens pull={f.pull} load={heavy}/>
       <div><big aria-label={f.slip?'Slip':'Grip'}>{f.slip?'🟠':'🟢'}</big>{f.slip?'Slip':'Grip'}</div>
       <div><big aria-label={'Next signal '+f.aspect}>{signal}</big>{train.route[f.segment].limit} km/h</div>
