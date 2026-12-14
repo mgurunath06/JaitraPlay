@@ -2,6 +2,7 @@
 import { speakMimo } from '../components/mimo'
 import { configError, engines, modular, yardRoutes as routes, type Loco, type Config } from './data'
 import { Train } from './physics'
+import { Tokens } from './Cab'
 import Drive from './Drive'
 import { Depot } from './Depot'
 import { cue } from './sound'
@@ -67,13 +68,19 @@ function restore(): Build {
   return initial
 }
 
-function Preview({ train }: { train: Train }) {
-  // Compare loaded mass and rated tractive effort against their fleet maxima.
-  const mass = train.cars.reduce((sum, c) => sum + c.mass, 0)
-  return <div className="lp-bars">
-    <label>🏋️ <progress aria-label="Heavy" max={2300} value={mass} /></label>
-    <label>💪 <progress aria-label="Pull" max={1700} value={train.engine.te} /></label>
-  </div>
+function PilotSetup() {
+  const dialog=useRef<HTMLDialogElement>(null)
+  const [lean,setLean]=useState(()=>localStorage.getItem('locopilot.lean')==='on')
+  return <>
+    <button onClick={()=>dialog.current?.showModal()}>⚙ Setup</button>
+    <dialog ref={dialog}>
+      <label><input type="checkbox" checked={lean} onChange={e=>{
+        localStorage.setItem('locopilot.lean',e.target.checked?'on':'off')
+        setLean(e.target.checked)
+      }}/> Body lean with camera (beta)</label>
+      <button onClick={()=>dialog.current?.close()}>Done</button>
+    </dialog>
+  </>
 }
 
 export default function LocoPilot({ home }: { home: () => void }) {
@@ -118,6 +125,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
   return <section className="lp">
     <header>
       <button aria-label="Home" onClick={home}>🏠</button>
+      <PilotSetup/>
       <strong>Jaitra Loco Pilot</strong>
       <span aria-live="polite">{hint}</span>
       <button aria-label="Drive" onClick={() => drive(train)}>Drive ▶</button>
@@ -223,6 +231,6 @@ export default function LocoPilot({ home }: { home: () => void }) {
           <VehiclePicture id={kind}/>{stock[kind][0]} <b>{stock[kind][1]}</b></button>)}
     </div>
     </>}
-    <Preview train={train}/>
+    <Tokens pull={train.cars.reduce((sum,c)=>sum+c.te,0)} load={train.cars.reduce((sum,c)=>sum+c.mass,0)/2}/>
   </section>
 }

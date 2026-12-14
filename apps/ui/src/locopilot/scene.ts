@@ -41,7 +41,7 @@ export function grain(amount: number) {
   return map
 }
 
-export function buildScene(train: Train) {
+export function buildScene(train: Train, replayTracks=0) {
   const scene = new T.Scene(), at = alignment(train)
   const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet)
   const sand = !train.route[0].electrified
@@ -176,10 +176,10 @@ export function buildScene(train: Train) {
     }
     for(let x=base;x<base+200;x+=5) {
       const {s}=at(x)
-      const four=place==='Plains'||(ghat&&x<900)
-      const lanes=[0,-6]
+      const four=!replayTracks && (place==='Plains'||(ghat&&x<900))
+      const lanes=Array.from({length:Math.max(2,replayTracks)},(_,i)=>-6*i)
       const slope=(lane:number)=>{
-        if(!ghat||lane>=-6) return 0
+        if(replayTracks||!ghat||lane>=-6) return 0
         const start=lane < -16?370:580
         const length=lane < -16?210:320
         const t=T.MathUtils.clamp((x-start)/length,0,1)
@@ -210,18 +210,19 @@ export function buildScene(train: Train) {
       if(four && x>=160 && x<280) {
         for(const side of [-1,1]) put(steel,x,-(x-160)/20+side*.875,.09,.09,.06,5.1,0,false,0,.05)
       }
+      const edge=replayTracks?left:-6
       if(elevated||s.bridge) {
-        put(0xb1aaa1,x,-3,-1.1,12,1,5.1)
-        if(x%30===0) put(0xb1aaa1,x,-3,-8,4,14,3)
+        put(0xb1aaa1,x,edge/2,-1.1,6-edge,1,5.1)
+        if(x%30===0) put(0xb1aaa1,x,edge/2,-8,4,14,3)
       }
       for(const side of [-1,1]) {
         if(s.bridge) {
-          put(steel,x,(side>0?2.4:-8.4),-1,.32,2,5.1)
-          put(steel,x,(side>0?2.4:-8.4),1.4,.13,.16,5.1)
-          put(steel,x,(side>0?2.4:-8.4),.7,.14,1.5,.14)
-          put(rust,x,(side>0?2.41:-8.41),-1,.14,.18,5.3,x%10?.34:-.34)
+          put(steel,x,(side>0?2.4:edge-2.4),-1,.32,2,5.1)
+          put(steel,x,(side>0?2.4:edge-2.4),1.4,.13,.16,5.1)
+          put(steel,x,(side>0?2.4:edge-2.4),.7,.14,1.5,.14)
+          put(rust,x,(side>0?2.41:edge-2.41),-1,.14,.18,5.3,x%10?.34:-.34)
         }
-        if(s.tunnel) {
+        if(s.tunnel&&!replayTracks) {
           put(0x484748,x,-3+side*6.45,3,1,8,5.15)
           put(0x484748,x,-3,7,14,1,5.15)
           if(!at(x-5).s.tunnel || !at(x+5).s.tunnel) {
@@ -306,7 +307,7 @@ export function buildScene(train: Train) {
             put(steel,x,5.12,4.54,2.08,.1,.1,0,false,-.47)
           }
         }
-        for(const lane of four?[-11,-27]:[-11]) {
+        for(const lane of replayTracks?[left-5]:four?[-11,-27]:[-11]) {
           put(0xc7bba5,x,lane,0,5.4,1.9,5.1)
           for(const side of [-1,1]) put(0xffcd34,x,lane+side*2.5,.97,.16,.03,5.1)
           if(x===train.length+15) board(x,place,3,lane)
@@ -400,6 +401,10 @@ export function buildScene(train: Train) {
   rainGeometry.setAttribute('position',new T.BufferAttribute(drops,3))
   const rain=new T.LineSegments(rainGeometry,new T.LineBasicMaterial({color:0xe1f4ff,transparent:true,opacity:.36}))
   scene.add(rain)
+  let selected=-1, cutTime=0, post=0
+  function showChunks(focus:number,quality:number) {
+    for(const chunk of chunks) chunk.group.visible=Math.abs(chunk.x-focus)<850-quality*135
+  }
   let paired=0, detached=0, tail=0
   function update(a:Frame,b:Frame,t:number,u:Input,time:number,lean:number,quality=0) {
     const positions=b.x.map((v,i)=>T.MathUtils.lerp(a.x[i]??v,v,t))
@@ -410,12 +415,54 @@ export function buildScene(train: Train) {
     } else if(paired) detached ||= time
     const joining=paired && !detached && time-paired<3
     const focus=joining|| (detached && time-detached<3) ? tail : x
-    for(const chunk of chunks) chunk.group.visible=Math.abs(chunk.x-focus)<850-quality*135
-    const view=at(focus).s.tunnel?0:focus!==x?2:u.camera
-    const [side,height,back,look]=[[0,3.5,-.2,60],[8,6,24,1],[26,4,-10,-13],[52,54,68,-22]][view]
-    const anchor=at(focus-back)
-    camera.position.set(side+lean*2,height,0).applyQuaternion(anchor.q).add(anchor.p)
-    camera.lookAt(at(focus+look).p.add(new T.Vector3(0,view===0?2.6:2,0)))
+    if(selected!==u.camera) {
+      selected=u.camera
+      cutTime=time
+      post=x+45
+    }
+    const elapsed=time-cutTime
+    const shot=selected===2?3+Math.floor(elapsed/9)%5:selected
+    const phase=elapsed%9/9
+    const length=x-positions.at(-1)!+23.54
+    const center=x-length/2
+    let target=focus, eye=focus-24, side=8, height=8
+    const cab=!!at(x).s.tunnel||shot===0
+    if(cab) {
+      eye=x+1
+      target=x+55
+      side=0
+      height=3.5
+    } else if(focus!==x) {
+      eye=focus-14
+      side=11
+    } else if(shot===3||shot===4) {
+      target=x-length*(shot===3?1-phase:phase)
+      eye=target+(shot===3?-9:9)
+      side=13
+      height=10
+    } else if(shot===5) {
+      const angle=phase*Math.PI*2
+      const radius=Math.max(62,length*.78)
+      eye=center+radius*Math.sin(angle)
+      side=radius*Math.cos(angle)
+      height=radius*.46
+      target=center
+    } else if(shot===6) {
+      if(x-post>length+12||post-x>100) post=x+45
+      eye=post
+      target=T.MathUtils.clamp(post,x-length,x)
+      side=7
+      height=2.7
+    } else if(shot===7) {
+      eye=center-65
+      target=center
+      side=62
+      height=Math.max(85,length*.65)
+    }
+    showChunks((eye+target)/2,quality)
+    const anchor=at(eye)
+    camera.position.set(side+lean*(cab?.65:2),height,0).applyQuaternion(anchor.q).add(anchor.p)
+    camera.lookAt(at(target).p.add(new T.Vector3(0,cab?2.6:2,0)))
     const shake=Math.min(1,b.speed/300)
     camera.rotateZ(.002*shake*Math.sin(time*23))
     camera.position.y+=.024*shake*Math.sin(time*39)
@@ -454,6 +501,7 @@ export function buildScene(train: Train) {
       }
     }
     head.visible=u.light
+    head.children.forEach(child=>{if(child instanceof T.Sprite) child.visible=!cab})
     sparks.visible=b.slip
     sparks.position.copy(at(x-3.77).p)
     sparks.quaternion.copy(head.quaternion)
@@ -462,5 +510,5 @@ export function buildScene(train: Train) {
     rain.position.copy(camera.position)
     rain.position.y-=time*16%6
   }
-  return {scene,camera,update,plants,stock,paints:materials,materials:[...materials.values(),...stock.materials],coast}
+  return {scene,camera,update,showChunks,at,plants,stock,paints:materials,materials:[...materials.values(),...stock.materials],coast}
 }

@@ -78,3 +78,22 @@ it('can start a freight-only consist and restore it', () => {
   expect(train.children).toHaveLength(3)
   expect(train.children[1]).toHaveAttribute('aria-label', 'Container flat')
 })
+
+it('uses pictures instead of charts in the yard and every driving view',()=>{
+  const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null)
+  try {
+    yard()
+    const charts='progress,meter,polyline,[role="progressbar"],[role="meter"],[aria-label="Route profile"]'
+    expect(document.querySelector(charts)).toBeNull()
+    tap(/^Drive$/)
+    expect(screen.queryByRole('button',{name:/lean/i})).toBeNull()
+    expect(screen.getByRole('button',{name:'Outside'}).getAttribute('aria-pressed')).toBe('true')
+    tap(/Auto/)
+    for(const name of [/Cockpit/,/Movie/,/Outside/]) {
+      tap(name)
+      expect(screen.getAllByRole('slider')).toHaveLength(2)
+      expect(document.querySelector(charts)).toBeNull()
+      expect(!!screen.queryByLabelText('Driving desk')).toBe(name.source==='Cockpit')
+    }
+  } finally { context.mockRestore() }
+})

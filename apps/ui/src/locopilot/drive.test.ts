@@ -1,6 +1,6 @@
 ﻿// @vitest-environment node
 import { expect, it } from 'vitest'
-import { routes } from './data'
+import { yardRoutes, routes } from './data'
 import { initialInput, Run } from './run'
 import { hz } from './physics'
 import { alignment, buildScene } from './scene'
@@ -71,3 +71,35 @@ it('batches repeated coaches and resets draw counts between cameras',async()=>{
   stock.car(4,new T.Vector3(),q,2)
   expect(scene.children.length).toBeGreaterThan(meshes.length)
 })
+
+for(const [place,route] of Object.entries(yardRoutes)) {
+  it('frames every camera and movie cut on '+place,()=>{
+    const engine=place==='hsr'?'E5':place==='desert'?'WDP4D':'WAP7'
+    const run=new Run({engine,route,middle:6,coaches:engine==='E5'?[]:['chair','slr']})
+    const frame=run.frame()
+    frame.x=frame.x.map(x=>x+1200)
+    const {camera,update,at}=buildScene(run.train)
+    camera.aspect=16/9
+    camera.updateProjectionMatrix()
+    const shots=new Map<number,number[]>()
+    for(const mode of [0,1,3,4,5,6,7,2]) {
+      const input={...initialInput,camera:mode}
+      update(frame,frame,1,input,0,0)
+      for(let i=0;i<(mode===2?5:1);i++) {
+        update(frame,frame,1,input,2+i*9,0)
+        camera.updateMatrixWorld()
+        const pose=camera.matrixWorld.toArray()
+        if(mode===2) expect(pose).toEqual(shots.get(i+3))
+        else shots.set(mode,pose)
+        const points=mode===0?[1255]:frame.x.map(x=>x-11.77)
+        expect(points.some(x=>{
+          const p=at(x).p
+          p.y+=2
+          p.project(camera)
+          return Math.max(Math.abs(p.x),Math.abs(p.y),Math.abs(p.z))<=1
+        }),place+' mode '+mode).toBe(true)
+      }
+    }
+    expect(new Set([...shots.values()].map(p=>p.join())).size).toBe(7)
+  })
+}

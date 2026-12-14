@@ -1,13 +1,79 @@
-﻿import { useEffect, useState } from 'react'
+﻿import { useEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
 import { whatIf } from './client'
-import { ratings, type Config } from './data'
+import { type Config } from './data'
 import { atTime } from './trace'
 import type { Trip } from './whatif'
+import * as T from 'three'
+import { Train } from './physics'
+import { fleet } from './stock'
+import { buildScene, grain } from './scene'
+import { disposeScene } from './render'
+import { Depot } from './Depot'
 import './replay.css'
 
 type Comparison = Awaited<ReturnType<typeof whatIf>>
 type Props = { config: Config, actual: Trip, exit: () => void, choose: (c: Config) => void }
+
+const colors=['#ffca56','#70eaff','#ff9bc6','#91ff99','#c4acff']
+
+function Ghosts({data,seconds,duration}:{data:Comparison,seconds:number,duration:number}) {
+  const canvas=useRef<HTMLCanvasElement>(null)
+  const draw=useRef<(time:number)=>void>(undefined)
+  useEffect(()=>{
+    const el=canvas.current!
+    if(!window.WebGL2RenderingContext||!el.getContext('webgl2')) return
+    const renderer=new T.WebGLRenderer({canvas:el})
+    const trains=data.results.map(r=>new Train(r.config))
+    const world=buildScene(trains[0],trains.length)
+    const {scene,camera,at}=world
+    const sun=new T.DirectionalLight(0xffeccc,2.4)
+    sun.position.set(25,60,-15)
+    scene.add(sun)
+    const models=trains.map((train,i)=>{
+      if(!i) return world.stock
+      const model=fleet(scene,train,grain(35))
+      for(const m of model.materials) {
+        m.transparent=true
+        m.opacity=.68
+        m.emissive.set(colors[i]).multiplyScalar(.34)
+      }
+      return model
+    })
+    draw.current=time=>{
+      const frames=data.results.map(r=>atTime(r.trace,time))
+      // Cut between competitors when their positions spread beyond one shot.
+      const lane=Math.min(frames.length-1,Math.floor(time/duration*frames.length))
+      const focus=frames[lane].x
+      world.showChunks(focus,2)
+      const anchor=at(focus-60)
+      camera.position.set(34,37,0).applyQuaternion(anchor.q).add(anchor.p)
+      const target=at(focus-16)
+      camera.lookAt(target.p.add(new T.Vector3(-6*lane,1,0).applyQuaternion(target.q)))
+      frames.forEach(({x,paired},i)=>{
+        const model=models[i],train=trains[i]
+        model.reset()
+        const size=train.cars.length-(train.banker==='paired'?2:0)+(paired?2:0)
+        for(let j=0;j<size;j++) {
+          const mid=x-(j+.5)*23.54
+          if(Math.abs(mid-focus)>470) continue
+          const {p,q}=at(mid)
+          p.add(new T.Vector3(-6*i,0,0).applyQuaternion(q))
+          model.car(j,p,q,Math.abs(mid-focus)<120?1:2)
+        }
+      })
+      const w=el.clientWidth,h=el.clientHeight
+      if(!w||!h) return
+      if(el.width!==w||el.height!==h) renderer.setSize(w,h,false)
+      camera.aspect=w/h
+      camera.updateProjectionMatrix()
+      renderer.render(scene,camera)
+    }
+    return ()=>{draw.current=undefined;disposeScene(scene);renderer.dispose()}
+  },[data,duration])
+  useEffect(()=>draw.current?.(seconds),[seconds,data])
+  return <canvas className="lp-ghosts" ref={canvas} aria-label="Ghost trains"/>
+}
 
 export default function Replay({config, actual, exit, choose}: Props) {
   const [data, set] = useState<Comparison>()
@@ -39,7 +105,6 @@ export default function Replay({config, actual, exit, choose}: Props) {
     if (data && finished) speakMimo(data.lesson)
   }, [data,finished])
 
-  const length = config.route.reduce((sum,s) => sum+s.length,0)
   const order = data?.results.filter(r=>r.completed).sort((a,b)=>a.seconds-b.seconds) ?? []
   return <section className="lp lp-replay">
     <header><button onClick={exit}>← Yard</button>
@@ -48,38 +113,24 @@ export default function Replay({config, actual, exit, choose}: Props) {
     </header>
     {!data ? <h2>{failed ? 'Arrived! Replay unavailable.' : '🚂　Arrived!'}</h2> : <>
       <div>{finished ? 'Mimo · '+data.lesson : '⏱ '+Math.floor(seconds)+' s　·　Watch the ghost trains!'}</div>
-      {data.results.map((r,i)=>{
-        const {x,paired,stopped} = atTime(r.trace,seconds)
-        const cars = ratings(r.config).cars || r.config.coaches.length+1+Number(!!r.config.second)
-        const arrived = r.completed && seconds>=r.seconds
-        return <div className="lp-lane" key={r.label}>
-          <div>{i ? r.label : '⭐ You'} <small>{r.config.engine} · {cars} vehicles</small></div>
-          <div>
-            <svg viewBox="0 0 900 58" aria-label={r.label+' side view'}>
-              <path d="M0 49H900" stroke="#b1d5de" strokeWidth="5"/>
-              <path d="M0 54H900" stroke="#759ba7" strokeWidth="6" strokeDasharray="5 10"/>
-              <path d="M890 48V3h-24v14h24" fill="#ffca56" stroke="#fff"/>
-              <g transform={`translate(${210+675*x/length} 0)`} opacity={i ? .58 : 1}>
-                {Array.from({length: Math.min(cars-1,8)},(_,j)=>
-                  <g key={j} transform={`translate(${-52-j*21} 0)`}>
-                    <rect y="28" width="19" height="16" rx="3" fill={i?'#a0efff':'#ffcf63'}/>
-                    <path d="M3 34h13" stroke="#164360" strokeWidth="5" strokeDasharray="5 2"/>
-                    <circle cx="9" cy="45" r="3" fill="#101d31"/>
-                  </g>)}
-                <path d="M-31 44V20h22L0 33v11Z" fill={i?'#71eaff':'#ff984a'}/>
-                <path d="M-15 24h5l5 9h-10Z" fill="#15324a"/>
-                <circle cx="-24" cy="44" r="4"/><circle cx="-7" cy="44" r="4"/>
-                {paired && <text x={-96-Math.min(cars-1,8)*21} y="43" fontSize="23">🚂🚂</text>}
-              </g>
-            </svg>
-            <span>{arrived ? '#'+(order.indexOf(r)+1)+' 🏁 '+r.seconds.toFixed(1)+' s' :
-              stopped ? '⛰ Stopped' : paired ? '🚂 Banker pushing' : Math.round(x)+' m'}
-              {(arrived || finished) && <>　🚂 Banker {isFinite(r.trace.joined)?'✓':'✗'}　⚡ {Math.round(r.topKmh)} km/h</>}
-            </span>
+      {finished?<div className="lp-podium">
+        {order.slice(0,3).map((r,i)=><div key={r.label}>
+          <Depot engine={r.config.engine} middle={r.config.middle}/>
+          {['🥇 1st','🥈 2nd','🥉 3rd'][i]} · {r.config.engine} · {r===data.results[0]?'⭐ You':r.label}
+        </div>)}
+      </div>:<Ghosts data={data} seconds={seconds} duration={duration}/>}
+      <div className="lp-results">
+        {data.results.map((r,i)=>{
+          const {x,paired,stopped}=atTime(r.trace,seconds)
+          const arrived=r.completed&&seconds>=r.seconds
+          return <div key={r.label} style={{color:colors[i]}}>
+            {i?r.label:'⭐ You'} · {r.config.engine}
+            <small>{arrived?'🏁 '+r.seconds.toFixed(1)+' s':stopped?'⛰ Stopped':paired?'🚂 Banker pushing':Math.round(x)+' m'}</small>
+            {(arrived||finished)&&<small>🚂 Banker {isFinite(r.trace.joined)?'✓':'✗'} · ⚡ {Math.round(r.topKmh)} km/h</small>}
+            {i>0&&r.completed&&<button onClick={()=>choose(r.config)}>Try that one</button>}
           </div>
-          {i>0 && r.completed && <button onClick={()=>choose(r.config)}>Try that one</button>}
-        </div>
-      })}
+        })}
+      </div>
     </>}
   </section>
 }

@@ -75,7 +75,7 @@ function depot(train:Train,shed:boolean) {
   return {scene,pose}
 }
 
-export function Depot({engine,cars,second,middle,turn=0}:{engine:Config['engine'],cars?:Coach[],second?:Config["second"],middle?:number,turn?:number}) {
+export function Depot({engine,cars,second,middle,turn=0,complete=false}:{complete?:boolean,engine:Config['engine'],cars?:Coach[],second?:Config["second"],middle?:number,turn?:number}) {
   const canvas=useRef<HTMLCanvasElement>(null)
   const renderer=useRef<T.WebGLRenderer|null>(null)
   const previous=useRef({turn,count:cars?.length,engine})
@@ -90,7 +90,7 @@ export function Depot({engine,cars,second,middle,turn=0}:{engine:Config['engine'
   useEffect(()=>{
     const r=renderer.current
     if(!r) return
-    const train=new Train({engine,second,middle,coaches:cars&&!modular(engine)?[...cars,'slr']:[],route:engine==='E5'?routes.hsr:routes.plains})
+    const train=new Train({engine,second,middle,coaches:complete&&cars?cars:cars&&!modular(engine)?[...cars,'slr']:[],route:engine==='E5'?routes.hsr:routes.plains})
     const {scene,pose}=depot(train,!cars)
     const prev=previous.current
     const join=!!cars&&!train.engine.cars&&prev.engine===engine&&cars.length===(prev.count??0)+1
@@ -112,6 +112,6 @@ export function Depot({engine,cars,second,middle,turn=0}:{engine:Config['engine'
     observer.observe(r.domElement)
     paint()
     return ()=>{observer.disconnect();cancelAnimationFrame(id);disposeScene(scene)}
-  },[engine,cars,turn,second,middle])
+  },[engine,cars,turn,second,middle,complete])
   return <canvas ref={canvas} className={cars?'lp-lines':'lp-stage'} aria-hidden="true"/>
 }
