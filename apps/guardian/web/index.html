@@ -1,0 +1,56 @@
+﻿<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Guardian · Local health</title>
+<style>
+body{background:#101b28;color:#edf6fa;font:16px system-ui;margin:5vh auto;padding:0 5%;max-width:660px}
+h1{margin-bottom:4px} h2{font-size:1.15rem;color:#73dfcb}
+section{background:#192c3e;padding:4px 20px;border-radius:16px;margin:18px 0}
+div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #31465a;padding:12px 0}
+dt,p{color:#b8cbdc}dd{margin:0;text-align:right;overflow-wrap:anywhere}
+button{float:right;border:0;border-radius:10px;padding:12px;background:#73dfcb;font:inherit}
+</style>
+<button>Refresh</button>
+<h1>Guardian</h1>
+<p aria-live="polite"></p>
+<main></main>
+<script>
+const button = document.querySelector('button')
+const statusLine = document.querySelector('p')
+const main = document.querySelector('main')
+function element(tag, text) {
+  const node = document.createElement(tag)
+  node.textContent = text
+  return node
+}
+async function refresh() {
+  button.disabled = true
+  statusLine.textContent = 'Checking local services…'
+  try {
+    const response = await fetch('/api/health')
+    if (!response.ok) throw Error()
+    const data = await response.json()
+    main.replaceChildren()
+    for (const [group, metrics] of Object.entries(data)) {
+      const section = document.createElement('section')
+      const list = document.createElement('dl')
+      section.append(element('h2', group), list)
+      for (const [name, value] of Object.entries(metrics)) {
+        const row = document.createElement('div')
+        row.append(element('dt', name), element('dd', value))
+        list.append(row)
+      }
+      main.append(section)
+    }
+    statusLine.textContent = 'Local snapshot · ' + new Date().toLocaleTimeString()
+  } catch {
+    statusLine.textContent = 'Refresh failed. Any displayed readings are stale.'
+  } finally {
+    button.disabled = false
+  }
+}
+button.onclick = refresh
+refresh()
+</script>
+</html>
