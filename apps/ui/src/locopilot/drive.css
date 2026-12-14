@@ -26,7 +26,7 @@
 .lp-dashboard .lp-tokens { display:grid; gap:.5em; font-size:.87em }
 .lp-dashboard big { display:block; font-size:2em }
 .lp-cab { position:absolute; inset:0; pointer-events:none; z-index:-1 }
-.lp-cab svg { width:100%; height:100% }
+.lp-cab svg { display:block; width:100%; height:100% }
 .lp-cab button { pointer-events:auto; position:absolute; left:4%; top:73%; background:#ffb127; border-radius:50% }
 .lp-wipe { animation:lp-sweep 1.3s ease-in-out infinite alternate }
 @keyframes lp-sweep { to { transform:rotate(95deg) } }

@@ -1,3 +1,5 @@
+import kasara from './kasara.json'
+
 // Units throughout: tonnes, metres, seconds, kN, kW. Limits in km/h.
 export const engines = {
   // Wikipedia, Indian locomotive class WAP-7
@@ -47,13 +49,26 @@ export type Config = {
 export function track(length: number, limit: number, options: Partial<Segment> = {}): Segment {
   return { length, limit, grade: 0, radius: 0, wet: false, electrified: true, ...options }
 }
-const ghat = { grade: 1 / 37, radius: 350 }
+// OSM chainages in metres. Keep the LP-01 ruling gradient and nominal curve resistance.
+function kasaraRoute() {
+  const end = kasara.points.at(-1)![0]
+  const summit = 11000
+  const cuts = [0, 1000, summit, end, ...kasara.tunnels.flat(), ...kasara.bridges.flat()].sort((a,b) => a-b)
+  return cuts.slice(1).map((to,i) => {
+    const from = cuts[i]
+    const climb = from >= 1000 && from < summit
+    return track(to-from, climb ? 45 : 80, {
+      grade: climb ? 1/37 : 0, radius: climb ? 350 : 0,
+      tunnel: kasara.tunnels.some(([a,b]) => from >= a && to <= b),
+      bridge: kasara.bridges.some(([a,b]) => from >= a && to <= b),
+      summit: to === summit, station: to === end ? 'Igatpuri' : undefined,
+    })
+  })
+}
+
 export const routes = {
   plains: [track(3000, 130), track(3000, 130, { grade: 1 / 200, station: 'Plains' })],
-  kasara: [
-    track(1000, 80), track(900, 45, ghat), track(800, 45, { ...ghat, tunnel: true }),
-    track(1300, 45, { ...ghat, summit: true, station: 'Igatpuri' }),
-  ],
+  kasara: kasaraRoute(),
   konkan: [
     track(1500, 100, { grade: 1 / 150 }), track(1500, 80, { grade: -1 / 150, wet: true, bridge: true }),
     track(1500, 90, { grade: 1 / 150, wet: true }), track(1500, 100, { grade: -1 / 150, bridge: true, station: 'Konkan' }),

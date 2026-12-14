@@ -1,4 +1,5 @@
 ﻿// @vitest-environment node
+import { climb } from './ghatFixture'
 import { expect, test } from 'vitest'
 import { routes } from './data'
 import { compare } from './whatif'
@@ -10,7 +11,7 @@ test('Kasara lessons from rest', () => {
     ['WDP4D',24,false,'(VB8)'], ['WDP4D',24,true,'(VB8)'],
   ] as const) {
     const { lesson, results } = compare({ engine, coaches: [...Array(count).fill('sleeper'),'slr'],
-      route: routes.kasara.slice(1).map(s => ({...s,wet})) })
+      route: climb.map(s => ({...s,wet})) })
     expect(lesson).toContain(expected)
     expect(results.length).toBeGreaterThanOrEqual(4)
   }

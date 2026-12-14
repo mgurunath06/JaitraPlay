@@ -127,6 +127,7 @@ function Journey({train,exit,arrive}:{train:Train,exit:()=>void,arrive:(trip:Tri
     <canvas ref={canvas}/>
     <small style={{alignSelf:'flex-end',fontSize:'.55em',background:'#081e31df'}}>
       Sentinel-2 cloudless 2016 by EOX IT Services GmbH · Modified Copernicus Sentinel data · CC BY 4.0
+      {train.route.at(-1)?.station==='Igatpuri' && ' · © OpenStreetMap contributors · ODbL'}
     </small>
     <div className="lp-rush" style={{opacity:Math.min(.32,Math.max(0,(f.speed-110)/600))}}/>
     <header>

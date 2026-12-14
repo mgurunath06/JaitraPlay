@@ -16,7 +16,7 @@ for (const [place,route] of Object.entries(routes)) {
     run.step()
     expect(run.train.ticks).toBe(0)
     run.change({...initialInput,flag:true,stop:place==='konkan'})
-    for(let i=0;i<hz*900&&!run.done;i++) run.step()
+    for(let i=0;i<hz*(place==='kasara'?1800:900)&&!run.done;i++) run.step()
     const last=run.frame()
     update(first,last,1,run.input,1,0)
     expect(camera.position.length()).toBeGreaterThan(0)
@@ -29,7 +29,7 @@ for (const [place,route] of Object.entries(routes)) {
 it('records helper events and the final stop for a heavy ghat run',()=>{
   const run=new Run({route:routes.kasara,engine:'WAP7',coaches:Array(24).fill('ac3')})
   run.change({...initialInput,flag:true})
-  for(let i=0;i<1200*hz&&!run.done;i++) run.step()
+  for(let i=0;i<2400*hz&&!run.done;i++) run.step()
   const frame=run.frame()
   expect(frame.events).toEqual(expect.arrayContaining(['coupled','detached','summit']))
   expect(frame.record?.metrics.stalled).toBe(true)
@@ -103,3 +103,23 @@ for(const [place,route] of Object.entries(yardRoutes)) {
     expect(new Set([...shots.values()].map(p=>p.join())).size).toBe(7)
   })
 }
+
+it('matches the Geofabrik 2026-12-13 Kasara to Igatpuri main line',()=>{
+  let distance=0
+  const portals=[], bridges=[]
+  for(const s of routes.kasara) {
+    if(s.tunnel) portals.push([Math.round(distance),Math.round(distance+s.length)])
+    if(s.bridge) bridges.push([Math.round(distance),Math.round(distance+s.length)])
+    if(s.grade) expect(s.grade).toBe(1/37)
+    distance+=s.length
+  }
+  expect(Math.abs(distance/14086-1)).toBeLessThan(.05)
+  expect(portals).toEqual([[3598,4069],[6278,6402],[6526,6639],[6832,7450],
+    [7593,8052],[8266,8325],[9274,9526]])
+  expect(bridges).toEqual([[387,507]])
+  const at=alignment(new Run({route:routes.kasara,engine:'VB8',coaches:[]}).train)
+  for(const [x,east,north] of [[0,-94.28,176.95],[6737.14,2576.16,5730],[14085.78,9450.79,5273.68]]) {
+    expect(at(x).p.x).toBeCloseTo(east)
+    expect(at(x).p.z).toBeCloseTo(-north)
+  }
+})

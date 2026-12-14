@@ -1,10 +1,11 @@
 // @vitest-environment node
+import { climb } from './ghatFixture'
 import { expect, test } from 'vitest'
 import { yardRoutes, routes, track, type Config } from './data'
 import { Train, hz } from './physics'
 import { run, compare } from './whatif'
 
-function config(engine: Config['engine'], count = 24, route = routes.kasara.slice(1)): Config {
+function config(engine: Config['engine'], count = 24, route = climb): Config {
   return { engine, coaches: [...Array(count).fill('sleeper'), 'slr'], route }
 }
 const full = { notch: 8, brake: 0, sand: true }
@@ -75,8 +76,8 @@ test('900 seconds with 27 vehicles', () => {
   expect(ms).toBeLessThan(60)
 })
 
-test('auto trips and alternatives', () => {
-  for (const route of Object.values(routes)) {
+test('LP-01 auto trips and alternatives on the original benchmark distances', () => {
+  for (const route of Object.values({ ...routes, kasara: [track(1000,80), ...climb] })) {
     const start = performance.now()
     const { results } = compare(config(route === routes.desert ? 'WDP4D' : 'WAP7', 24, route))
     const ms = performance.now() - start
@@ -84,6 +85,13 @@ test('auto trips and alternatives', () => {
     expect.soft(ms).toBeLessThan(300)
     expect.soft(results.every(r => r.completed || r.label === 'without banker' && r.neededBanker)).toBe(true)
   }
+})
+
+test('auto trips and alternatives on the full Kasara alignment', () => {
+  const start = performance.now()
+  const { results } = compare(config('WAP7', 24, routes.kasara))
+  console.log('Full Kasara comparison ms', performance.now() - start)
+  expect(results.every(r => r.completed || r.label === 'without banker' && r.neededBanker)).toBe(true)
 })
 
 test('two locomotives contribute individually and respect the slower limit', () => {

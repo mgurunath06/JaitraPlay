@@ -45,7 +45,7 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
   renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.toneMapping=T.ACESFilmicToneMapping
   const sky=new Sky()
-  sky.scale.setScalar(900)
+  sky.scale.setScalar(3200)
   sky.material.uniforms.sunPosition.value.set(48,75,-32)
   sky.material.uniforms.turbidity.value=coast?14:6
   const pmrem=new T.PMREMGenerator(renderer)

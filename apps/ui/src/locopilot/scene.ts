@@ -1,12 +1,36 @@
 ﻿import * as T from 'three'
 import { fleet, detail } from './stock'
-import terrainData from './terrain.json'
+import { valley } from './valley'
+import kasara from './kasara.json'
 import { aspect, block, occupied, traffic } from './corridor'
 import { Train } from './physics'
 import type { Frame, Input } from './run'
 
 // Integrate constant curvature exactly. Alternate bends to keep the ghat on the hillside.
 export function alignment(train: Train) {
+  if(train.route.at(-1)?.station==='Igatpuri' && Math.abs(train.length-kasara.points.at(-1)![0])<1) {
+    const points=kasara.points
+    const curve=new T.CatmullRomCurve3(points.map(([,east,north])=>new T.Vector3(east,0,-north)))
+    const last=points.length-1
+    function point(x:number) {
+      let lo=0, hi=last
+      while(hi-lo>1) {
+        const mid=(hi+lo)>>1
+        if(points[mid][0]<x) lo=mid
+        else hi=mid
+      }
+      const f=(x-points[lo][0])/(points[hi][0]-points[lo][0])
+      if(f<0||f>1) return curve.points[lo].clone().lerp(curve.points[hi],f)
+      return curve.getPoint((lo+f)/last)
+    }
+    return (x:number)=>{
+      const s=train.route[train.ends.findIndex(end=>x<end)] ?? train.route.at(-1)!
+      const p=point(x), dir=point(x+1).sub(point(x-1))
+      p.y=T.MathUtils.clamp(x-1000,0,10000)/37
+      const q=new T.Quaternion().setFromEuler(new T.Euler(Math.atan(s.grade),Math.atan2(-dir.x,-dir.z),0,'YXZ'))
+      return {p,q,s}
+    }
+  }
   const start = new T.Vector3()
   let angle = 0, offset = 0
   const spans = train.route.map((s,i) => {
@@ -46,12 +70,11 @@ export function buildScene(train: Train, replayTracks=0) {
   const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet)
   const sand = !train.route[0].electrified
   const place=train.route.at(-1)?.station ?? ''
-  const rows=terrainData[place as keyof typeof terrainData] ?? terrainData.Plains
+  const showValley=valley(scene,place)
   const elevated=!!train.route[0].standard
   const signals:{x:number,lights:T.Mesh[]}[]=[]
-  const satellite=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
   const haze = coast ? 0xadc1ca : sand ? 0xffe0ad : 0xc4e1ee
-  scene.fog = new T.FogExp2(haze,ghat?.002:coast?.002:.0016)
+  scene.fog = new T.FogExp2(haze,ghat?.00085:coast?.0011:.00095)
   scene.background = new T.Color(haze)
   scene.add(new T.HemisphereLight(0xdcefff,0x978467,1.45))
   const steel = 0x52616a, black = 0x20252a, rust = 0x91492c, white = 0xeee8d6
@@ -86,6 +109,7 @@ export function buildScene(train: Train, replayTracks=0) {
   const grass=0x758336
   paint(grass).side=T.DoubleSide
   const chunks: {x:number,group:T.Group}[] = []
+  const platform=Math.round(train.length/5)*5
   const temp = new T.Object3D()
   for(let base=-800;base<train.length+600;base+=200) {
     const group = new T.Group()
@@ -95,40 +119,16 @@ export function buildScene(train: Train, replayTracks=0) {
     scene.add(group)
     // Sample a continuous height field in track coordinates at shared chunk edges.
     for(const side of [-1,1]) {
-      const terrain=new T.PlaneGeometry(1,1,48,40)
+      const terrain=new T.PlaneGeometry(1,1,2,40)
       const pos=terrain.attributes.position
-      const colors=new T.BufferAttribute(new Float32Array(pos.count*3),3)
-      terrain.setAttribute('color',colors)
-      const color=new T.Color()
       for(let row=0;row<=40;row++) {
-        const x=base+row*5-2.5
-        const {p,q}=at(x)
+        const {p,q}=at(base+row*5-2.5)
         const yaw=new T.Euler().setFromQuaternion(q,'YXZ').y
-        const r=T.MathUtils.clamp(x/50,0,rows.length-1)
-        const lo=rows[Math.floor(r)],hi=rows[Math.ceil(r)]
-        const height=(i:number)=>T.MathUtils.lerp(lo[i],hi[i],r%1)
-        for(let col=0;col<=48;col++) {
-          const d=col<=8?5+col*5:45+(col-8)*8.875
-          const u=8+side*d/50
-          const j=Math.floor(u)*2
-          const relief=T.MathUtils.lerp(height(j),height(Math.min(32,j+2)),u%1)-height(16)
-          const h=(elevated?-10:coast&&side>0?-16:-.82)+relief*T.MathUtils.smoothstep(d,40,108)
-          const index=row*49+col
-          color.setHex(lo[Math.round(u)*2+1])
-          colors.setXYZ(index,color.r,color.g,color.b)
-          pos.setXYZ(index,p.x+Math.cos(yaw)*side*d,p.y+h,p.z-Math.sin(yaw)*side*d)
+        for(const [col,d] of [5,40,95].entries()) {
+          const h=(elevated?-10:coast&&side>0?-16:-.82)-(col===2?12:0)
+          pos.setXYZ(row*3+col,p.x+Math.cos(yaw)*side*d,p.y+h,p.z-Math.sin(yaw)*side*d)
         }
       }
-      // Pack near and far triangles together for two draw calls per side.
-      const indices=terrain.index!.array
-      const source=indices.slice()
-      for(let row=0;row<40;row++) {
-        const start=row*288
-        indices.set(source.subarray(start,start+48),row*48)
-        indices.set(source.subarray(start+48,start+288),40*48+row*240)
-      }
-      terrain.addGroup(0,40*48,0)
-      terrain.addGroup(40*48,40*240,1)
       if(side>0) {
         const index=terrain.index!.array
         for(let i=0;i<index.length;i+=3) {
@@ -140,7 +140,7 @@ export function buildScene(train: Train, replayTracks=0) {
       terrain.computeVertexNormals()
       const ground=paint(sand?0xe8b06a:ghat?0x586a36:0x879a40)
       ground.side=T.DoubleSide
-      const hill=new T.Mesh(terrain,[ground,satellite])
+      const hill=new T.Mesh(terrain,ground)
       hill.receiveShadow=true
       group.add(hill)
     }
@@ -247,7 +247,7 @@ export function buildScene(train: Train, replayTracks=0) {
         if(x%1000===0) board(x,String(x/1000)+' km',.8)
         if(x%1000===40||at(x-5).s!==s) board(x,String(s.limit))
         if(x%1000===90||at(x-45).s!==at(x-40).s) board(x,s.grade?(s.grade>0?'+':'-')+'1/'+Math.round(1/Math.abs(s.grade)):'LEVEL')
-        if(x===65||x===train.length-350) board(x,'W/L')
+        if(x===65||x===platform-350) board(x,'W/L')
         if(at(x+300).s.limit<s.limit&&at(x+295).s===s) board(x,'CAUTION')
       }
       if(s.electrified&&x%40===0&&!s.tunnel) {
@@ -310,7 +310,7 @@ export function buildScene(train: Train, replayTracks=0) {
         for(const lane of replayTracks?[left-5]:four?[-11,-27]:[-11]) {
           put(0xc7bba5,x,lane,0,5.4,1.9,5.1)
           for(const side of [-1,1]) put(0xffcd34,x,lane+side*2.5,.97,.16,.03,5.1)
-          if(x===train.length+15) board(x,place,3,lane)
+          if(x===platform+15) board(x,place,3,lane)
         }
         put(0xc7bba5,x,5.4,0,6,1.9,5.1)
         put(0xffcd34,x,2.6,.97,.16,.03,5.1)
@@ -323,11 +323,11 @@ export function buildScene(train: Train, replayTracks=0) {
       put(0x209349,105,5.5,1.7,.6,.45,.05)
       for(let i=0;i<10;i++) put(i%2?black:0xffc025,96+i*.8,5,1,.14,.16,.81)
     }
-    if(base===train.length) {
-      put(0xf3be44,base-8,6,2.2,3,2.6,4)
-      put(0xc44125,base-8,6,3.65,4,.35,5)
-      put(black,base-8,4.45,2.6,.1,1.3,3)
-      for(const [x,label] of [[base+16,train.route.at(-1)!.station!],[base-11,'CHAI']] as const) {
+    if(base<=platform && platform<base+200) {
+      put(0xf3be44,platform-8,6,2.2,3,2.6,4)
+      put(0xc44125,platform-8,6,3.65,4,.35,5)
+      put(black,platform-8,4.45,2.6,.1,1.3,3)
+      for(const [x,label] of [[platform+16,train.route.at(-1)!.station!],[platform-11,'CHAI']] as const) {
         for(const a of [3.4,7]) put(black,x,a,2,.09,3,.09)
         put(0xffcb24,x,5.2,3.5,4,1.2,.12)
         if(typeof document!=='undefined') {
@@ -383,7 +383,7 @@ export function buildScene(train: Train, replayTracks=0) {
     head.add(light)
   }
   scene.add(head)
-  const camera = new T.PerspectiveCamera(57,1,.08,1100)
+  const camera = new T.PerspectiveCamera(57,1,.08,2900)
   const sparks = new T.Group()
   const glow = new T.MeshBasicMaterial({color:0xffb729})
   for(let i=0;i<28;i++) {
@@ -462,6 +462,7 @@ export function buildScene(train: Train, replayTracks=0) {
     showChunks((eye+target)/2,quality)
     const anchor=at(eye)
     camera.position.set(side+lean*(cab?.65:2),height,0).applyQuaternion(anchor.q).add(anchor.p)
+    showValley(camera.position)
     camera.lookAt(at(target).p.add(new T.Vector3(0,cab?2.6:2,0)))
     const shake=Math.min(1,b.speed/300)
     camera.rotateZ(.002*shake*Math.sin(time*23))

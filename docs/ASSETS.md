@@ -89,19 +89,33 @@ For both vegetation sources place the 1K glTF as `.tools/<source_id>/model.gltf`
 with its referenced binary and textures alongside. Encode the rust roughness JPEG
 with Basis Universal using `-ktx2 -mipmap -linear` to regenerate `grime.ktx2`.
 
-## LP-08 corridor terrain
+## LP-10 Kasara alignment
 
-`apps/ui/src/locopilot/terrain.json` contains offline samples at 50 m game intervals.
-Each row has 17 west-to-east or cross-track samples (-400 to +400 m), stored as
-alternating elevation in metres and packed sRGB colour. The renderer uses relief
-relative to the centre sample and keeps the simulation's grades and curves.
-These are representative transects, with distances scaled to game length.
-They do not establish surveyed track or tunnel locations.
+[© OpenStreetMap contributors](https://www.openstreetmap.org/copyright), via
+[Geofabrik Western Zone, India](https://download.geofabrik.de/asia/india/western-zone.html),
+western-zone-261213.osm.pbf, 13 December 2026. The derived database
+`apps/ui/src/locopilot/kasara.json` is available under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/).
+The file stores chainage, east and north in metres relative to 19.647 N, 73.474 E,
+and the contiguous tunnel and bridge intervals. The shortest connected rail path
+between main-line nodes near KSRA and IGP penalises service tracks tenfold.
+This selects one parallel line. Operating direction is unverified.
+It contains 221 vertices, seven tunnels and one bridge over 14,086 m.
+The renderer smooths the centreline between vertices. The 1 in 37 climb from
+km 1 to km 11, nominal curve resistance and speed limits are gameplay parameters.
+
+## LP-10 valley terrain
+
+`apps/ui/src/locopilot/terrain.json` stores 50 m samples in rows of alternating
+elevation and packed sRGB. The grid starts 3.2 km left and 4 km behind the
+origin. Kasara uses the east/north frame above. Other routes use representative
+transects oriented along the bearings below. Heights are relative to the
+starting datum and blended into the track formation within 260 m.
+Tiles span up to 800 m with 50 m and 200 m detail levels.
 
 | Route | Start (N, E) | End (N, E) |
 | --- | --- | --- |
 | Plains | 19.250, 73.140 | 19.298, 73.170 |
-| Kasara–Igatpuri | 19.645, 73.475 | 19.695, 73.560 |
+| Kasara–Igatpuri | 19.64823, 73.47359 | 19.69444, 73.56389 |
 | Konkan | 16.810, 73.510 | 16.756, 73.510 |
 | Desert | 26.300, 71.400 | 26.300, 71.480 |
 | Speed track | 21.230, 73.080 | 21.356, 73.080 |
