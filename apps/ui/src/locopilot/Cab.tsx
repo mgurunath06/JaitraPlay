@@ -1,17 +1,19 @@
+import { memo, type ReactNode } from 'react'
 import { engines, type Coach, type Config } from './data'
 
-export function Tokens({pull,load}:{pull:number,load:number}) {
-  const count=(value:number)=>Math.min(5,Math.ceil(value/100))
-  return <div className="lp-tokens">
-    <span aria-label="Strength">{'💪'.repeat(count(pull))||'💤'}</span>
-    <span aria-label="Heaviness">{'🏋️'.repeat(count(load))}</span>
-  </div>
-}
+export const tokenCount=(value:number)=>Math.min(5,Math.ceil(value/100))
 
-export function Cameras({selected,change}:{selected:number,change:(n:number)=>void}) {
+export const Tokens=memo(function Tokens({pull,load}:{pull:number,load:number}) {
+  return <div className="lp-tokens">
+    <span aria-label="Strength">{'💪'.repeat(pull)||'💤'}</span>
+    <span aria-label="Heaviness">{'🏋️'.repeat(load)}</span>
+  </div>
+})
+
+export const Cameras=memo(function Cameras({selected,change}:{selected:number,change:(n:number)=>void}) {
   return <nav className="lp-cameras" aria-label="Views">
     {['Cockpit','Outside','Movie'].map((name,i)=>
-      <button key={name} aria-pressed={i===selected||(i===1&&selected>2)} onClick={()=>change(i)}>
+      <button key={name} aria-pressed={i===selected} onClick={()=>change(i)}>
         <svg aria-hidden="true" viewBox="0 0 90 44">
           <rect width="90" height="44" fill="#8bd7ff"/>
           <path fill="#388962" d="M0 27L19 7L40 26L68 4L90 24V44H0Z"/>
@@ -26,49 +28,59 @@ export function Cameras({selected,change}:{selected:number,change:(n:number)=>vo
         </svg>{name}
       </button>)}
   </nav>
+})
+
+function CabPart({x,y,radius,angle,wipe,children}:{
+  x:number,y:number,radius:number,angle?:number,wipe?:boolean,children:ReactNode
+}) {
+  return <svg className={wipe?'lp-cab-part lp-wipe':'lp-cab-part'} aria-hidden="true"
+    viewBox={`${-radius} ${-radius} ${2*radius} ${2*radius}`} preserveAspectRatio="none" style={{
+      left:`${(x-radius)/16}%`,top:`${(y-radius)/9}%`,width:`${radius/8}%`,height:`${2*radius/9}%`,
+      transform:angle===undefined?undefined:`rotate(${angle}deg)`,
+    }}>{children}</svg>
 }
 
-export function Cab({speed,notch,brake,wet,horn,visible=true}:{
-  speed:number,notch:number,brake:number,wet:boolean,horn:()=>void,visible?:boolean
-}) {
-  return <div className="lp-cab" style={{visibility:visible?'visible':'hidden'}}>
-    <svg viewBox="0 0 1600 900" preserveAspectRatio="none" aria-label="Driving desk">
-      <defs>
-        <linearGradient id="desk" x2="0" y2="1">
-          <stop stopColor="#a6bdba"/><stop offset=".14" stopColor="#52676a"/>
-          <stop offset=".6" stopColor="#293944"/><stop offset="1" stopColor="#0c1723"/>
-        </linearGradient>
-        <linearGradient id="shaft"><stop stopColor="#122026"/><stop offset=".45" stopColor="#eaf7fa"/><stop offset="1" stopColor="#314957"/></linearGradient>
-      </defs>
+const CabFace=memo(function CabFace() {
+  return <svg className="lp-cab-face" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-label="Driving desk">
+      <defs><linearGradient id="shaft"><stop stopColor="#122026"/><stop offset=".45" stopColor="#eaf7fa"/><stop offset="1" stopColor="#314957"/></linearGradient></defs>
       <path d="M0 0H1600V900H0Z M200 92H1120L1160 584H153Z M1165 92H1500L1580 584H1205Z M0 95H151L103 584H0Z"
-        fillRule="evenodd" fill="url(#desk)" stroke="#15232c" strokeWidth="14"/>
-      {[440,930].map(x=><g key={x} transform={'translate('+x+' 590)'}>
-        <g className={wet?'lp-wipe':''} stroke="#17232c" strokeWidth="9">
-          <path d="M0 0L-104 -110M-206 -171L-10 -56"/>
-        </g>
-      </g>)}
-      <path d="M0 608L230 554H1370L1600 608V900H0Z" fill="url(#desk)" stroke="#16232a" strokeWidth="10"/>
+        fillRule="evenodd" fill="#42565e" stroke="#15232c" strokeWidth="14"/>
+      <path d="M0 608L230 554H1370L1600 608V900H0Z" fill="#293944" stroke="#16232a" strokeWidth="10"/>
       <g transform="translate(280 676)">
         <circle r="108" fill="#13212b" stroke="url(#shaft)" strokeWidth="10"/>
         {Array.from({length:8},(_,i)=><g key={i} transform={'rotate('+(-126+i*36)+')'}>
           <path stroke="white" strokeWidth="4" d="M0 -94V-82"/>
           <text y="6" fill="white" textAnchor="middle" fontSize="19" transform={'translate(0 -67) rotate('+(126-i*36)+')'}>{50*i}</text>
         </g>)}
-        <path d="M-5 16L0 -88L5 16Z" fill="#ff7545" transform={'rotate('+(-126+speed*.72)+')'}/>
         <text y="47" fill="white" textAnchor="middle" fontSize="18">km/h</text>
       </g>
-      {[notch/8,brake].map((amount,i)=><g key={i} transform={'translate('+(480+130*i)+' 745)'}>
+      {[480,610].map(x=><g key={x} transform={`translate(${x} 745)`}>
         <rect x="-52" y="-142" width="104" height="165" rx="16" fill="#15232c" stroke="#718187" strokeWidth="4"/>
-        <g transform={'rotate('+(amount*46-23)+')'}>
-          <rect x="-11" y="-110" width="22" height="111" fill="url(#shaft)"/>
-          <rect x="-36" y="-126" width="72" height="37" rx="14" fill={i?'#ff5340':'#ffbb25'} stroke="#13222b" strokeWidth="5"/>
-        </g>
-        <circle r="17" fill="url(#shaft)"/>
       </g>)}
     </svg>
+})
+
+export const Cab=memo(function Cab({speed,notch,brake,wet,horn,visible=true}:{
+  speed:number,notch:number,brake:number,wet:boolean,horn:()=>void,visible?:boolean
+}) {
+  return <div className="lp-cab" style={{visibility:visible?'visible':'hidden'}}>
+    <CabFace/>
+    <div className="lp-windshield" aria-hidden="true">
+      {[440,930].map(x=><CabPart key={x} x={x} y={590} radius={212} wipe={wet}>
+        <path d="M0 0L-104 -110M-206 -171L-10 -56" stroke="#17232c" strokeWidth="9"/>
+      </CabPart>)}
+    </div>
+    <CabPart x={280} y={676} radius={92} angle={-126+speed*.72}>
+      <path d="M-5 16L0 -88L5 16Z" fill="#ff7545"/>
+    </CabPart>
+    {[notch/8,brake].map((amount,i)=><CabPart key={i} x={480+130*i} y={745} radius={134} angle={amount*46-23}>
+      <rect x="-11" y="-110" width="22" height="111" fill="url(#shaft)"/>
+      <rect x="-36" y="-126" width="72" height="37" rx="14" fill={i?'#ff5340':'#ffbb25'} stroke="#13222b" strokeWidth="5"/>
+      <circle r="17" fill="url(#shaft)"/>
+    </CabPart>)}
     <button aria-label="Cab horn" onClick={horn}>📣</button>
   </div>
-}
+})
 
 export function VehiclePicture({ id }: { id: Coach | Config['engine'] }) {
   const cab = id in engines

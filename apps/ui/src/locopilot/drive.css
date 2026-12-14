@@ -1,44 +1,49 @@
 ﻿.lp.lp-drive { padding: 2vh 2vw; justify-content: space-between; font-size: clamp(14px,1.35vw,28px) }
+.lp.lp-drive { background:#082638 }
 .lp-drive > canvas { position:absolute; inset:0; width:100%; height:100%; z-index:-1 }
 .lp-drive header,.lp-drive footer,.lp-dashboard {
   display:flex; align-items:center; justify-content:space-between; gap:1vw;
   background:#081e31df; border-radius:22px; padding:.65em 1em;
 }
 .lp-drive button { min-height:3em; min-width:3em; border-radius:16px; font-size:1em; padding:0 .8em }
+.lp.lp-drive button,.lp.lp-drive button[aria-pressed=true] { box-shadow:none }
 .lp-dashboard { margin-top:auto; align-self:flex-end; gap:1vw; text-align:center }
 .lp-dashboard small { font-size:.65em; color:#ffd364 }
-.lp-speed { border: .1em solid #5ee7d1; border-radius:50%; text-align:center; width:2.5em; padding:.35em 0; font-size:2.5em }
+.lp-speed { border: .1em solid #5ee7d1; border-radius:50%; text-align:center; width:2.5em;
+  padding:.35em 0; font-size:2.5em; will-change:transform }
 .lp-speed small { font-size:.3em }
 .lp-drive input { display:block; width:14vw; height:2em; accent-color:#ffbc29 }
-.lp-drive > header strong { text-align:center; color:#ffdd80 }
-.lp-drive > header,.lp-drive > footer,.lp-dashboard { position:relative; z-index:1 }
+.lp-drive > header strong { flex:1; text-align:center; color:#ffdd80; will-change:transform }
+.lp-drive > header,.lp-drive > footer,.lp-dashboard { position:relative; z-index:1; contain:layout paint }
 .lp-loading {
   position:absolute; inset:0; pointer-events:none; display:grid; place-content:center; justify-items:center;
-  gap:.55em; background:linear-gradient(#193e59,#10283d);
+  gap:.55em; background:#193e59;
 }
 .lp-loading progress { width:100%; accent-color:#ffbd42 }
 .lp-loading-platform {
   width:min(65vw,24em); height:4em; overflow:hidden; display:flex; align-items:flex-end;
   border-bottom:.26em solid #98aeba; background:linear-gradient(transparent 20%,#405a6a 20% 88%,#ead19c 88%);
 }
-.lp-loading-platform span { font-size:2.8em; margin-left:65%; animation:lp-arrive 1.35s ease-out both }
-@keyframes lp-arrive { from { transform:translateX(140%); margin-left:100% } }
+.lp-loading-platform span { font-size:2.8em; margin-left:65%; will-change:transform; animation:lp-arrive 1.35s ease-out both }
+@keyframes lp-arrive { from { transform:translateX(180%) } }
 @media (prefers-reduced-motion:reduce) { .lp-loading-platform span { animation:none } }
 
 .lp-rush { position:absolute; inset:0; pointer-events:none; z-index:-1;
-  background:repeating-conic-gradient(transparent 0deg 4deg,#fff 4.1deg,transparent 4.25deg 11deg);
-  mask-image:radial-gradient(ellipse,transparent 57%,black); filter:blur(1px) }
+  background:url('./rush.png') center / 100% 100% no-repeat; will-change:opacity }
 @media (prefers-reduced-motion: reduce) { .lp-rush { display:none } }
 
 .lp-cameras { display:flex; flex:none; gap:.45em }
 .lp-cameras button { padding:.15em .4em; font-size:.8em }
 .lp-cameras svg { display:block; width:5em; border-radius:.45em }
-.lp-hill { display:flex; align-items:flex-end; height:7vh; width:13vw; overflow:hidden; border-bottom:.3em solid #72a951 }
+.lp-hill { display:flex; align-items:flex-end; height:7vh; width:13vw; overflow:hidden;
+  border-bottom:.3em solid #72a951; will-change:transform }
 .lp-hill .lp-picture { flex:1 1 0; min-width:0; margin:0 }
-.lp-dashboard .lp-tokens { display:grid; gap:.5em; font-size:.87em }
+.lp-dashboard .lp-tokens { display:grid; width:6em; gap:.5em; font-size:.87em; white-space:nowrap }
 .lp-dashboard big { display:block; font-size:2em }
-.lp-cab { position:absolute; inset:0; pointer-events:none; z-index:-1; transform:translateZ(0) }
-.lp-cab svg { display:block; width:100%; height:100% }
+.lp-cab { position:absolute; inset:0; pointer-events:none; z-index:-1; overflow:clip }
+.lp-cab-face { display:block; width:100%; height:100%; will-change:transform }
+.lp-cab-part { position:absolute; display:block; will-change:transform }
+.lp-windshield { position:absolute; inset:0; clip-path:polygon(0 0,100% 0,100% 67%,85.625% 61%,14.375% 61%,0 67%) }
 .lp-cab button { pointer-events:auto; position:absolute; left:4%; top:73%; background:#ffb127; border-radius:50% }
 .lp-wipe { animation:lp-sweep 1.3s ease-in-out infinite alternate }
 @keyframes lp-sweep { to { transform:rotate(95deg) } }

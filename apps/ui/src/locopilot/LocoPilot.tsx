@@ -2,7 +2,7 @@
 import { speakMimo } from '../components/mimo'
 import { configError, engines, modular, yardRoutes as routes, type Loco, type Config } from './data'
 import { Train } from './physics'
-import { Tokens, VehiclePicture } from './Cab'
+import { tokenCount, Tokens, VehiclePicture } from './Cab'
 import Drive from './Drive'
 import { sceneryFiles } from './assets'
 import { Depot } from './Depot'
@@ -229,6 +229,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
           <VehiclePicture id={kind}/>{stock[kind][0]} <b>{stock[kind][1]}</b></button>)}
     </div>
     </>}
-    <Tokens pull={train.cars.reduce((sum,c)=>sum+c.te,0)} load={train.cars.reduce((sum,c)=>sum+c.mass,0)/2}/>
+    <Tokens pull={tokenCount(train.cars.reduce((sum,c)=>sum+c.te,0))}
+      load={tokenCount(train.cars.reduce((sum,c)=>sum+c.mass,0)/2)}/>
   </section>
 }
