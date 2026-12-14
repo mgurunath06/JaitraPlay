@@ -1,4 +1,4 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, expect, it, vi } from "vitest";
 import { DetailGame } from "./DetailGame";
 import { coreClient } from "../app/coreClient";
@@ -44,7 +44,7 @@ it("reads six offline pages with the chosen cast and reuses shelf art", async ()
   for (const name of ["Jaitra","garden","duck"]) fireEvent.click(screen.getByRole("button",{name}));
   await screen.findByText(/Jaitra went to the garden.*duck/);
   for (let i=1; i<=6; i++) {
-    expect(coreClient.getStorybookImage).toHaveBeenCalledWith("book",i);
+    await waitFor(() => expect(coreClient.getStorybookImage).toHaveBeenCalledWith("book",i));
     fireEvent.click(screen.getByRole("button",{name:"Next"}));
   }
   expect(screen.getByRole("button",{name:"Again"})).toBeVisible();
