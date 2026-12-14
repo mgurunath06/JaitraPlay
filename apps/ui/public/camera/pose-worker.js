@@ -1,4 +1,4 @@
-/* global Vision, importScripts, self, URL */
+/* global Vision, importScripts, self, URL, OffscreenCanvas */
 importScripts("./vendor/vision_bundle.js");
 let detector;
 let backend = "CPU";
@@ -12,8 +12,14 @@ self.onmessage = async ({ data }) => {
         minPosePresenceConfidence: 0.4, minTrackingConfidence: 0.4,
       });
       if (data.preferGpu) {
-        try { detector = await create("GPU"); backend = "GPU"; }
-        catch { detector = await create("CPU"); }
+        try {
+          detector = await create("GPU");
+          detector.detectForVideo(new OffscreenCanvas(640, 480), 0);
+          backend = "GPU";
+        } catch {
+          detector?.close();
+          detector = await create("CPU");
+        }
       } else detector = await create("CPU");
       self.postMessage({ type: "ready", backend });
     } else if (data.type === "frame" && detector) {
@@ -23,6 +29,6 @@ self.onmessage = async ({ data }) => {
       } finally { data.frame.close(); }
     }
   } catch {
-    self.postMessage({ type: "error", message: "Camera recognition unavailable. Stop and try again, or switch to CPU in Setup." });
+    self.postMessage({ type: "error", message: "Camera recognition unavailable. Stop and try again." });
   }
 };

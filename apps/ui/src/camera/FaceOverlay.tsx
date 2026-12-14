@@ -43,7 +43,7 @@ export function FaceOverlay({ video, room, debug, poseLabel, adult, onChange, na
   callback.current = onFaces;
   useEffect(() => {
     let next = 0;
-    return startFaces(video.current!, room, (faces, width, height, backend, hud, gesture) => {
+    return startFaces(video.current!, room, (faces, width, height, backend, hud, gesture, offline) => {
       setFrame({faces,width,height});
       setSign(gesture ?? "");
       const label = preview.current;
@@ -54,7 +54,7 @@ export function FaceOverlay({ video, room, debug, poseLabel, adult, onChange, na
       if (performance.now() >= next) {
         next = performance.now()+250;
         const names = faces.map(f => f.name).join(", ");
-        setStatus([`Face ${backend}`, names, debug ? hud : hud.includes("offline") ? "Recognition offline" : ""].filter(Boolean).join(" · "));
+        setStatus([`Face ${backend}`, names, offline, debug ? hud : ""].filter(Boolean).join(" · "));
       }
     }, () => setStatus("Face detector unavailable. Restart the camera."));
   }, [video, room, debug]);

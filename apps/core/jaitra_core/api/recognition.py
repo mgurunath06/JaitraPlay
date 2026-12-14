@@ -8,6 +8,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from jaitra_core import family, tuning
 from jaitra_core.album import Observation, album, control, match
 from jaitra_core.album import limit as acceptance
+from jaitra_core.face_worker import FaceUnavailable
 from jaitra_core.faces import decide
 from jaitra_core.identity import (
     CURRENT_MODEL,
@@ -107,6 +108,8 @@ def recognition_router(runtime: CoreRuntime) -> APIRouter:
             return runtime.faces.embed(request.crops)
         except ValueError as exc:
             raise HTTPException(422, "INVALID_FACE_CROP") from exc
+        except FaceUnavailable as exc:
+            raise HTTPException(503, str(exc)) from exc
         except RuntimeError as exc:
             raise HTTPException(503, "FACE_ENGINE_UNAVAILABLE") from exc
 

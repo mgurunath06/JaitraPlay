@@ -54,6 +54,7 @@ async function coreRequest(
   path: string,
   init?: RequestInit,
   timeoutMilliseconds = 2000,
+  faceRequest = false,
 ): Promise<unknown> {
   const requestId = randomUUID();
   const started = Date.now();
@@ -64,9 +65,23 @@ async function coreRequest(
       ...init,
       headers: { ...init?.headers, "X-Request-ID": requestId },
       signal: AbortSignal.timeout(timeoutMilliseconds),
+    }).catch((error: unknown) => {
+      if (!faceRequest || !(error instanceof Error)) throw error;
+      if (error.name === "TimeoutError") throw Error("CORE_TIMEOUT");
+      const cause = error.cause as { code?: string } | undefined;
+      if (cause?.code === "ECONNREFUSED") throw Error("CORE_NOT_RUNNING");
+      throw Error("CORE_UNREACHABLE");
     });
     trace("api.finish", { requestId, route, status: response.status, durationMs: Date.now() - started });
-    if (!response.ok) throw new Error(`Core request failed: ${response.status}`);
+    if (!response.ok) {
+      if (faceRequest) {
+        const body = await response.json().catch(() => null) as { detail?: unknown } | null;
+        if (typeof body?.detail === "string" && /^[A-Z_]{4,40}$/.test(body.detail)) {
+          throw Error(body.detail);
+        }
+      }
+      throw new Error(`Core request failed: ${response.status}`);
+    }
     return response.json();
   } catch (error) {
     trace("api.error", { requestId, route, error: error instanceof Error ? error.name : "UnknownError", durationMs: Date.now() - started });
@@ -115,7 +130,7 @@ function installIpcHandlers(): void {
     return coreRequest("/api/v1/identity/" + (id ? `people/${id}/enroll` : "embed"), {
       method: "POST", redirect: "error", headers: { "Content-Type": "application/json" },
       body: JSON.stringify(body),
-    }, 15000);
+    }, 15000, true);
   });
   ipcMain.handle("jaitra:people", async (event, action: unknown, payload: unknown) => {
     if (event.sender !== mainWindow?.webContents || event.senderFrame !== mainWindow.webContents.mainFrame) throw new Error("Unknown sender");

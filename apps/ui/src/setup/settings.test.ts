@@ -9,7 +9,7 @@ it("persists only setup settings and rejects malformed stored zones", () => {
   localStorage.setItem("jaitra.setup.v1", '{"zones":[{"name":"broken"}]}');
   expect(readSettings().zones).toEqual([]);
   localStorage.setItem("jaitra.setup.v1", 'null');
-  expect(readSettings().preferGpu).toBe(false);
+  expect(readSettings().cameraId).toBe("");
 });
 it("uses taught corrections only for a current choice and never overrides a direct match", () => {
   const choices = [{ value: "red", label: "Red", color: null }, { value: "blue", label: "Blue", color: null }];

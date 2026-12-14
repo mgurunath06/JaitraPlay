@@ -34,3 +34,31 @@ it("warms once, waits for each worker reply and drops a late recognition result 
   expect(video.cancelVideoFrameCallback).toHaveBeenCalledWith(2);
   expect(worker.terminate).toHaveBeenCalledOnce();
 });
+
+it.each([
+  ["CORE_NOT_RUNNING", "Core is not running"],
+  ["FACE_MODEL_LOAD_FAILED", "face model failed to load"],
+])("shows the offline reason for %s and clears it after recovery", async (code, reason) => {
+  const worker = {postMessage: vi.fn(), terminate: vi.fn(), onmessage: (_event: {data: unknown}) => {}};
+  vi.stubGlobal("Worker", class { constructor() { return worker; } });
+  const video = {videoWidth: 640, videoHeight: 480, requestVideoFrameCallback: vi.fn(), cancelVideoFrameCallback: vi.fn()};
+  const faces = vi.fn()
+    .mockRejectedValueOnce(Error(`Error invoking remote method 'jaitra:faces': Error: ${code}`))
+    .mockResolvedValueOnce({results: [{name: null, provider: "CUDAExecutionProvider"}]});
+  window.jaitra = {faces} as unknown as Window["jaitra"];
+  const display = vi.fn();
+  const stop = startFaces(video as unknown as HTMLVideoElement, false, display, vi.fn());
+  worker.onmessage({data: {type: "ready"}});
+  await Promise.resolve();
+
+  const frame = {type: "result", backend: "GPU", time: 10, detect: 5, track: 1};
+  const face = {id: 1, name: "Unknown", crop: "jpeg", jitter: 0};
+  worker.onmessage({data: {...frame, faces: [face]}});
+  await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(2));
+  worker.onmessage({data: {...frame, faces: [face]}});
+  expect(display.mock.lastCall?.[6]).toBe(`Recognition offline (${reason})`);
+  await vi.waitFor(() => expect(worker.postMessage).toHaveBeenCalledTimes(3));
+  worker.onmessage({data: {...frame, faces: []}});
+  expect(display.mock.lastCall?.[6]).toBe("");
+  stop();
+});

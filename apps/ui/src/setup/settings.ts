@@ -5,7 +5,6 @@ export interface SetupSettings {
   microphoneId: string;
   microphoneProcessing?: boolean;
   cameraId: string;
-  preferGpu: boolean;
   roomMode?: boolean;
   cameraHud?: boolean;
   zones: Zone[];
@@ -17,7 +16,7 @@ export interface SetupSettings {
   weeklyFocus?: string;
 }
 const key = "jaitra.setup.v1";
-const defaults: SetupSettings = { microphoneId: "", cameraId: "", preferGpu: false, zones: [], voiceAliases: {} };
+const defaults: SetupSettings = { microphoneId: "", cameraId: "", zones: [], voiceAliases: {} };
 export function readSettings(): SetupSettings {
   try {
     const data = JSON.parse(localStorage.getItem(key) ?? "{}") as Partial<SetupSettings>;
@@ -28,7 +27,6 @@ export function readSettings(): SetupSettings {
       microphoneId: typeof data.microphoneId === "string" ? data.microphoneId : "",
       microphoneProcessing: data.microphoneProcessing === true,
       cameraId: typeof data.cameraId === "string" ? data.cameraId : "",
-      preferGpu: data.preferGpu === true,
       roomMode: data.roomMode === true,
       cameraHud: data.cameraHud === true,
       zones: Array.isArray(data.zones) ? data.zones.filter((z) => z && typeof z.name === "string" && z.name.length <= 30 && typeof z.id === "string" && [z.x, z.y, z.width, z.height].every((n) => Number.isFinite(n) && n >= 0 && n <= 1) && z.width > 0 && z.height > 0 && z.x + z.width <= 1.001 && z.y + z.height <= 1.001).slice(0, 8) : [],

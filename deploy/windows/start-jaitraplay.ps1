@@ -3,7 +3,7 @@ function Test-UiBuildRequired {
         !(Test-Path dist-electron/preload.cjs)) { return $true }
     if (Test-Path deploy/windows/uv.exe) { return $false }
     $built = (Get-Item dist/ui/index.html).LastWriteTimeUtc
-    return [bool](Get-ChildItem apps/ui/src, apps/ui/electron -Recurse -File |
+    return [bool](Get-ChildItem apps/ui/src, apps/ui/electron, apps/ui/public/camera -Recurse -File |
         Where-Object { $_.LastWriteTimeUtc -gt $built } | Select-Object -First 1)
 }
 
@@ -79,7 +79,15 @@ function Start-JaitraPlay {
     try {
         $splash.Show()
         $splash.Refresh()
-        . "$PSScriptRoot\require-uv.ps1"
+        if (!(Test-Path deploy/windows/uv.exe) -and (Test-Path .venv/Scripts/python.exe)) {
+            try {
+                if (!(Get-ScheduledTask -TaskName 'JaitraPlay Core' -TaskPath '\' -ErrorAction SilentlyContinue)) {
+                    & "$PSScriptRoot\install-core.ps1" | Out-Null
+                }
+            } catch {
+                Set-Content "$log\core-task.err.log" $_.Exception.Message
+            }
+        }
         $core = $null
         if ([Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port -notcontains 8765) {
             $arguments = '-NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -File "{0}\run-core.ps1"' -f $PSScriptRoot

@@ -56,7 +56,7 @@ export function CameraPanel({ tuningGame, settings, identity = false, adult, nam
     window.addEventListener("jaitra:pause-camera", stop);
     return () => { cleanup(); document.removeEventListener("visibilitychange", hidden); window.removeEventListener("jaitra:pause-camera", stop); };
   }, [cleanup, stop]);
-  useEffect(() => { stop(); }, [settings.cameraId, settings.preferGpu, settings.roomMode, stop]);
+  useEffect(() => { stop(); }, [settings.cameraId, settings.roomMode, stop]);
 
   const start = async () => {
     cleanup(); const token = generation.current;
@@ -143,7 +143,7 @@ export function CameraPanel({ tuningGame, settings, identity = false, adult, nam
           frameTimer.current = element.requestVideoFrameCallback(() => void sendFrame());
         }
       };
-      process.postMessage({ type: "init", preferGpu: simple ? false : settings.preferGpu });
+      process.postMessage({ type: "init", preferGpu: !simple });
     } catch { fail("Camera unavailable. Allow camera access, check the selected device, and try again."); }
   };
   useEffect(() => { if (identity) void start(); }, [identity]);
