@@ -1,4 +1,6 @@
 import * as T from 'three'
+import { scenery } from './assets'
+import { SSAOPass } from 'three/examples/jsm/postprocessing/SSAOPass.js'
 import { Sky } from 'three/examples/jsm/objects/Sky.js'
 import { CSM } from 'three/examples/jsm/csm/CSM.js'
 import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js'
@@ -59,8 +61,14 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
     sun.shadow.normalBias=.028
   }
   for(const m of materials) csm.setupMaterial(m)
+  const assets=scenery(renderer,world,sky)
   const composer=new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene,camera))
+  const ao=new SSAOPass(scene,camera,512,512,12)
+  ao.kernelRadius=6
+  ao.minDistance=.0001
+  ao.maxDistance=.003
+  composer.addPass(ao)
   composer.addPass(new SMAAPass())
   composer.addPass(new OutputPass())
   let frame=0
@@ -75,6 +83,8 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
       camera.updateProjectionMatrix()
       csm.updateFrustums()
     }
+    ao.enabled=level===0
+    assets.wind.value=performance.now()*.0016
     sky.position.copy(camera.position)
     camera.updateMatrixWorld()
     // Keep the light matrices in sync with their maps on skipped shadow frames.
@@ -87,11 +97,12 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
   }
   function dispose() {
     for(const pass of composer.passes) pass.dispose()
+    assets.dispose()
     composer.dispose()
     csm.dispose()
     disposeScene(scene)
     env.dispose()
     renderer.dispose()
   }
-  return {draw,dispose}
+  return {draw,dispose,ready:assets.ready}
 }

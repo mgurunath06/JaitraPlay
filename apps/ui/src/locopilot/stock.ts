@@ -1,4 +1,4 @@
-﻿import * as T from 'three'
+import * as T from 'three'
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { Train } from './physics'
@@ -9,7 +9,7 @@ const box=new T.BoxGeometry().toNonIndexed()
 const cylinder=new T.CylinderGeometry(.5,.5,1,20).toNonIndexed()
 
 // Bake each prototype once. Separate glass preserves the sharp sky reflection.
-function prototypeFor(kind:string,level:number) {
+export function prototypeFor(kind:string,level:number) {
   const pieces:T.BufferGeometry[][]=[[],[]]
   function part(color:number,x:number,y:number,z:number,w:number,h:number,d:number,
     rx=0,ry=0,rz=0,shape:T.BufferGeometry=box) {
@@ -32,6 +32,8 @@ function prototypeFor(kind:string,level:number) {
         part(grey,s*.87,.6,z,.98,.16,.98,0,0,Math.PI/2,cylinder)
         part(grey,s*1.26,.65,z,.23,.42,.46)
         if(near) {
+          part(black,s*1.01,.59,z+.48,.14,.42,.11)
+          part(grey,s*1.18,.96,z,.16,.12,.85)
           part(silver,s*1.39,.64,z,.24,.05,.24,0,0,Math.PI/2,cylinder)
           for(let j=0;j<5;j++) part(grey,s*1.19,.66+j*.085,z+.38,.29,.056,.29,0,0,0,cylinder)
         }
@@ -99,6 +101,13 @@ function prototypeFor(kind:string,level:number) {
           const z=j*1.51-8.3
           if((nose&&z< -6.5)||(motor&&Math.abs(z)>7.7)||(van&&Math.abs(z)<5)) continue
           if(motor&&Math.abs(z)<3) continue
+          if(near) {
+            part(grey,s*wall,2.86,z+.72,.046,2.54,.015)
+            if(!motor) for(const edge of [-1,1]) {
+              part(black,s*(wall+.069),3,z+edge*.64,.052,1,.046)
+              part(black,s*(wall+.069),3+edge*.49,z,.052,.046,1.32)
+            }
+          }
           part(motor?black:glass,s*(wall+.038),3,z,.041,motor?1.27:.94,1.25)
           if(near&&(motor||kind==='general'||kind==='sleeper'))
             for(let k=0;k<6;k++) part(grey,s*(wall+.07),2.57+k*.17,z,.038,.042,1.26)
@@ -151,6 +160,19 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
   const materials=[new T.MeshStandardMaterial({vertexColors:true,map:grime,bumpMap:grime,
     bumpScale:.014,metalness:.36,roughness:wet?.19:.41}),
     new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.07})]
+  const baked=new Map<string,T.BufferGeometry>()
+  function install(model:T.Group) {
+    model.traverse(node=>{
+      if(node instanceof T.Mesh) baked.set(node.name,node.geometry)
+    })
+    for(const [key,group] of batches) group.forEach((mesh,i)=>{
+      const geometry=baked.get(key+(i?'Glass':'Body'))
+      if(geometry) {
+        mesh.geometry.dispose()
+        mesh.geometry=geometry
+      }
+    })
+  }
   const batches=new Map<string,T.InstancedMesh[]>()
   const size=train.cars.length+2
   function place(kind:string,level:number,matrix:T.Matrix4) {
@@ -158,7 +180,8 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     let group=batches.get(key)
     if(!group) {
       group=[]
-      prototypeFor(kind,level).forEach((geometry,i)=>{
+      const parts=baked.has(key+'Body')?[baked.get(key+'Body'),baked.get(key+'Glass')]:prototypeFor(kind,level)
+      parts.forEach((geometry,i)=>{
         if(!geometry) return
         const mesh=new T.InstancedMesh(geometry,materials[i],size*2)
         mesh.count=0
@@ -243,5 +266,5 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     for(const plate of plates.values()) plate.count=0
     for(const group of batches.values()) for(const m of group) m.count=0
   }
-  return {car,materials:[...materials,hitches.material],reset}
+  return {car,install,materials:[...materials,hitches.material],reset}
 }

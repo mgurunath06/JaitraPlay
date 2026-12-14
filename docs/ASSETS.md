@@ -61,3 +61,30 @@ Konkan 1750 m). The preview shader uses vertex colors, directional lighting
 and fog. It omits canvas lettering, texture maps, rain, sky reflections,
 shadow passes, bloom, SMAA and HUD. These are not Electron captures or
 frame-rate measurements.
+
+## LP-06 Loco Pilot
+
+The following [Poly Haven assets](https://polyhaven.com/license) use CC0 1.0.
+Files live under `apps/ui/public/locopilot/`. Each surface set includes 1K diffuse,
+OpenGL normal and roughness maps.
+
+| Source | Use | Licence |
+| --- | --- | --- |
+| [Kloofendal partly cloudy](https://polyhaven.com/a/kloofendal_38d_partly_cloudy) | HDR sky and lighting | CC0 1.0 |
+| [Grass ground](https://polyhaven.com/a/grass_ground) | Grass | CC0 1.0 |
+| [Brown mud](https://polyhaven.com/a/brown_mud) | Soil | CC0 1.0 |
+| [Rock face](https://polyhaven.com/a/rock_face) | Cuttings and tunnels | CC0 1.0 |
+| [Gravel](https://polyhaven.com/a/gravel) | Ballast | CC0 1.0 |
+| [Metal plate](https://polyhaven.com/a/metal_plate) | Rail steel and masts | CC0 1.0 |
+| [Concrete floor](https://polyhaven.com/a/concrete_floor) | Sleepers and platforms | CC0 1.0 |
+| [Coarse rust](https://polyhaven.com/a/rust_coarse_01) | Rail web and vehicle weathering, including grime.ktx2 | CC0 1.0 |
+| [Small tree](https://polyhaven.com/a/tree_small_02) | Simplified GLB | CC0 1.0 |
+| [Wild rooibos bush](https://polyhaven.com/a/wild_rooibos_bush) | Simplified GLB | CC0 1.0 |
+
+The fleet geometry and vertex paint are generated locally from the project's stock
+prototypes. No logos or third-party train meshes are used. Run
+`node tools/locopilot-blender/source.mjs` from the root with Node 26, then
+`blender -b --factory-startup -P tools/locopilot-blender/bake.py` with Blender 4.3.
+For both vegetation sources place the 1K glTF as `.tools/<source_id>/model.gltf`
+with its referenced binary and textures alongside. Encode the rust roughness JPEG
+with Basis Universal using `-ktx2 -mipmap -linear` to regenerate `grime.ktx2`.

@@ -67,10 +67,23 @@ export function buildScene(train: Train) {
     }
     return m
   }
+  const plants:{group:T.Group,trees:T.Matrix4[],bushes:T.Matrix4[],fallback:T.InstancedMesh[]}[]=[]
+  const blades=new T.BufferGeometry()
+  const vertices:number[]=[]
+  for(let i=0;i<32;i++) {
+    const x=Math.sin(i*42)*.62,z=Math.cos(i*29)*.97
+    vertices.push(x-.028,0,z,x+.028,0,z,x+.12,.32+.24*Math.sin(i),z+.08)
+  }
+  blades.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  blades.computeVertexNormals()
+  const grass=0x758336
+  paint(grass).side=T.DoubleSide
   const chunks: {x:number,group:T.Group}[] = []
   const temp = new T.Object3D()
   for(let base=-800;base<train.length+600;base+=200) {
     const group = new T.Group()
+    const trees:T.Matrix4[]=[],bushes:T.Matrix4[]=[],fallback:T.InstancedMesh[]=[]
+    plants.push({group,trees,bushes,fallback})
     chunks.push({x:base+100,group})
     scene.add(group)
     // Sample a continuous height field in track coordinates at shared chunk edges.
@@ -107,11 +120,12 @@ export function buildScene(train: Train) {
       group.add(hill)
     }
     const batches = new Map<number,T.Matrix4[]>()
-    function put(color:number,x:number,lateral:number,y:number,w:number,h:number,l:number,tilt=0,round=false) {
+    function put(color:number,x:number,lateral:number,y:number,w:number,h:number,l:number,tilt=0,round=false,roll=0) {
       const {p,q} = at(x)
       temp.position.set(lateral,y,0).applyQuaternion(q).add(p)
       temp.quaternion.copy(q)
       temp.rotateX(tilt)
+      temp.rotateZ(roll)
       temp.scale.set(w,h,l)
       temp.updateMatrix()
       const key = round ? -color : color
@@ -123,6 +137,7 @@ export function buildScene(train: Train) {
       put(0x817970,x,0,-.42,4.5,.54,5.06)
       for(let j=0;j<8;j++) put(0xb5aa97,x+j*.625-2.2,0,-.12,2.8,.16,.25)
       for(const side of [-1,1]) {
+        put(rust,x,side*.875,-.033,.16,.026,5.02)
         put(rust,x,side*.875,0,.055,.15,5.02)
         put(steel,x,side*.875,.09,.075,.05,5.02)
         if(s.bridge) {
@@ -146,6 +161,8 @@ export function buildScene(train: Train) {
         if(x%40===0) {
           put(steel,x,-2.75,3,.18,7,.22)
           put(steel,x,-1,6.3,3.7,.12,.11)
+          put(steel,x,-1.53,5.86,2.62,.07,.07,0,false,.35)
+          for(let i=0;i<4;i++) put(white,x,-2.4+i*.09,6.3,.05,.23,.21)
           put(black,x,0,6,.06,.65,.06)
         }
       }
@@ -160,8 +177,27 @@ export function buildScene(train: Train) {
           if(x%20===0) {
             if(!ghat&&!sand&&!coast) put(x%60?0xbcb746:0x5b8736,x,side*46,-1,70,.3,19)
           }
+          if(ghat && x<train.length-300)
+            put(0x484748,x,side*(s.tunnel?10:18+n*7),2,7,6+n*14,8,n*.32,true)
+          if(!sand&&!s.tunnel&&!(coast&&side===1)&&x<train.length-300) {
+            for(let i=0;i<3;i++) put(grass,x+i*1.67,side*(3+n*1.6),-.61,1+n,1+n,1)
+            const {p,q}=at(x)
+            temp.position.set(side*(6+n*3),-.82,0).applyQuaternion(q).add(p)
+            temp.quaternion.copy(q)
+            temp.rotateY(n*6)
+            temp.scale.setScalar(.65+n)
+            temp.updateMatrix()
+            bushes.push(temp.matrix.clone())
+          }
           if(!sand && n>.28 && !(coast&&side===1)) {
             const a = side*(side>0?32+12*n:11+18*n), height=3+n*7
+            const {p,q}=at(x)
+            temp.position.set(a,-.95,0).applyQuaternion(q).add(p)
+            temp.quaternion.copy(q)
+            temp.rotateY(n*6)
+            temp.scale.setScalar(height)
+            temp.updateMatrix()
+            trees.push(temp.matrix.clone())
             put(0x674632,x,a,height/2-1,.28,height,.28)
             for(const direction of [-1,1]) put(0x674632,x+direction*.8,a,height-2,.16,2.8,.16,direction*.72)
             for(let j=0;j<13;j++) {
@@ -173,6 +209,15 @@ export function buildScene(train: Train) {
         }
       }
       if(x>=train.length-300 && x<=train.length+40) {
+        if(x<train.length-20&&x>=train.length-240) {
+          put(0x506b7c,x,5.6,5.24,6.05,.16,5.1)
+          put(white,x,2.62,5.12,.09,.26,5.1)
+          if(x%10===0) {
+            put(steel,x,6,3,.18,4.28,.18)
+            put(steel,x,5.42,5,5.65,.19,.15)
+            put(steel,x,5.12,4.54,2.08,.1,.1,0,false,-.47)
+          }
+        }
         put(0xc7bba5,x,5.4,0,6,1.9,5.1)
         put(0xffcd34,x,2.6,.97,.16,.03,5.1)
       }
@@ -207,9 +252,11 @@ export function buildScene(train: Train) {
       }
     }
     for(const [key,list] of batches) {
-      const mesh = new T.InstancedMesh(key<0?rock:cube,paint(Math.abs(key)),list.length)
+      const mesh = new T.InstancedMesh(key===grass?blades:key<0?rock:cube,paint(Math.abs(key)),list.length)
       list.forEach((m,i)=>mesh.setMatrixAt(i,m))
-      mesh.castShadow = mesh.receiveShadow = true
+      if([0x674632,-0x35622a,-0x568935,-0x284b28].includes(key)) fallback.push(mesh)
+      mesh.castShadow = key!==grass
+      mesh.receiveShadow = true
       group.add(mesh)
     }
   }
@@ -295,5 +342,5 @@ export function buildScene(train: Train) {
     rain.position.copy(camera.position)
     rain.position.y-=time*16%6
   }
-  return {scene,camera,update,materials:[...materials.values(),...stock.materials],coast}
+  return {scene,camera,update,plants,stock,paints:materials,materials:[...materials.values(),...stock.materials],coast}
 }
