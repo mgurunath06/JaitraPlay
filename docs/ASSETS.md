@@ -40,3 +40,24 @@ For comparable benchmarks open /road-bench.html and /rail-bench.html separately 
 
 The Island and driving scenes load on demand. User photos and face crops
 are private runtime data and stay outside the distributed artwork.
+
+## Loco Pilot (LP-04)
+
+The WAP-7, WDP-4D, Vande Bharat, WAG-9, LHB coaches and SLR are original
+procedural meshes in `apps/ui/src/locopilot/stock.ts`. They use the vehicle
+classes in `data.ts` and the simulation's 23.54 m vehicle spacing. Dimensions
+and paint details are approximations. No external photos, logos, models,
+recordings or texture files were imported.
+
+`scene.ts` generates terrain heights, surface grain, rain, track and vegetation.
+`render.ts` uses the installed Three.js Sky, CSM and SMAA examples.
+`sound.ts` synthesizes the motor, rail, brake, coupling, horn, guard and
+station sounds with Web Audio.
+
+The eight `docs/screens/locopilot/lp04-*.jpg` files are 2560 × 1440 geometry
+previews rendered with standalone OpenGL on the RTX 3050. Each pair uses the
+same side camera and position (Plains and Desert 540 m, Kasara 1350 m,
+Konkan 1750 m). The preview shader uses vertex colors, directional lighting
+and fog. It omits canvas lettering, texture maps, rain, sky reflections,
+shadow passes, bloom, SMAA and HUD. These are not Electron captures or
+frame-rate measurements.

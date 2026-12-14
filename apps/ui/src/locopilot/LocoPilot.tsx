@@ -3,6 +3,8 @@ import { speakMimo } from '../components/mimo'
 import { configError, engines, routes, type Coach, type Config } from './data'
 import { Train } from './physics'
 import Drive from './Drive'
+import { Depot } from './Depot'
+import { cue } from './sound'
 import './pilot.css'
 
 const stock = {
@@ -32,25 +34,6 @@ function restore(): Build {
       && !configError({ engine: b.engine, route: routes[b.place as Build['place']], coaches: [] })) return b
   } catch { /* Storage is optional. */ }
   return initial
-}
-
-function whistle() {
-  if (!window.AudioContext) return
-  const ctx = new AudioContext()
-  const volume = ctx.createGain()
-  volume.connect(ctx.destination)
-  const t = ctx.currentTime
-  volume.gain.setValueAtTime(0, t)
-  volume.gain.linearRampToValueAtTime(.08, t + .06)
-  volume.gain.linearRampToValueAtTime(0, t + .7)
-  for (const pitch of [740, 988]) {
-    const tone = ctx.createOscillator()
-    tone.frequency.value = pitch
-    tone.connect(volume)
-    tone.start()
-    tone.stop(t + .72)
-    if (pitch === 988) tone.onended = () => void ctx.close()
-  }
 }
 
 function Preview({ train }: { train: Train }) {
@@ -105,11 +88,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
         : say('Ready to build!')}>↶</button>
     </header>
     <div className="lp-shed">
-      <div className="lp-stage" aria-hidden="true" data-model={model}>
-        <div className="lp-table" style={{ transform: 'rotateX(65deg) rotateZ(' + (turn * 360 - 15) + 'deg)' }}>
-          <div className="lp-body"><i/><i/><i/><i/><i/></div>
-        </div>
-      </div>
+      <Depot engine={engine} turn={turn}/>
       <div className="lp-options">
         {keys(shed).map(id => {
           const [icon, name, fact] = shed[id]
@@ -136,14 +115,15 @@ export default function LocoPilot({ home }: { home: () => void }) {
     <div className="lp-yard" ref={yard}>
       <strong>{count}</strong>
       <div><div className="lp-dots" aria-hidden="true">{'●'.repeat(count)}</div>
-        <div className="lp-track" aria-label="Train">
+        <Depot engine={engine} cars={cars}/>
+        <div className="lp-track"  aria-label="Train">
           {fixed ? Array.from({ length: fixed }, (_, i) => <span key={i}>🚄</span>) : <>
             <span>🚂</span>{cars.map((c, i) => <span key={i} aria-label={stock[c][1]}>{stock[c][0]}</span>)}
             <span aria-label="SLR">🔒</span>
           </>}
         </div>
       </div>
-      <button aria-label="Guard" onClick={() => { signal(wave + 1); whistle(); say('Green flag! All aboard!') }}>
+      <button aria-label="Guard" onClick={() => { signal(wave + 1); cue('guard'); say('Green flag! All aboard!') }}>
         👮<em key={wave} className={wave ? 'lp-wave' : ''}>⚑</em>
       </button>
     </div>

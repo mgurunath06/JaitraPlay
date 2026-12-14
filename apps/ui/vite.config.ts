@@ -22,6 +22,12 @@ export default defineConfig({
     },
   },
   test: {
+    projects: [
+      { extends: true, test: { name: "physics", include: ["src/locopilot/physics.test.ts"],
+        sequence: { groupOrder: 0 }, fileParallelism: false } },
+      { extends: true, test: { name: "ui", exclude: ["**/node_modules/**", "src/locopilot/physics.test.ts"],
+        sequence: { groupOrder: 1 } } },
+    ],
     environment: "jsdom",
     setupFiles: ["./src/test/setup.ts"],
   },

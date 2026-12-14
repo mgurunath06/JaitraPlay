@@ -1,6 +1,7 @@
 ﻿import { useEffect, useRef, useState } from 'react'
 import * as T from 'three'
-import { Sky } from 'three/examples/jsm/objects/Sky.js'
+import { pipeline, Quality } from './render'
+import { cue, runningSound } from './sound'
 import { CameraPanel } from '../camera/CameraPanel'
 import { readSettings } from '../setup/settings'
 import { speakMimo } from '../components/mimo'
@@ -14,24 +15,6 @@ const lines = {
   coupled:'Two helpers are here!', detached:'Goodbye, helpers!', stalled:'This hill is steep!'
 }
 const views = ['Cab','Chase','Side','Drone']
-function sound(clunk=false) {
-  if (!window.AudioContext) return
-  const ctx=new AudioContext(), gain=ctx.createGain(), now=ctx.currentTime
-  gain.connect(ctx.destination)
-  gain.gain.setValueAtTime(.001,now)
-  gain.gain.linearRampToValueAtTime(.09,now+.015)
-  gain.gain.exponentialRampToValueAtTime(.001,now+(clunk?.26:1.25))
-  for(const pitch of clunk?[92,163]:[311,370,466]) {
-    const tone=ctx.createOscillator()
-    tone.type=clunk?'square':'sawtooth'
-    tone.frequency.value=pitch
-    tone.connect(gain)
-    tone.start()
-    tone.stop(now+1.3)
-  }
-  setTimeout(()=>void ctx.close(),1500)
-}
-
 function defaults() {
   let runs=0
   try { runs=Number(localStorage.getItem('locopilot.runs')) } catch { /* optional */ }
@@ -52,32 +35,20 @@ export default function Drive({train,exit}:{train:Train,exit:()=>void}) {
     current.current=input
     set(input)
     worker.current?.postMessage({input})
-    if(delta.horn) sound()
+    if(delta.horn) cue('horn')
+    if(delta.flag) cue('guard')
     if(delta.flag) speakMimo('Green flag! Let’s go!')
   }
   useEffect(()=>{
     const el=canvas.current!
-    if(!el.getContext('webgl2',{antialias:true})) {
+    if(!el.getContext('webgl2')) {
       report('Driving needs WebGL 2. Please enable graphics acceleration.')
       return
     }
-    const renderer=new T.WebGLRenderer({canvas:el,antialias:true})
-    renderer.shadowMap.enabled=true
-    renderer.shadowMap.type=T.PCFSoftShadowMap
-    renderer.toneMapping=T.ACESFilmicToneMapping
-    const {scene,camera,update}=buildScene(train)
-    const sky=new Sky()
-    sky.scale.setScalar(900)
-    sky.material.uniforms.sunPosition.value.set(48,75,-32)
-    sky.material.uniforms.turbidity.value=8
-    const pmrem=new T.PMREMGenerator(renderer)
-    const skyScene=new T.Scene()
-    skyScene.add(sky)
-    const env=pmrem.fromScene(skyScene,.04,.1,1500)
-    scene.environment=env.texture
-    scene.environmentIntensity=.55
-    scene.add(sky)
-    pmrem.dispose()
+    const world=buildScene(train)
+    const graphics=pipeline(new T.WebGLRenderer({canvas:el}),world)
+    const quality=new Quality()
+    const audio=runningSound(train.config.engine,train.length)
     const w=new Worker(new URL('./drive.worker.ts',import.meta.url),{type:'module'})
     worker.current=w
     w.postMessage({config:train.config,input:current.current})
@@ -86,10 +57,11 @@ export default function Drive({train,exit}:{train:Train,exit:()=>void}) {
     w.onmessage=({data}:MessageEvent<Frame>)=>{
       a=b
       b=data
+      audio?.update(b,current.current.brake)
       last=performance.now()
       for(const event of b.events) {
         speakMimo(lines[event])
-        if(event==='coupled') clunk=window.setTimeout(()=>sound(true),3000)
+        if(event==='coupled') clunk=window.setTimeout(()=>cue('clunk'),3000)
       }
       if(last-lastHud>90||b.record) { show(b); lastHud=last }
       if(b.record) {
@@ -100,16 +72,12 @@ export default function Drive({train,exit}:{train:Train,exit:()=>void}) {
       }
     }
     function draw(time:number) {
-      if(el.width!==el.clientWidth||el.height!==el.clientHeight) {
-        renderer.setSize(el.clientWidth,el.clientHeight,false)
-        camera.aspect=el.width/el.height
-        camera.updateProjectionMatrix()
-      }
-      update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,lean.current)
-      sky.position.copy(camera.position)
-      renderer.render(scene,camera)
+      const level=quality.sample(time)
+      world.update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,lean.current,level)
+      graphics.draw(el.clientWidth,el.clientHeight,level)
+      animation=requestAnimationFrame(draw)
     }
-    renderer.setAnimationLoop(draw)
+    let animation=requestAnimationFrame(draw)
     function key(e:KeyboardEvent) {
       const v=current.current
       const actions:Record<string,Partial<Input>>={
@@ -128,17 +96,9 @@ export default function Drive({train,exit}:{train:Train,exit:()=>void}) {
       clearTimeout(clunk)
       w.terminate()
       worker.current=null
-      renderer.setAnimationLoop(null)
-      scene.traverse(o=>{
-        if(o instanceof T.InstancedMesh) o.dispose()
-        if(o instanceof T.Mesh||o instanceof T.LineSegments) {
-          o.geometry.dispose()
-          o.material.map?.dispose()
-          o.material.dispose()
-        }
-      })
-      env.dispose()
-      renderer.dispose()
+      cancelAnimationFrame(animation)
+      audio?.close()
+      graphics.dispose()
     }
   },[train])
   const grade=train.route[f.segment].grade

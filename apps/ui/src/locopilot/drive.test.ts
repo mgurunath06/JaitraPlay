@@ -34,3 +34,40 @@ it('records helper events and the final stop for a heavy ghat run',()=>{
   expect(frame.events).toEqual(expect.arrayContaining(['coupled','detached','summit']))
   expect(frame.record?.metrics.stalled).toBe(true)
 })
+
+// Render quality must never change the simulation clock or consist.
+it('steps down on sustained slow frames and recovers with headroom',async()=>{
+  const {Quality}=await import('./render')
+  const {detail}=await import('./stock')
+  const q=new Quality()
+  let time=0
+  function windowOf(ms:number) {
+    for(let i=0;i<46;i++) q.sample(time+=ms)
+    return q.level
+  }
+  expect(windowOf(16)).toBe(0)
+  expect(windowOf(17)).toBe(1)
+  expect(windowOf(22)).toBe(2)
+  expect(windowOf(30)).toBe(2)
+  expect([20,60,150].map(d=>detail(d,q.level))).toEqual([0,1,2])
+  expect(windowOf(10)).toBe(1)
+  expect(windowOf(10)).toBe(0)
+})
+
+it('batches repeated coaches and resets draw counts between cameras',async()=>{
+  const T=await import('three')
+  const {fleet}=await import('./stock')
+  const scene=new T.Scene()
+  const run=new Run({route:routes.plains,engine:'WAP7',coaches:['chair','chair','slr']})
+  const stock=fleet(scene,run.train,new T.Texture())
+  const q=new T.Quaternion()
+  for(const i of [1,2]) stock.car(i,new T.Vector3(0,0,i*23.54),q,0)
+  const meshes=scene.children.filter(o=>o instanceof T.InstancedMesh)
+  expect(meshes.map(m=>m.count)).toContain(4)
+  expect(meshes.filter(m=>m.count===2).length).toBeGreaterThanOrEqual(3)
+  stock.reset()
+  expect(meshes.every(m=>!m.count)).toBe(true)
+  stock.car(3,new T.Vector3(),q,1)
+  stock.car(4,new T.Vector3(),q,2)
+  expect(scene.children.length).toBeGreaterThan(meshes.length)
+})

@@ -21,25 +21,9 @@
 .lp-options button { flex: 1; position: relative }
 .lp-shed { background: repeating-linear-gradient(90deg,#31536a 0 7%,#41677b 7% 8%); padding: 1vw; border-radius: 30px }
 .lp-shed .lp-options { width: 52%; flex: none }
-.lp-stage { width: 43%; height: max(180px,23vh); display: flex; align-items: center; justify-content: center; perspective: 1100px; --paint: #faf3de }
-.lp-stage[data-model=WDP4D] { --paint: #fcb334 }
-.lp-stage[data-model=VB8] { --paint: #bdeaff }
-.lp-table {
-  position: relative; width: min(32vw,44vh); aspect-ratio: 1; top: 12%;
-  transform-style: preserve-3d; transition: transform 1.3s ease-in-out;
-  background: linear-gradient(transparent 39%,#fff 39% 41%,#263949 41% 59%,#fff 59% 61%,transparent 61%),#7194a4;
-  border: 10px dashed #fac457; border-radius: 50%; box-shadow: 0 22px #102d40;
-}
-.lp-body { position: absolute; inset: 38% 9%; transform-style: preserve-3d }
-.lp-body i { position: absolute; inset: 0; transform-origin: bottom; transform: rotateX(-90deg);
-  background: linear-gradient(transparent 46%,#ea5438 46% 58%,var(--paint) 58% 80%,#163144 80%),
-    repeating-linear-gradient(90deg,var(--paint) 0 4%,#264762 4% 11%),var(--paint);
-  border: 2px solid #294758; border-radius: 6px;
-}
-.lp-body i:nth-child(2) { transform-origin: top; transform: rotateX(90deg) }
-.lp-body i:nth-child(3), .lp-body i:nth-child(4) { width: 29.27%; transform-origin: left; transform: rotateY(-90deg) }
-.lp-body i:nth-child(4) { left: auto; transform-origin: right; transform: rotateY(90deg) }
-.lp-body i:last-child { transform: translateZ(calc(min(32vw,44vh) * .24 - 4.8px)); background: linear-gradient(90deg,var(--paint) 20%,#8198aa 20% 80%,var(--paint) 80%) }
+.lp-stage, .lp-lines { display: block; border-radius: 18px; width: 100%; height: max(108px,14vh) }
+.lp-stage { width: 43%; height: max(180px,23vh) }
+.lp-yard > div { min-width: 0 }
 .lp .lp-card { background: radial-gradient(circle at 80% 20%,#fff9ac 0 6%,transparent 7%),linear-gradient(#90ddff 47%,var(--land,#a4d86a) 48%) }
 .lp .kasara { --land: #96b1b8 }
 .lp .konkan { --land: #51d7d7 }
@@ -47,13 +31,10 @@
 .lp-yard { display: grid; grid-template-columns: auto 1fr auto; gap: 2vw; align-items: center; background: #204960; padding: 1vw; border-radius: 24px }
 .lp-yard strong { font-size: 2em; color: #ffdb66 }
 .lp-dots { color: #ffdb66; font-size: .7em; letter-spacing: .2em }
-.lp-track { display: flex; border-bottom: 8px double #accbd3; padding: 6px 0; gap: 3px }
-.lp-track span { background: #75d7db; border-radius: 9px; width: 3em; text-align: center; min-width: 0; font-size: min(1.8vw,42px) }
-.lp-track span:last-child { background: #ffce68 }
+.lp-track { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%) }
 .lp em { display: inline-block; color: #09833b; transform-origin: bottom }
 .lp-wave { animation: lp-wave .35s alternate 6 }
 @keyframes lp-wave { from { transform: rotate(-32deg) } to { transform: rotate(32deg) } }
 .lp-bars { justify-content: center; gap: 5vw }
 .lp progress { width: 28vw; accent-color: #ffc251 }
 .lp label + label progress { accent-color: #51e1ab }
-@media (prefers-reduced-motion: reduce) { .lp-table { transition: none } }
