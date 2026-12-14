@@ -1,6 +1,6 @@
 import { HoldButton } from "../states/HoldButton";
 import { warmFaces } from "../camera/facePipeline";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { StateSnapshot } from "../../../../packages/contracts/src";
 import { reactMimo } from "../components/mimo";
 import { Companion } from "../components/Companion";
@@ -11,10 +11,21 @@ import { CameraPanel } from "../camera/CameraPanel";
 import { IdentityRoom } from "../identity/IdentityRoom";
 import { readSettings } from "../setup/settings";
 import { coreClient } from "./coreClient";
+import { onCoreRetry } from "./coreFetch";
 import jaitraLabsLogo from "../../../../docs/jl logo.jpg";
 
 const RETRY_MILLISECONDS = 2000;
 const SPLASH_MILLISECONDS = 1600;
+
+function CoreWakeStatus() {
+  const [browserRetry, setBrowserRetry] = useState(false);
+  const [desktopRetry, setDesktopRetry] = useState(false);
+  useEffect(() => onCoreRetry(setBrowserRetry), []);
+  useEffect(() => window.jaitra?.onCoreRetry?.(setDesktopRetry), []);
+  return browserRetry || desktopRetry
+    ? <p className="core-wake-status" aria-live="polite">Mimo is waking up…</p>
+    : null;
+}
 
 export function App() {
   useEffect(() => {
@@ -104,6 +115,7 @@ export function App() {
     {setupOpen && <SetupPanel onRemember={() => { setSetupOpen(false); setAdult(true); setIdentityOpen(true); }} onClose={() => setSetupOpen(false)} />}
     {cameraView && !playing && !setupOpen && !unlockSetup && !confirmExit && <aside className="play-camera"><CameraPanel settings={readSettings()} /></aside>}
     <div inert={confirmExit || unlockSetup || setupOpen || undefined}><ChildApp onPlayingChange={setPlaying} homeRequest={homeRequest} /></div>
+    <CoreWakeStatus />
     {(confirmExit || unlockSetup) && <div className="exit-overlay">
       <section className="panel exit-dialog" role="alertdialog" aria-modal="true" aria-labelledby="exit-title" onKeyDown={(event) => {
         if (event.key !== "Tab") return;
@@ -133,45 +145,74 @@ function ChildApp({ onPlayingChange, homeRequest }: { onPlayingChange: (playing:
   const [snapshot, setSnapshot] = useState<StateSnapshot | null>(null);
   const [recovering, setRecovering] = useState(false);
   const [storyReading, setStoryReading] = useState(false);
+  const [failedCommand, setFailedCommand] = useState<"BEGIN_INTERACTION" | "WELCOME_COMPLETE">();
+  const [commandPending, setCommandPending] = useState(false);
+  const remoteState = useRef<StateSnapshot["payload"]["appState"] | undefined>(undefined);
+  const pendingSnapshot = useRef<Promise<void> | null>(null);
 
-  const refresh = useCallback(async () => {
-    try {
-      const next = await coreClient.getSnapshot();
-      setSnapshot(next);
-      setRecovering(false);
-    } catch {
+  const refresh = useCallback(() => {
+    if (pendingSnapshot.current) return pendingSnapshot.current;
+    setRecovering(false);
+    pendingSnapshot.current = coreClient.getSnapshot().then(next => {
+      remoteState.current = next.payload.appState;
+      setSnapshot(previous => {
+        const state = previous?.payload.appState;
+        const incoming = next.payload.appState;
+        // Core starts at IDLE after a restart. Keep the renderer's navigation and game state.
+        if (state === "HUB" || (state === "WELCOME" && incoming !== "HUB")) {
+          return { ...next, payload: { ...next.payload, appState: state } };
+        }
+        return next;
+      });
+      setRecovering(next.payload.appState === "RECOVERY");
+    }).catch(() => {
       setRecovering(true);
-    }
+    }).finally(() => {
+      pendingSnapshot.current = null;
+    });
+    return pendingSnapshot.current;
   }, []);
 
   useEffect(() => {
+    if (recovering) return;
     void refresh();
     const timer = window.setInterval(() => void refresh(), RETRY_MILLISECONDS);
     return () => window.clearInterval(timer);
-  }, [refresh]);
+  }, [recovering, refresh]);
 
   const command = async (type: "BEGIN_INTERACTION" | "WELCOME_COMPLETE") => {
+    setFailedCommand(undefined);
+    setCommandPending(true);
     try {
       reactMimo("greeting");
+      if (type === "WELCOME_COMPLETE" && remoteState.current === "IDLE") {
+        await coreClient.sendCommand("BEGIN_INTERACTION");
+      }
       await coreClient.sendCommand(type);
+      if (pendingSnapshot.current) await pendingSnapshot.current;
       await refresh();
     } catch {
-      setRecovering(true);
-    }
+      setFailedCommand(type);
+    } finally { setCommandPending(false); }
   };
 
-  if (recovering || snapshot?.payload.appState === "RECOVERY") return <Recovery />;
-  if (!snapshot) return <Recovery message="Mimo is waking up…" />;
+  if (!snapshot || snapshot.payload.appState === "RECOVERY") {
+    return recovering ? <Recovery onRetry={() => void refresh()} /> : <Recovery message="Mimo is waking up…" />;
+  }
 
   const { appState, childDisplayName, companionName, activities } = snapshot.payload;
   return (
     <main className={`stage ${appState === "HUB" ? "stage-hub" : ""} ${storyReading ? "stage-storybook-reading" : ""}`}>
+      {(recovering || failedCommand) && <div className="core-wake-status" role="alert">
+        {failedCommand ? "Mimo could not continue." : "Mimo could not reconnect."}{" "}
+        <button onClick={() => void (failedCommand ? command(failedCommand) : refresh())}>Try again</button>
+      </div>}
       {!storyReading && <Companion name={companionName} />}
       {appState === "IDLE" && (
         <section className="panel" aria-labelledby="welcome-title">
           <p className="eyebrow">Hello, {childDisplayName}!</p>
           <h1 id="welcome-title">Ready to play?</h1>
-          <button className="primary" onClick={() => void command("BEGIN_INTERACTION")}>
+          <button className="primary" disabled={commandPending} onClick={() => void command("BEGIN_INTERACTION")}>
             Let’s play
           </button>
         </section>
@@ -180,7 +221,7 @@ function ChildApp({ onPlayingChange, homeRequest }: { onPlayingChange: (playing:
         <section className="panel" aria-labelledby="hello-title">
           <p className="eyebrow">I’m {companionName}</p>
           <h1 id="hello-title">Let’s find something fun!</h1>
-          <button className="primary" onClick={() => void command("WELCOME_COMPLETE")}>
+          <button className="primary" disabled={commandPending} onClick={() => void command("WELCOME_COMPLETE")}>
             Show my games
           </button>
         </section>

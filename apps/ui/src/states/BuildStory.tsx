@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 import { useEffect, useState } from "react";
 import { coreClient } from "../app/coreClient";
 import { speakMimo } from "../components/mimo";
@@ -23,8 +24,8 @@ async function write([hero, place, friend]: string[]) {
   try {
     const body = { hero, place, friend };
     const pages: string[] = window.jaitra ? await window.jaitra.buildStory?.(body) ?? [] :
-      await (await fetch("/api/v1/build-story", { method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body), signal: AbortSignal.timeout(25000) })).json();
+      await (await coreFetch("/api/v1/build-story", { method: "POST", headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body) }, 25000)).json();
     if (pages.length === 6 && pages.every(p => typeof p === "string")) return pages;
   } catch { /* The local shelf works without the model or core. */ }
   return fallback;

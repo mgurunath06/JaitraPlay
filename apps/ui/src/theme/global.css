@@ -299,6 +299,7 @@ body { overflow-y: auto; }
 .stage-hub.stage-storybook-reading { display: block; height: 100dvh; min-height: 100dvh; padding: 0; overflow: hidden; }
 .stage-hub.stage-storybook-reading .storybook-panel { height: 100dvh; max-height: none; padding: 12px clamp(18px, 3vw, 46px); overflow-y: auto; border: 0; border-radius: 0; box-shadow: none; }
 .brand-splash { position: fixed; z-index: 100; inset: 0; display: grid; place-items: center; padding: 32px; background: #0a1429; }
+.core-wake-status { position: fixed; z-index: 110; top: 12px; right: 16px; margin: 0; padding: 8px 14px; border-radius: 12px; background: #eef5ff; color: #10253f; }
 .brand-splash img { display: block; width: min(520px, 76vw); max-height: 76vh; object-fit: contain; }
 @keyframes story-page-next { from { transform: rotateY(-86deg); filter: brightness(.72); box-shadow: 30px 0 38px rgba(35,30,24,.28); } 55% { filter: brightness(.9); } to { transform: rotateY(0); filter: brightness(1); box-shadow: inset 18px 0 30px -26px rgba(55,41,24,.7); } }
 @keyframes story-page-previous { from { transform: rotateY(86deg); filter: brightness(.72); box-shadow: -30px 0 38px rgba(35,30,24,.28); } 55% { filter: brightness(.9); } to { transform: rotateY(0); filter: brightness(1); box-shadow: inset -18px 0 30px -26px rgba(55,41,24,.7); } }

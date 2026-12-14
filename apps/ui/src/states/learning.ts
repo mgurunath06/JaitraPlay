@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 export interface Summary {
   fresh: number;
   rate: number;
@@ -23,7 +24,7 @@ export async function learning(method = "GET", visit?: Visit): Promise<Summary> 
   let result;
   if (window.jaitra?.learning) result = await window.jaitra.learning(method, visit);
   else {
-    const response = await fetch("/api/v1/learning", {
+    const response = await coreFetch("/api/v1/learning", {
       method, headers: { "Content-Type": "application/json" }, body: JSON.stringify(visit),
     });
     if (!response.ok) throw Error("Learning unavailable");

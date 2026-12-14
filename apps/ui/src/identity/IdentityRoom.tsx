@@ -28,6 +28,8 @@ function Remember({adult,onClose}: {adult:boolean; onClose: () => void}) {
   const [legacyNames, setLegacyNames] = useState<string[]>([]);
   const [profile, setProfile] = useState<Profile>();
   const [error, setError] = useState("");
+  const [retryLoad, setRetryLoad] = useState(0);
+  const [retryAction, setRetryAction] = useState<"save" | "forget">();
   const [busy, setBusy] = useState(false);
   const [confirm, setConfirm] = useState(false);
   const [count, setCount] = useState<number | null>(null);
@@ -42,18 +44,25 @@ function Remember({adult,onClose}: {adult:boolean; onClose: () => void}) {
   const cancelHold = () => window.clearTimeout(hold.current);
 
   useEffect(() => {
-    let active = true;
-    void Promise.all([peopleRequest("get"), identityRequest("get")]).then(([people, legacy]) => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    void Promise.all([peopleRequest("get", undefined, signal), identityRequest("get", undefined, signal)]).then(([people, legacy]) => {
+      if (signal.aborted) return;
       const profiles = people as {id:string; model:string; name:string; recognition?:string}[];
       const child = profiles.find(p => p.id === "jaitra");
-      if (active) setLegacyNames(profiles.filter(p => p.id !== "jaitra" && p.recognition === "needsViews").map(p => p.name));
+      setLegacyNames(profiles.filter(p => p.id !== "jaitra" && p.recognition === "needsViews").map(p => p.name));
       const saved = child?.recognition ? child.recognition !== "needsViews" : child?.model === "buffalo_l-w600k-r50";
-      if (active) setProfile(saved ? "saved" : child || legacy ? "legacy" : "new");
-    }).catch(() => { if (active) setError("Could not load profiles. Check the local core and reopen."); });
-    return () => { active = false; window.clearTimeout(hold.current); };
-  }, []);
+      setProfile(saved ? "saved" : child || legacy ? "legacy" : "new");
+    }).catch(() => {
+      if (!signal.aborted) setError("Could not load profiles.");
+      controller.abort();
+    });
+    return () => { controller.abort(); window.clearTimeout(hold.current); };
+  }, [retryLoad]);
 
   function reset() {
+    setError("");
+    setRetryAction(undefined);
     verify.current = null;
     track.current = 0;
     samples.current = [];
@@ -100,6 +109,8 @@ function Remember({adult,onClose}: {adult:boolean; onClose: () => void}) {
   }
   async function save() {
     setBusy(true);
+    setError("");
+    setRetryAction(undefined);
     try {
       await requestFaces(samples.current, angles.current.length?{id:"jaitra",name:"Jaitra",angles:angles.current}:true);
       setProfile("saved");
@@ -107,25 +118,34 @@ function Remember({adult,onClose}: {adult:boolean; onClose: () => void}) {
       reset();
       verify.current = {id,after:performance.now()+650};
       setError("");
-    } catch { setError("Could not save. Check the local core and try again."); }
+    } catch { setError("Could not save the captured views."); setRetryAction("save"); }
     finally { setBusy(false); }
   }
   async function forget() {
     setBusy(true);
+    setError("");
+    setRetryAction(undefined);
     try {
       await identityRequest("delete");
       await peopleRequest("delete", "jaitra");
       setProfile("new");
       setConfirm(false);
       setError("");
-    } catch { setError("Could not remove all profiles. Please retry."); }
+    } catch { setError("Could not remove all profiles."); setRetryAction("forget"); }
     finally { setBusy(false); }
   }
 
   return <section className="identity-room identity-open" aria-label="Jaitra recognition">
     <header><h2>Remember people</h2><button onClick={onClose}>Close</button></header>
     {adult && count === null && <Family onChild={saved=>setProfile(saved?"saved":"new")}/>}
-    {error && <p role="alert">{error}</p>}
+    {!profile && !error && <p role="status">Loading profiles…</p>}
+    {error && <div role="alert">{error}{" "}
+      <button disabled={busy} onClick={() => {
+        if (retryAction === "save") void save();
+        else if (retryAction === "forget") void forget();
+        else { setError(""); setRetryLoad(attempt => attempt + 1); }
+      }}>Try again</button>
+    </div>}
     {profile && <>
       <CameraPanel settings={readSettings()} identity adult={adult} naming={count===null} teach={count===null} onProfile={saved=>setProfile(saved?"saved":"new")} onFaces={collect} onStop={reset} />
       {count === null ? <>
@@ -142,7 +162,7 @@ function Remember({adult,onClose}: {adult:boolean; onClose: () => void}) {
           {!confirm ? <button onClick={() => setConfirm(true)}>Forget Jaitra</button> :
             <div>Remove Jaitra’s profile from this device?
               <button disabled={busy} onClick={() => void forget()}>Yes, delete profile</button>
-              <button disabled={busy} onClick={() => setConfirm(false)}>Keep profile</button>
+              <button disabled={busy} onClick={() => { setConfirm(false); setError(""); setRetryAction(undefined); }}>Keep profile</button>
             </div>}
         </>}
         <Accuracy key={profile}/><FaceAlbum key={profile}/><Backups/>

@@ -74,6 +74,30 @@ it("keeps camera off when storage fails", async () => {
   await flush();
   expect(screen.getByRole("alert")).toHaveTextContent("Could not load");
   expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  vi.mocked(peopleRequest).mockResolvedValue([]);
+  fireEvent.click(screen.getByRole("button", {name:"Try again"}));
+  await flush();
+  expect(screen.getByText(/Still learning Jaitra/)).toBeVisible();
+});
+
+it("loads profiles after a network failure and a 503 without reopening", async () => {
+  const people = await vi.importActual<typeof import("./people")>("./people");
+  vi.mocked(peopleRequest).mockImplementation(people.peopleRequest);
+  const fetchProfiles = vi.fn()
+    .mockRejectedValueOnce(new TypeError("Failed to fetch"))
+    .mockResolvedValueOnce(new Response(null, {status:503}))
+    .mockResolvedValue(Response.json([{id:"jaitra", model:"buffalo_l-w600k-r50"}]));
+  vi.stubGlobal("fetch", fetchProfiles);
+  render(room);
+  await flush();
+  expect(screen.getByRole("status")).toHaveTextContent("Loading profiles");
+  await act(async () => { await vi.advanceTimersByTimeAsync(1499); });
+  expect(fetchProfiles).toHaveBeenCalledTimes(2);
+  expect(screen.queryByRole("alert")).toBeNull();
+  expect(navigator.mediaDevices.getUserMedia).not.toHaveBeenCalled();
+  await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+  expect(fetchProfiles).toHaveBeenCalledTimes(3);
+  expect(screen.getByText(/I know Jaitra/)).toBeVisible();
 });
 
 it("lets a grown-up review and remove a learned photo",async()=>{

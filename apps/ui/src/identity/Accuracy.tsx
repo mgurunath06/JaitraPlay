@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 import { useState } from "react";
 import { replayHeldOut } from "../camera/tracking.mjs";
 
@@ -8,17 +9,23 @@ const percent=(value:number|null)=>value===null ? "Need more views" : `${(value*
 export function Accuracy() {
   const [entries,setEntries]=useState<Entry[]>([]);
   const [status,setStatus]=useState("");
+  const [failed,setFailed]=useState(false);
+  const [loading,setLoading]=useState(false);
   async function load() {
+    setFailed(false);
+    setLoading(true);
     setStatus("Checking saved views…");
     try {
       const data=window.jaitra?.people ? await window.jaitra.people("album","accuracy")
-        : await fetch("/api/v1/identity/accuracy").then(r=>{if (!r.ok) throw Error(); return r.json();});
+        : await coreFetch("/api/v1/identity/accuracy").then(r=>{if (!r.ok) throw Error(); return r.json();});
       setEntries(data as Entry[]);
       setStatus((data as Entry[]).length ? "" : "No current face profiles to check.");
-    } catch { setStatus("Accuracy check unavailable."); }
+    } catch { setStatus(""); setFailed(true); }
+    finally { setLoading(false); }
   }
   return <section aria-label="Accuracy">
-    <button onClick={()=>void load()}>Accuracy</button>
+    <button disabled={loading} onClick={()=>void load()}>Accuracy</button>
+    {failed && <p role="alert">Accuracy check unavailable. <button onClick={()=>void load()}>Try again</button></p>}
     {status && <p role="status">{status}</p>}
     {entries.length>0 && <p>Each saved view is checked against the other enrolled views. These are estimates for this gallery.</p>}
     {entries.map(({name,before,after})=>{

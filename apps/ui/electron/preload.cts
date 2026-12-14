@@ -21,6 +21,11 @@ contextBridge.exposeInMainWorld("jaitra", {
   },
   quit: () => ipcRenderer.invoke("jaitra:quit"),
   getSnapshot: () => ipcRenderer.invoke("jaitra:get-snapshot"),
+  onCoreRetry: (callback: (retrying: boolean) => void) => {
+    const listener = (_event: unknown, retrying: boolean) => callback(retrying);
+    ipcRenderer.on("jaitra:core-retry", listener);
+    return () => { ipcRenderer.removeListener("jaitra:core-retry", listener); };
+  },
   learning: (method: string, item?: unknown) => ipcRenderer.invoke("jaitra:learning", method, item),
   tuning: (method: string, item?: unknown) => ipcRenderer.invoke("jaitra:tuning", method, item),
   gallery: (action: string, value?: string) => ipcRenderer.invoke("jaitra:gallery", action, value),

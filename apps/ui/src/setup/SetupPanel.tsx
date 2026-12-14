@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 import { learning, type Summary as LearningSummary } from "../states/learning";
 import { Gallery } from "../studio/Gallery";
 import { useEffect, useState, type KeyboardEvent } from "react";
@@ -23,21 +24,35 @@ export function trapFocus(event: KeyboardEvent<HTMLElement>) {
 const words = ["mimo", "blue", "red", "three", "elephant", "circle"];
 export function SetupPanel({ onClose, onRemember }: { onRemember?: () => void; onClose: () => void }) {
   const [local, setLocal] = useState("Checking local questions...");
+  const [healthFailed, setHealthFailed] = useState(false);
+  const [healthAttempt, setHealthAttempt] = useState(0);
   useEffect(() => {
+    const controller = new AbortController();
+    let timer: number | undefined;
     async function refresh() {
       try {
-        const info = window.jaitra?.localHealth
-          ? await window.jaitra.localHealth()
-          : (await (await fetch("/api/v1/health", { cache: "no-store" })).json()).localProvider;
+        let info;
+        if (window.jaitra?.localHealth) info = await window.jaitra.localHealth();
+        else {
+          const response = await coreFetch("/api/v1/health", { cache: "no-store", signal: controller.signal }, 5000);
+          if (!response.ok) throw Error("Health check failed");
+          info = (await response.json()).localProvider;
+        }
+        if (controller.signal.aborted) return;
         setLocal(info.status === "missing-model"
           ? "Local questions need a model. Run in PowerShell: ollama pull qwen3:1.7b"
           : `${info.model} / ${info.status} / ${Math.round(info.vramBytes / 1048576)} MiB VRAM`);
-      } catch { setLocal("Local questions unavailable"); }
+        timer = window.setTimeout(refresh, 10000);
+      } catch {
+        if (!controller.signal.aborted) {
+          setLocal("Local questions unavailable.");
+          setHealthFailed(true);
+        }
+      }
     }
     void refresh();
-    const timer = window.setInterval(refresh, 10000);
-    return () => window.clearInterval(timer);
-  }, []);
+    return () => { controller.abort(); window.clearTimeout(timer); };
+  }, [healthAttempt]);
   const [settings, setSettings] = useState(readSettings);
   const [voices, setVoices] = useState(localVoices);
   useEffect(() => {
@@ -53,6 +68,8 @@ export function SetupPanel({ onClose, onRemember }: { onRemember?: () => void; o
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [voiceReady, setVoiceReady] = useState(false);
   const [status, setStatus] = useState("Checking voice recognition…");
+  const [voiceFailed, setVoiceFailed] = useState(false);
+  const [voiceAttempt, setVoiceAttempt] = useState(0);
   const [message, setMessage] = useState("");
   const [word, setWord] = useState("blue");
   const [heard, setHeard] = useState("");
@@ -68,10 +85,10 @@ export function SetupPanel({ onClose, onRemember }: { onRemember?: () => void; o
       if (!active) return;
       const ready = snapshot.payload.capabilities.voice === "AVAILABLE";
       setVoiceReady(ready); setStatus(ready ? "Microphone recognition is ready." : "Voice recognition is off. Install the speech model and restart the app.");
-    }).catch(() => { if (active) setStatus("The app core is not running. Restart the app, then test again."); });
+    }).catch(() => { if (active) { setStatus("Could not check voice recognition."); setVoiceFailed(true); } });
     if (navigator.mediaDevices?.enumerateDevices) void navigator.mediaDevices.enumerateDevices().then(items => { if (active) setDevices(items); }).catch(() => {});
     return () => { active = false; };
-  }, []);
+  }, [voiceAttempt]);
   const [fullscreen, setFullscreen] = useState<boolean>();
   useEffect(() => { void window.jaitra?.fullscreen?.().then(setFullscreen).catch(() => setMessage("Could not read window mode.")); }, []);
   const update = (next: SetupSettings) => {
@@ -110,12 +127,16 @@ export function SetupPanel({ onClose, onRemember }: { onRemember?: () => void; o
         <label>Session minutes <input type="number" min="1" max="60" value={settings.roadMinutes ?? 15} onChange={e => update({...settings,roadMinutes:e.target.valueAsNumber})}/></label>
       </section>
       <Learning />
-      <section className="weekly-focus"><h2>Local AI questions</h2><p>{local}</p></section>
+      <section className="weekly-focus"><h2>Local AI questions</h2><p>{local} {healthFailed && <button onClick={() => {
+        setHealthFailed(false); setLocal("Checking local questions…"); setHealthAttempt(attempt => attempt + 1);
+      }}>Try again</button>}</p></section>
       <section className="weekly-focus" aria-labelledby="weekly-focus-title"><h2 id="weekly-focus-title">This week at school</h2><p>Enter the letters, sounds or short words Bhavan is teaching. Literacy games will put these first.</p><label>Weekly literacy focus <input value={settings.weeklyFocus ?? ""} maxLength={80} placeholder="e.g. b, m, at, in" onChange={event => update({ ...settings, weeklyFocus: event.target.value })} /></label></section>
       <div className="setup-columns">
         <section aria-labelledby="voice-setup-title">
           <h2 id="voice-setup-title">1. Test the microphone (optional beta)</h2>
-          <p>{status}</p>
+          <p>{status} {voiceFailed && <button onClick={() => {
+            setVoiceFailed(false); setStatus("Checking voice recognition…"); setVoiceAttempt(attempt => attempt + 1);
+          }}>Try again</button>}</p>
           <label>Microphone <select value={settings.microphoneId} onChange={event => { update({ ...settings, microphoneId: event.target.value }); setHeard(""); setSuccess(false); setQuality(null); }}><option value="">System default</option>{devices.filter(d => d.kind === "audioinput" && d.deviceId).map((device, i) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Microphone ${i + 1}`}</option>)}</select></label>
           <label className="microphone-processing"><input type="checkbox" checked={settings.microphoneProcessing === true} onChange={event => { update({ ...settings, microphoneProcessing: event.target.checked }); setQuality(null); }} /> Browser noise cleanup (try off for EMEET speakerphones)</label>
           <p>Use the input meter to check that sound reaches the app. If it stays low, check the selected input and Windows input volume. The app removes low rumble and normalises speech for recognition; try both browser cleanup settings because the EMEET may already process sound.</p>
@@ -151,20 +172,29 @@ function Learning() {
   const [stats,setStats] = useState<LearningSummary>();
   const [message,setMessage] = useState("");
   const [busy,setBusy] = useState(false);
-  useEffect(() => { void learning().then(setStats).catch(() => setMessage("Learning history unavailable.")); },[]);
+  const [failed,setFailed] = useState<"load" | "reset">();
+  async function load() {
+    setFailed(undefined);
+    setMessage("");
+    try { setStats(await learning()); }
+    catch { setMessage("Learning history unavailable."); setFailed("load"); }
+  }
+  useEffect(() => { void load(); },[]);
   async function reset() {
     if (!window.confirm("Back up and reset learning history for this child?")) return;
+    setFailed(undefined);
+    setMessage("");
     setBusy(true);
     try {
       setStats(await learning("DELETE"));
       setMessage("History backed up and reset.");
-    } catch { setMessage("Could not confirm the reset. Check the backup and try again."); }
+    } catch { setMessage("Could not confirm the reset."); setFailed("reset"); }
     finally { setBusy(false); }
   }
   return <section className="weekly-focus"><h2>Learning</h2>
     <ModelPicker />
     {stats && <p>{stats.fresh} fresh items today · {stats.rate}% repeat rate (practice excluded)</p>}
     <button type="button" disabled={busy || !stats} onClick={reset}>Reset what he has seen</button>
-    <p role="status">{message}</p>
+    <p role="status">{message} {failed && <button disabled={busy} onClick={() => void (failed === "reset" ? reset() : load())}>Try again</button>}</p>
   </section>;
 }

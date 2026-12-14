@@ -103,6 +103,10 @@ describe("child shell", () => {
     render(<App />);
     await act(async () => Promise.resolve());
     expect(screen.getByRole("status")).toHaveTextContent("tiny moment");
+    window.jaitra!.getSnapshot = vi.fn().mockResolvedValue(idleSnapshot);
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    await act(async () => Promise.resolve());
+    expect(screen.getByRole("heading", { name: "Ready to play?" })).toBeVisible();
   });
 
   it("uses the Vite proxy when viewed in a development browser", async () => {
@@ -114,9 +118,9 @@ describe("child shell", () => {
     render(<App />);
     await act(async () => Promise.resolve());
     expect(screen.getByRole("heading", { name: "Ready to play?" })).toBeVisible();
-    expect(fetch).toHaveBeenCalledWith("/api/v1/snapshot?connect=true", { cache: "no-store" });
+    expect(fetch).toHaveBeenCalledWith("/api/v1/snapshot?connect=true", expect.objectContaining({ cache: "no-store" }));
     await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
-    expect(fetch).toHaveBeenLastCalledWith("/api/v1/snapshot", { cache: "no-store" });
+    expect(fetch).toHaveBeenLastCalledWith("/api/v1/snapshot", expect.objectContaining({ cache: "no-store" }));
   });
 
   it("shows multiple playable apps and completes a game round", async () => {
@@ -145,6 +149,10 @@ describe("child shell", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Brilliant");
     expect(screen.getByLabelText("1 stars")).toBeVisible();
     expect(screen.getByText("Hooray! Great thinking!")).toBeVisible();
+    // A restarted Core sends a fresh IDLE snapshot while the player is mid-game.
+    vi.mocked(window.jaitra!.getSnapshot).mockResolvedValue(idleSnapshot);
+    await act(async () => { await vi.advanceTimersByTimeAsync(2000); });
+    expect(screen.getByLabelText("1 stars")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Exit to home" }));
     expect(screen.getByRole("button", { name: "Setup" })).toBeVisible();
     expect(screen.getByRole("heading", { name: "Mimo’s Island" })).toBeVisible();
@@ -223,7 +231,7 @@ describe("child shell", () => {
     await act(async () => Promise.resolve());
     expect(screen.getByRole("dialog", { name: "Voice & camera setup" })).toBeVisible();
     expect(screen.getByRole("button", { name: "Test camera" })).toBeVisible();
-    expect(screen.getByText(/core is not running/)).toBeVisible();
+    expect(screen.getByText(/Could not check voice recognition/)).toBeVisible();
     fireEvent.keyDown(window, { key: "Escape" });
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.queryByRole("alertdialog")).toBeNull();

@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 import type { Sample } from "../road/drive";
 
 export interface Report {
@@ -31,7 +32,7 @@ export interface Summary {
 export async function tuning(method: "GET" | "POST" | "DELETE", item?: unknown): Promise<Summary> {
   if (window.jaitra?.tuning) return window.jaitra.tuning(method, item);
   if (!import.meta.env.DEV) throw new Error("Core unavailable");
-  const response = await fetch("/api/v1/tuning", {
+  const response = await coreFetch("/api/v1/tuning", {
     method,
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(item),

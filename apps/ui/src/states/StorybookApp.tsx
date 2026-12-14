@@ -18,6 +18,9 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
   const [message, setMessage] = useState("");
   const [library, setLibrary] = useState<StorybookLibraryItem[]>([]);
   const [libraryLoading, setLibraryLoading] = useState(true);
+  const [libraryFailed, setLibraryFailed] = useState(false);
+  const [retry, setRetry] = useState<{ run: () => void }>();
+  const [imageAttempt, setImageAttempt] = useState(0);
   const [turnDirection, setTurnDirection] = useState<TurnDirection | null>(null);
   const capture = useRef<Recording | null>(null);
   const controller = useRef<AbortController | null>(null);
@@ -41,8 +44,10 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
   }, [cancelRecording]);
 
   const refreshLibrary = useCallback(async () => {
+    setLibraryLoading(true);
+    setLibraryFailed(false);
     try { setLibrary(await coreClient.listStorybooks()); }
-    catch { setLibrary([]); }
+    catch { setLibraryFailed(true); }
     finally { setLibraryLoading(false); }
   }, []);
 
@@ -86,6 +91,7 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
     const current = new AbortController();
     controller.current = current;
     setMessage("");
+    setRetry(undefined);
     setView("listening");
     try {
       const recording = await recordVoice(current.signal);
@@ -105,13 +111,16 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
     imageCache.current.clear();
     setImageUrl("");
     setMessage("");
+    setRetry(undefined);
+    setStory(null);
     setView("generating");
     try {
       const created = await coreClient.createStorybook(requestedTopic);
       diagnostic("story.created", { storyId: created.storyId });
       setStory(created);
     } catch {
-      setMessage("The story helpers couldn’t begin. Please try again.");
+      setMessage("The story helpers couldn’t begin.");
+      setRetry({ run: () => { void createStory(requestedTopic); } });
       setView("error");
     }
   }, [cancelRecording]);
@@ -119,20 +128,25 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
   useEffect(() => {
     if (view !== "generating" || !story) return;
     let active = true;
+    let poll: number | undefined;
     const refresh = async () => {
       try {
         const next = await coreClient.getStorybook(story.storyId);
         if (!active) return;
         setStory(next);
         if (next.status === "ready") { setPageIndex(0); setView("reading"); void refreshLibrary(); }
-        if (next.status === "failed") { diagnostic("story.failed", { storyId: next.storyId }); setMessage(next.error ?? "The story could not be finished."); setView("error"); }
+        else if (next.status === "failed") { diagnostic("story.failed", { storyId: next.storyId }); setMessage(next.error ?? "The story could not be finished."); setView("error"); }
+        else poll = window.setTimeout(refresh, 2000);
       } catch {
-        if (active) { setMessage("The story helpers stopped responding. Please try again."); setView("error"); }
+        if (active) {
+          setMessage("The story helpers stopped responding.");
+          setRetry({ run: () => { setMessage(""); setRetry(undefined); setView("generating"); } });
+          setView("error");
+        }
       }
     };
     void refresh();
-    const poll = window.setInterval(() => void refresh(), 2000);
-    return () => { active = false; window.clearInterval(poll); };
+    return () => { active = false; window.clearTimeout(poll); };
   }, [refreshLibrary, story?.storyId, view]);
 
   useEffect(() => {
@@ -142,6 +156,7 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
     const cached = imageCache.current.get(page.pageNumber);
     if (cached) { setImageUrl(cached); return; }
     let active = true;
+    setMessage("");
     setImageUrl("");
     void coreClient.getStorybookImage(story.storyId, page.pageNumber).then((url) => {
       if (!active) return;
@@ -149,16 +164,18 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
       setImageUrl(url);
     }).catch(() => { if (active) setMessage("This page’s picture could not be opened."); });
     return () => { active = false; };
-  }, [pageIndex, story, view]);
+  }, [pageIndex, story, view, imageAttempt]);
 
-  const reset = () => { setStory(null); setTopic(""); setMessage(""); setTurnDirection(null); setView("menu"); };
+  const reset = () => { setStory(null); setTopic(""); setMessage(""); setRetry(undefined); setTurnDirection(null); setView("menu"); };
   const openBook = async (item: StorybookLibraryItem) => {
     cancelRecording(); imageCache.current.clear(); setImageUrl(""); setMessage("");
     try {
       const saved = await coreClient.getStorybook(item.storyId);
       setStory(saved); setPageIndex(0); setView("reading");
     } catch {
-      setMessage("That saved story could not be opened. Please try again."); setView("error");
+      setMessage("That saved story could not be opened.");
+      setRetry({ run: () => { setMessage(""); setRetry(undefined); setView("menu"); void openBook(item); } });
+      setView("error");
     }
   };
   const exit = () => { cancelRecording(); quietMimo(); onBack(); };
@@ -192,11 +209,12 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
       {view === "menu" && <div className="storybook-menu">
         <p className="eyebrow">What shall we read today?</p>
         <h1>Choose a storybook</h1>
+        {libraryFailed && <p role="alert">The storybook shelf could not be opened. <button onClick={() => void refreshLibrary()}>Try again</button></p>}
         {libraryLoading ? <p role="status">Opening your storybook shelf…</p> : library.length > 0 ? <div className="storybook-library">
           {library.map(item => <button key={item.storyId} className="storybook-library-card" type="button" onClick={() => void openBook(item)}>
             <span aria-hidden="true">📖</span><strong>{item.title}</strong><small>{item.topic}</small>
           </button>)}
-        </div> : <p className="storybook-note">Your finished storybooks will appear here.</p>}
+        </div> : !libraryFailed && <p className="storybook-note">Your finished storybooks will appear here.</p>}
         <h2>Make a new story</h2>
         <div className="storybook-actions">
           <button className="primary" type="button" onClick={() => { reactMimo("start"); void createStory(null); }}>🍀 I’m Feeling Lucky</button>
@@ -242,12 +260,12 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
               <p className="storybook-text">{currentPage.text}</p>
             </div>
             <div className="storybook-paper storybook-paper-right">
-              <div className="storybook-image-frame">{imageUrl ? <img src={imageUrl} alt="" /> : <span role="status">Opening the picture…</span>}</div>
+              <div className="storybook-image-frame">{imageUrl ? <img src={imageUrl} alt="" /> : !message && <span role="status">Opening the picture…</span>}</div>
               <span className="storybook-page-number storybook-page-number-right" aria-hidden="true">{currentPage.pageNumber}</span>
             </div>
           </article>
         </div>
-        {message && <p role="alert" className="storybook-note">{message}</p>}
+        {message && <p role="alert" className="storybook-note">{message} <button onClick={() => setImageAttempt(attempt => attempt + 1)}>Try again</button></p>}
         <div className="storybook-reader-actions">
           <button className="secondary-button" type="button" disabled={pageIndex === 0 || turnDirection !== null} onClick={() => turnToPage(pageIndex - 1, "previous")}>← Previous</button>
           {pageIndex < story.pages.length - 1
@@ -259,6 +277,7 @@ export function StorybookApp({ onBack, voiceAvailable, onReadingChange }: { onBa
       {view === "error" && <div className="storybook-center" role="alert">
         <span className="storybook-listening" aria-hidden="true">🌧️</span>
         <h1>A tiny pause</h1><p>{message}</p>
+        {(retry || voiceAvailable) && <button className="primary compact" type="button" onClick={() => retry ? retry.run() : void startListening()}>Try again</button>}
         <button className="primary compact" type="button" onClick={reset}>Back to Storybook</button>
       </div>}
     </section>

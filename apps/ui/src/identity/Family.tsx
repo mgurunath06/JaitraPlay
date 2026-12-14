@@ -21,16 +21,18 @@ export function Family({onChild}:{onChild:(saved:boolean)=>void}) {
   const [person,setPerson]=useState<Person>();
   const [scan,setScan]=useState<Scan>();
   const [error,setError]=useState("");
+  const [retry,setRetry]=useState<{run:()=>Promise<unknown>}>();
   const [busy,setBusy]=useState(false);
   const [target,setTarget]=useState("");
   const token=useRef("");
   const revision=useRef(0);
   const refresh=async()=>setCards(await peopleRequest("get") as Card[]);
-  async function run(fn:()=>Promise<unknown>) {
+  async function run(fn:()=>Promise<unknown>, retryFn:()=>Promise<unknown> = refresh) {
     setBusy(true);
     setError("");
+    setRetry(undefined);
     try {await fn();}
-    catch {setError("Could not update people. Check the local core and try again.");}
+    catch {setError("Could not access people.");setRetry({run:retryFn});}
     finally {setBusy(false);}
   }
   async function command(action:string,params:object={}) {
@@ -56,7 +58,10 @@ export function Family({onChild}:{onChild:(saved:boolean)=>void}) {
   }
   useEffect(()=>{
     if(!scan?.running || busy) return;
-    const timer=setTimeout(()=>void command("status").catch(()=>setError("Scan interrupted. Try Pause.")),600);
+    const timer=setTimeout(()=>void command("status").catch(()=>{
+      setError("Could not check the photo scan.");
+      setRetry({run:()=>command("status")});
+    }),600);
     return ()=>clearTimeout(timer);
   },[scan,busy]);
   useEffect(()=>()=>{revision.current++;if(token.current) void family({action:"cancel",token:token.current}).catch(()=>{});},[]);
@@ -79,7 +84,7 @@ export function Family({onChild}:{onChild:(saved:boolean)=>void}) {
         <h2>{scan?"Review photos":person?.id?person.name:person?"Add person":"People list"}</h2>
         <button disabled={busy} onClick={()=>{if(scan) void run(()=>command("cancel"));else setOpen(false);}}>{scan?"Cancel":"Close"}</button>
       </header>
-      {error && <p role="alert">{error}</p>}
+      {error && <p role="alert">{error} {retry && <button onClick={()=>void run(retry.run,retry.run)}>Try again</button>}</p>}
       <fieldset disabled={busy} style={{border:0,padding:0,minWidth:0}}>
       {scan ? <>
         <p>{scan.done} / {scan.total} photos · Only confirmed faces are saved on this PC.</p>

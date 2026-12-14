@@ -13,6 +13,7 @@ declare global {
       quit(): Promise<void>;
       transcribe(request: { audio: string; sampleRate: number; phrases?: string[] }): Promise<{ text: string }>;
       getSnapshot(): Promise<StateSnapshot>;
+      onCoreRetry?(callback: (retrying: boolean) => void): () => void;
       learning?(method: string, item?: unknown): Promise<import("./states/learning").Summary>;
       tuning?(method: string, item?: unknown): Promise<import("./camera/tuning").Summary>;
       gallery?(action: "save" | "list" | "read" | "delete", value?: string): Promise<string[]>;

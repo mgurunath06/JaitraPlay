@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 import { useState } from "react";
 import { HoldButton } from "../states/HoldButton";
 
@@ -7,10 +8,12 @@ export function Backups() {
   const [confirm, setConfirm] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
+  const [failed, setFailed] = useState<"backups" | "restore" | "export">();
 
   async function run(action: "backups" | "restore" | "export") {
     setBusy(true);
     setMessage("");
+    setFailed(undefined);
     setConfirm(false);
     try {
       const bridge = window.jaitra?.people;
@@ -23,7 +26,7 @@ export function Backups() {
       let result;
       if (bridge) result = await bridge(action, selected);
       else {
-        const response = await fetch("/api/v1/identity/backups" + (restoring ? "/" + selected + "/restore" : ""),
+        const response = await coreFetch("/api/v1/identity/backups" + (restoring ? "/" + selected + "/restore" : ""),
           {method: restoring ? "POST" : "GET", redirect: "error"});
         if (!response.ok) throw Error();
         result = await response.json();
@@ -33,14 +36,14 @@ export function Backups() {
         setDates(result as string[]);
         select((result as string[])[0] ?? "");
       }
-    } catch { setMessage("Backup operation failed. Check the folder and try again."); }
+    } catch { setFailed(action); }
     finally { setBusy(false); }
   }
 
   return <fieldset disabled={busy}>
     <button onClick={() => dates ? setDates(undefined) : void run("backups")}>Backups</button>
     {dates && (dates.length ? <>
-      <select aria-label="Backup date" value={selected} onChange={e => {select(e.target.value); setConfirm(false); setMessage("");}}>
+      <select aria-label="Backup date" value={selected} onChange={e => {select(e.target.value); setConfirm(false); setMessage(""); setFailed(undefined);}}>
         {dates.map(date => <option key={date} value={date}>{date.replace("_", " ").replace(/ (..)(..)/, " $1:$2")}</option>)}
       </select>
       <button onClick={() => void run("export")}>Export to folder…</button>
@@ -51,5 +54,9 @@ export function Backups() {
       </div>}
     </> : <p>No backups yet.</p>)}
     {message && <p role="status">{message}</p>}
+    {failed && <p role="alert">Backup operation failed. <button onClick={() => {
+      if (failed === "restore") { setFailed(undefined); setConfirm(true); }
+      else void run(failed);
+    }}>Try again</button></p>}
   </fieldset>;
 }

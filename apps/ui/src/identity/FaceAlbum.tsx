@@ -1,4 +1,5 @@
-﻿import { useState } from "react";
+import { coreFetch } from "../app/coreFetch";
+import { useState } from "react";
 import { peopleRequest } from "./people";
 
 type Person = {id:string; name:string; model:string; recognition?:string};
@@ -13,10 +14,10 @@ export function FaceAlbum() {
   const [data,setData]=useState<Album>();
   const [selected,select]=useState("");
   const [busy,setBusy]=useState(false);
-  const [error,setError]=useState(false);
+  const [retry,setRetry]=useState<{action:string; target?:Person}>();
   async function run(action:string, target=person) {
     setBusy(true);
-    setError(false);
+    setRetry(undefined);
     try {
       if (!target) {
         const list=await peopleRequest("get") as Person[];
@@ -27,21 +28,21 @@ export function FaceAlbum() {
       let result;
       if (window.jaitra?.people) result=await window.jaitra.people("album",path);
       else if (import.meta.env.DEV) {
-        const response=await fetch("/api/v1/identity/people/"+path,{method:"POST",redirect:"error"});
+        const response=await coreFetch("/api/v1/identity/people/"+path,{method:"POST",redirect:"error"});
         if (!response.ok) throw Error();
         result=await response.json();
       } else throw Error();
       setPerson(target);
       setData(result as Album);
       select("");
-    } catch { setError(true); }
+    } catch { setRetry({action,target}); }
     finally { setBusy(false); }
   }
   return <fieldset disabled={busy}>
     <legend>Face album</legend>
     {!person && <button onClick={()=>void run("get")}>Choose a person</button>}
     {!person && people.map(p=><button key={p.id} onClick={()=>void run("get",p)}>{p.name}</button>)}
-    {error && <p role="alert">Could not access the album. Please retry.</p>}
+    {retry && <p role="alert">Could not access the album. <button onClick={()=>void run(retry.action,retry.target)}>Try again</button></p>}
     {person && data && <>
       <header><h3>{person.name} · Face album</h3><button onClick={()=>{setData(undefined);setPerson(undefined);}}>Back</button></header>
       <label><input type="checkbox" checked={data.enabled} onChange={()=>void run("toggle")}/> Keep learning</label>{" "}

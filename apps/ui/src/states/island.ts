@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 export const places = [
   { id: "letters", title: "Word Woods", x: 24, y: 31, games: ["letter_trace", "abc_play", "sound_hunt", "letter_labels", "two_letter_words", "word_cards", "co_reading", "key_hunt", "type_name"] },
   { id: "numbers", title: "Number Garden", x: 50, y: 23, games: ["count_drop", "show_fingers", "tell_time", "counting_numbers", "shapes_sorting", "daily_routine", "shape_sorter", "next_item", "set_clock"] },
@@ -13,7 +14,7 @@ export interface Sticker { activity: string; amount: number; latest: string; pri
 export async function stickers(id?: string): Promise<Sticker[]> {
   if (window.jaitra?.stickers) return window.jaitra.stickers(id);
   if (!import.meta.env.DEV) throw Error("No core bridge");
-  const response = await fetch("/api/v1/stickers" + (id ? "/" + id : ""), { method: id ? "POST" : "GET" });
+  const response = await coreFetch("/api/v1/stickers" + (id ? "/" + id : ""), { method: id ? "POST" : "GET" });
   if (!response.ok) throw Error("Sticker book offline");
   return response.json();
 }

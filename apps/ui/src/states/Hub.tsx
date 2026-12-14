@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 import { learning } from "./learning";
 import { places, playlist, stickers, type Sticker } from "./island";
 import { readSettings } from "../setup/settings";
@@ -31,7 +32,7 @@ let focusQueue = Promise.resolve();
 function setGameFocus(active: boolean) {
   focusQueue = focusQueue.then(async () => {
     if (window.jaitra?.gameFocus) await window.jaitra.gameFocus(active);
-    else await fetch("/api/v1/game-focus?active=" + active, { method: "POST" });
+    else await coreFetch("/api/v1/game-focus?active=" + active, { method: "POST" });
   }).catch(() => undefined); // Games also work when the core is offline.
   return focusQueue;
 }

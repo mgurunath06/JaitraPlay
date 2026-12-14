@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 import { useEffect, useRef, useState } from "react";
 
 export interface Models {
@@ -10,7 +11,7 @@ export interface Models {
 
 async function request(model?: string): Promise<Models> {
   if (window.jaitra?.aiModel) return window.jaitra.aiModel(model);
-  const response = await fetch("/api/v1/ai-model", model ? {
+  const response = await coreFetch("/api/v1/ai-model", model ? {
     method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model }),
   } : { cache: "no-store" });
   if (!response.ok) throw Error("Model request failed");
@@ -21,26 +22,34 @@ export function ModelPicker() {
   const [info, setInfo] = useState<Models>();
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
+  const [failed, setFailed] = useState<{model?: string}>();
   const timer = useRef<number | undefined>(undefined);
   function cancel() {
     window.clearTimeout(timer.current);
     timer.current = undefined;
   }
+  async function load(model?: string) {
+    setFailed(undefined);
+    setMessage("");
+    setSaving(true);
+    try {
+      setInfo(await request(model));
+      if (model) setMessage("Model saved on this device.");
+    } catch {
+      setMessage(model ? "Could not save the model." : "Ollama unavailable. Using built-in questions.");
+      setFailed({model});
+    } finally { setSaving(false); }
+  }
   useEffect(() => {
     window.addEventListener("blur", cancel);
-    void request().then(setInfo).catch(() => setMessage("Ollama unavailable. Using built-in questions."));
+    void load();
     return () => { cancel(); window.removeEventListener("blur", cancel); };
   }, []);
   function hold(name: string) {
     if (timer.current !== undefined || saving) return;
-    timer.current = window.setTimeout(async () => {
+    timer.current = window.setTimeout(() => {
       cancel();
-      setSaving(true);
-      try {
-        setInfo(await request(name));
-        setMessage("Model saved on this device.");
-      } catch { setMessage("Could not save the model. Reopen Setup to refresh the list."); }
-      finally { setSaving(false); }
+      void load(name);
     }, 2000);
   }
   return <section aria-label="AI model">
@@ -63,6 +72,6 @@ export function ModelPicker() {
           {name} ({(size / 1e9).toFixed(2)} GB){name === info.preferred && " (selected)"}
         </button>)}
     </>}
-    <p role="status">{message}</p>
+    <p role="status">{message} {failed && <button disabled={saving} onClick={() => void load(failed.model)}>Try again</button>}</p>
   </section>;
 }

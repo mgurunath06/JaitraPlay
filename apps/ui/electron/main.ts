@@ -1,6 +1,7 @@
 import { gallery } from "./gallery.js";
 import { restoreBounds } from "./bounds.js";
 import { ensureCurrentCore, managedCoreUrl } from "./coreStartup.js";
+import { coreFetch } from "./coreFetch.js";
 import { app, BrowserWindow, dialog, ipcMain, screen, session } from "electron";
 import { cp } from "node:fs/promises";
 import { randomUUID } from "node:crypto";
@@ -20,6 +21,15 @@ const coreUrl = process.env.JAITRA_CORE_URL ?? managedCoreUrl;
 const developmentUrl = process.env.JAITRA_UI_DEV_URL;
 let mainWindow: BrowserWindow | null = null;
 let coreStartup: Promise<void | Error> | undefined;
+const coreLifetime = new AbortController();
+let retryingRequests = 0;
+
+function reportCoreRetry(retrying: boolean) {
+  retryingRequests += retrying ? 1 : -1;
+  if (mainWindow && !mainWindow.isDestroyed()) {
+    mainWindow.webContents.send("jaitra:core-retry", retryingRequests > 0);
+  }
+}
 
 function trace(event: string, data: Record<string, unknown> = {}) {
   const record = JSON.stringify({ ts: new Date().toISOString(), component: "electron", event, ...data });
@@ -65,11 +75,11 @@ async function coreRequest(
   try {
     const startupError = await coreStartup;
     if (startupError) throw startupError;
-    const response = await fetch(coreEndpoint(path), {
+    const response = await coreFetch(coreEndpoint(path), {
       ...init,
       headers: { ...init?.headers, "X-Request-ID": requestId },
-      signal: AbortSignal.timeout(timeoutMilliseconds),
-    }).catch((error: unknown) => {
+      signal: coreLifetime.signal,
+    }, { attemptTimeout: timeoutMilliseconds, onRetry: reportCoreRetry }).catch((error: unknown) => {
       if (!faceRequest || !(error instanceof Error)) throw error;
       if (error.name === "TimeoutError") throw Error("CORE_TIMEOUT");
       const cause = error.cause as { code?: string } | undefined;
@@ -98,7 +108,8 @@ function validStoryId(value: unknown): value is string {
 }
 
 async function coreImageRequest(path: string): Promise<string> {
-  const response = await fetch(coreEndpoint(path), { signal: AbortSignal.timeout(15000) });
+  const response = await coreFetch(coreEndpoint(path), { signal: coreLifetime.signal },
+    { attemptTimeout: 15000, onRetry: reportCoreRetry });
   if (!response.ok) throw new Error(`Core image request failed: ${response.status}`);
   const contentType = response.headers.get("content-type") ?? "image/png";
   const data = Buffer.from(await response.arrayBuffer()).toString("base64");
@@ -402,4 +413,7 @@ app.on("activate", () => {
   if (mainWindow === null) mainWindow = createWindow();
 });
 
-app.on("window-all-closed", () => app.quit());
+app.on("window-all-closed", () => {
+  coreLifetime.abort();
+  app.quit();
+});

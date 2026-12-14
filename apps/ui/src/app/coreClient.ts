@@ -1,3 +1,4 @@
+import { coreFetch } from "./coreFetch";
 import { readSettings } from "../setup/settings";
 import type { GeneratedQuestion, QuestionRequest, StateSnapshot, StorybookLibraryItem, StorybookSnapshot } from "../../../../packages/contracts/src";
 
@@ -10,7 +11,7 @@ async function getSnapshot(): Promise<StateSnapshot> {
 
   const path = connected ? "/api/v1/snapshot" : "/api/v1/snapshot?connect=true";
   connected = false;
-  const response = await fetch(path, { cache: "no-store" });
+  const response = await coreFetch(path, { cache: "no-store" }, 2000);
   connected = response.ok;
   if (!response.ok) throw new Error(`Core snapshot failed: ${response.status}`);
   return (await response.json()) as StateSnapshot;
@@ -19,14 +20,14 @@ async function getSnapshot(): Promise<StateSnapshot> {
 async function noteActivity(): Promise<void> {
   if (window.jaitra) { await window.jaitra.noteActivity(); return; }
   if (!import.meta.env.DEV) return;
-  await fetch("/api/v1/activity", { method: "POST" });
+  await coreFetch("/api/v1/activity", { method: "POST" });
 }
 
 async function sendCommand(type: CommandType): Promise<unknown> {
   if (window.jaitra) return window.jaitra.sendCommand(type);
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
 
-  const response = await fetch("/api/v1/commands", {
+  const response = await coreFetch("/api/v1/commands", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -47,7 +48,7 @@ async function getQuestion(activityId: string, request: QuestionRequest): Promis
   if (window.jaitra) return window.jaitra.getQuestion(activityId, request);
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
 
-  const response = await fetch(`/api/v1/activities/${encodeURIComponent(activityId)}/question`, {
+  const response = await coreFetch(`/api/v1/activities/${encodeURIComponent(activityId)}/question`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(request),
@@ -59,10 +60,10 @@ async function getQuestion(activityId: string, request: QuestionRequest): Promis
 async function transcribe(request: { audio: string; sampleRate: number; phrases?: string[] }): Promise<{ text: string }> {
   if (window.jaitra) return window.jaitra.transcribe(request);
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
-  const response = await fetch("/api/v1/voice/transcribe", {
+  const response = await coreFetch("/api/v1/voice/transcribe", {
     method: "POST", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request), signal: AbortSignal.timeout(30000),
-  });
+    body: JSON.stringify(request),
+  }, 30000);
   if (!response.ok) throw new Error("Voice unavailable");
   return response.json();
 }
@@ -70,7 +71,7 @@ async function transcribe(request: { audio: string; sampleRate: number; phrases?
 async function createStorybook(topic: string | null): Promise<StorybookSnapshot> {
   if (window.jaitra) return window.jaitra.createStorybook(topic);
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
-  const response = await fetch("/api/v1/storybooks", {
+  const response = await coreFetch("/api/v1/storybooks", {
     method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ topic }),
   });
@@ -81,7 +82,7 @@ async function createStorybook(topic: string | null): Promise<StorybookSnapshot>
 async function listStorybooks(): Promise<StorybookLibraryItem[]> {
   if (window.jaitra) return window.jaitra.listStorybooks();
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
-  const response = await fetch("/api/v1/storybooks", { cache: "no-store" });
+  const response = await coreFetch("/api/v1/storybooks", { cache: "no-store" });
   if (!response.ok) throw new Error(`Story library failed: ${response.status}`);
   return response.json() as Promise<StorybookLibraryItem[]>;
 }
@@ -89,7 +90,7 @@ async function listStorybooks(): Promise<StorybookLibraryItem[]> {
 async function getStorybook(storyId: string): Promise<StorybookSnapshot> {
   if (window.jaitra) return window.jaitra.getStorybook(storyId);
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
-  const response = await fetch(`/api/v1/storybooks/${encodeURIComponent(storyId)}`, { cache: "no-store" });
+  const response = await coreFetch(`/api/v1/storybooks/${encodeURIComponent(storyId)}`, { cache: "no-store" });
   if (!response.ok) throw new Error(`Story status failed: ${response.status}`);
   return response.json() as Promise<StorybookSnapshot>;
 }
@@ -97,7 +98,14 @@ async function getStorybook(storyId: string): Promise<StorybookSnapshot> {
 async function getStorybookImage(storyId: string, pageNumber: number): Promise<string> {
   if (window.jaitra) return window.jaitra.getStorybookImage(storyId, pageNumber);
   if (!import.meta.env.DEV) throw new Error("Electron bridge is unavailable");
-  return `/api/v1/storybooks/${encodeURIComponent(storyId)}/pages/${pageNumber}/image`;
+  const response = await coreFetch(`/api/v1/storybooks/${encodeURIComponent(storyId)}/pages/${pageNumber}/image`, undefined, 15000);
+  if (!response.ok) throw new Error(`Core image request failed: ${response.status}`);
+  return new Promise<string>((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result));
+    reader.onerror = () => reject(reader.error);
+    void response.blob().then(blob => reader.readAsDataURL(blob)).catch(reject);
+  });
 }
 
 export const coreClient = { getSnapshot, noteActivity, sendCommand, getQuestion, transcribe, createStorybook, listStorybooks, getStorybook, getStorybookImage };

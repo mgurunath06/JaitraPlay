@@ -1,3 +1,4 @@
+import { coreFetch } from "../app/coreFetch";
 import { candidates, GestureGate } from "./gestures";
 import type { GestureRecognizerResult } from "@mediapipe/tasks-vision";
 import { reactMimo, speakMimo } from "../components/mimo";
@@ -48,11 +49,10 @@ export async function requestFaces(crops: string[], enroll: boolean | {id:string
   const id = "id" in options ? options.id : undefined;
   if (id !== undefined && (typeof id !== "string" || !/^[a-zA-Z0-9-]{1,64}$/.test(id))) throw Error("Invalid ID");
   const body = {...options, crops, id:undefined};
-  const response = await fetch("/api/v1/identity/" + (id ? `people/${id}/enroll` : "embed"), {
+  const response = await coreFetch("/api/v1/identity/" + (id ? `people/${id}/enroll` : "embed"), {
     method: "POST", headers: { "Content-Type": "application/json" }, redirect: "error",
     body: JSON.stringify(body),
-    signal: AbortSignal.timeout(15000),
-  }).catch((error: unknown) => {
+  }, 15000).catch((error: unknown) => {
     throw Error(error instanceof Error && error.name === "TimeoutError" ? "CORE_TIMEOUT" : "CORE_UNREACHABLE");
   });
   if (!response.ok) {
@@ -177,7 +177,7 @@ export function learnDuringPlay(video:HTMLVideoElement,room:boolean) {
   let stop: (()=>void) | undefined;
   async function start() {
     const enabled=window.jaitra?.people ? await window.jaitra.people("album","learning")
-      : import.meta.env.DEV && await fetch("/api/v1/identity/learning",{cache:"no-store"}).then(r=>r.ok && r.json());
+      : import.meta.env.DEV && await coreFetch("/api/v1/identity/learning",{cache:"no-store"}).then(r=>r.ok && r.json());
     if (!closed) stop=startFaces(video,room,()=>{},()=>{},enabled===true,false,true);
   }
   void start().catch(()=>{}); // A missing core must not stop game input.
