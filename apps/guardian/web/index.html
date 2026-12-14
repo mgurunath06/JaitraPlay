@@ -10,15 +10,28 @@ section{background:#192c3e;padding:4px 20px;border-radius:16px;margin:18px 0}
 div{display:flex;justify-content:space-between;gap:12px;border-top:1px solid #31465a;padding:12px 0}
 dt,p{color:#b8cbdc}dd{margin:0;text-align:right;overflow-wrap:anywhere}
 button{float:right;border:0;border-radius:10px;padding:12px;background:#73dfcb;font:inherit}
+nav{display:flex;gap:8px;flex-wrap:wrap}
+nav button{float:none;color:#edf6fa;background:#192c3e;cursor:pointer}
+nav button[aria-pressed=true]{color:#101b28;background:#73dfcb}
+article{padding:12px 0;border-top:1px solid #31465a;overflow-wrap:anywhere}
+small{display:block;color:#b8cbdc;margin-top:4px}
 </style>
 <button>Refresh</button>
 <h1>Guardian</h1>
 <p aria-live="polite"></p>
+<nav aria-label="Dashboard"></nav>
 <main></main>
 <script>
 const button = document.querySelector('button')
 const statusLine = document.querySelector('p')
 const main = document.querySelector('main')
+const nav = document.querySelector('nav')
+let active = 'PC'
+function select(group) {
+  active = group
+  for (const tab of nav.children) tab.setAttribute('aria-pressed', tab.dataset.group === group)
+  for (const panel of main.children) panel.hidden = panel.dataset.group !== group
+}
 function element(tag, text) {
   const node = document.createElement(tag)
   node.textContent = text
@@ -32,8 +45,28 @@ async function refresh() {
     if (!response.ok) throw Error()
     const data = await response.json()
     main.replaceChildren()
+    nav.replaceChildren()
+    if (!(active in data)) active = 'PC'
     for (const [group, metrics] of Object.entries(data)) {
+      const tab = element('button', group === 'PC' ? 'Health' : group)
+      tab.dataset.group = group
+      tab.onclick = () => select(group)
+      nav.append(tab)
       const section = document.createElement('section')
+      section.dataset.group = group
+      if (group === 'Sessions') {
+        section.append(element('h2', 'Recent dashboard requests'))
+        for (const line of Object.values(metrics)) {
+          try {
+            const event = JSON.parse(line)
+            const item = element('article', event.user + ' · ' + event.action + ' · ' + event.status)
+            item.append(element('small', new Date(event.time).toLocaleString()))
+            section.append(item)
+          } catch { section.append(element('article', 'Unreadable log entry')) }
+        }
+        main.append(section)
+        continue
+      }
       const list = document.createElement('dl')
       section.append(element('h2', group), list)
       for (const [name, value] of Object.entries(metrics)) {
@@ -43,7 +76,8 @@ async function refresh() {
       }
       main.append(section)
     }
-    statusLine.textContent = 'Local snapshot · ' + new Date().toLocaleTimeString()
+    select(active)
+    statusLine.textContent = 'Snapshot · ' + new Date().toLocaleTimeString()
   } catch {
     statusLine.textContent = 'Refresh failed. Any displayed readings are stale.'
   } finally {

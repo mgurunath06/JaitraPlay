@@ -1,5 +1,6 @@
 """Interactive local diagnostics. No remote listener or background worker."""
 
+import argparse
 import json
 import subprocess
 import time
@@ -9,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 
 import psutil
+from guardian_access import Access, identity
 
 
 def probe(port, path):
@@ -86,6 +88,9 @@ def health():
         else "Down or absent"
     )
     core = probe(8765, "/api/v1/health")
+    snapshot = probe(8765, "/api/v1/snapshot") if core else None
+    payload = (snapshot or {}).get("payload") or {}
+    camera = (core or {}).get("camera") or {}
     ollama = probe(11434, "/api/ps")
     models = (ollama or {}).get("models")
     names = (
@@ -96,6 +101,8 @@ def health():
     return {
         "PC": system,
         "App": {
+            "App state": payload.get("appState", "Unknown"),
+            "Camera (core)": camera.get("state", "Unknown"),
             "JaitraPlay": "Unreachable"
             if core is None
             else "Ready"
@@ -109,13 +116,35 @@ def health():
 
 class Dashboard(BaseHTTPRequestHandler):
     def do_GET(self):
-        if self.client_address[0] != "127.0.0.1" or self.headers.get("Host") != (
-            f"127.0.0.1:{self.server.server_port}"
+        access = getattr(self.server, "access", None)
+        peer = self.client_address[0]
+        if access:
+            user = identity(peer, self.headers, access.allowed)
+            if not user:
+                self.send_error(403)
+                return
+            if self.path not in ("/", "/api/health"):
+                self.send_error(404)
+                return
+            status = access.verify(user, self.headers.get("Authorization"), self.path)
+            if status != 200:
+                self.send_response(status)
+                if status == 401:
+                    self.send_header("WWW-Authenticate", 'Basic realm="Guardian"')
+                self.end_headers()
+                return
+        elif (
+            peer != "127.0.0.1"
+            or self.headers.get("Host") != (f"127.0.0.1:{self.server.server_port}")
+            or "Tailscale-User-Login" in self.headers
         ):
             self.send_error(403)
             return
         if self.path == "/api/health":
-            body = json.dumps(health()).encode()
+            metrics = health()
+            if access:
+                metrics["Sessions"] = access.recent()
+            body = json.dumps(metrics).encode()
             mime = "application/json"
         elif self.path == "/":
             body = Path(__file__).with_name("web").joinpath("index.html").read_bytes()
@@ -133,6 +162,11 @@ class Dashboard(BaseHTTPRequestHandler):
 
 
 if __name__ == "__main__":
-    with ThreadingHTTPServer(("127.0.0.1", 8787), Dashboard) as server:
-        print("Local Guardian at http://127.0.0.1:8787/ (Ctrl+C to stop)")
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--authenticated", action="store_true")
+    args = parser.parse_args()
+    port = 8788 if args.authenticated else 8787
+    with ThreadingHTTPServer(("127.0.0.1", port), Dashboard) as server:
+        server.access = Access() if args.authenticated else None
+        print(f"Guardian listening on loopback port {port} (Ctrl+C to stop)")
         server.serve_forever()
