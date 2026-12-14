@@ -54,7 +54,7 @@ export async function gitHead(root: string): Promise<string | null> {
   }
 }
 
-async function expectedVersion(root: string): Promise<string | null> {
+export async function expectedVersion(root: string): Promise<string | null> {
   const isCheckout = await access(join(root, ".git")).then(() => true, () => false);
   if (isCheckout) return gitHead(root);
   const text = await readFile(join(root, "dist-electron", "core-version.txt"), "ascii").catch(() => "");
