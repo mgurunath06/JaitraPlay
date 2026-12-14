@@ -2,6 +2,7 @@
 import { speakMimo } from '../components/mimo'
 import { configError, engines, routes, type Coach, type Config } from './data'
 import { Train } from './physics'
+import Drive from './Drive'
 import './pilot.css'
 
 const stock = {
@@ -63,6 +64,7 @@ function Preview({ train }: { train: Train }) {
 
 export default function LocoPilot({ home }: { home: () => void }) {
   const [build, set] = useState(restore)
+  const [driving, drive] = useState<Train | null>(null)
   const [history, remember] = useState<Build[]>([])
   const [wave, signal] = useState(0)
   const [turn, rotate] = useState(0)
@@ -91,11 +93,13 @@ export default function LocoPilot({ home }: { home: () => void }) {
     change({ ...build, cars: [...cars, kind] }, stock[kind][1] + '! ' + (count + 1) + ' coaches.')
   }
 
+  if (driving) return <Drive train={driving} exit={() => drive(null)}/>
   return <section className="lp">
     <header>
       <button aria-label="Home" onClick={home}>🏠</button>
       <strong>Jaitra Loco Pilot</strong>
       <span aria-live="polite">{hint}</span>
+      <button aria-label="Drive" onClick={() => drive(train)}>Drive ▶</button>
       <button aria-label="Undo" onClick={() => history.length
         ? change(history[history.length - 1], 'Back one step!', true)
         : say('Ready to build!')}>↶</button>

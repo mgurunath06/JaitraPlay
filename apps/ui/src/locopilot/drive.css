@@ -1,0 +1,16 @@
+﻿.lp.lp-drive { padding: 2vh 2vw; justify-content: space-between; font-size: clamp(14px,1.35vw,28px) }
+.lp-drive canvas:first-child { position:absolute; inset:0; width:100%; height:100%; z-index:-1 }
+.lp-drive header,.lp-drive footer,.lp-dashboard {
+  display:flex; align-items:center; justify-content:space-between; gap:1vw;
+  background:#081e31df; border-radius:22px; padding:.65em 1em;
+}
+.lp-drive button { min-height:3em; min-width:3em; border-radius:16px; font-size:1em; padding:0 .8em }
+.lp-dashboard { margin-top:auto; align-self:flex-start; gap:2vw }
+.lp-dashboard small { font-size:.65em; color:#ffd364 }
+.lp-dashboard svg { width:22vw }
+.lp-dashboard progress { width:9vw }
+.lp-speed { border: .1em solid #5ee7d1; border-radius:50%; text-align:center; width:2.5em; padding:.35em 0; font-size:2.5em }
+.lp-speed small { font-size:.3em }
+.lp-drive input { display:block; width:14vw; height:2em; accent-color:#ffbc29 }
+.lp-drive aside { position:absolute; top:16%; right:2%; width:22vw }
+.lp-drive > header strong { text-align:center; color:#ffdd80 }

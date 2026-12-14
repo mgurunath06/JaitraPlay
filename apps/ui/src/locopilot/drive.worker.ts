@@ -1,0 +1,24 @@
+﻿import { Run, type Input } from './run'
+import { hz } from './physics'
+import type { Config } from './data'
+
+let run: Run
+let last = 0, pending = 0
+self.onmessage = ({ data }: MessageEvent<{ config?: Config, input: Input }>) => {
+  if (data.config) {
+    run = new Run(data.config)
+    last = performance.now()
+    const timer = setInterval(() => {
+      const now = performance.now()
+      pending += Math.min(100, now - last) * hz / 1000
+      last = now
+      while (pending >= 1) {
+        run.step()
+        pending--
+      }
+      self.postMessage(run.frame())
+      if (run.done) clearInterval(timer)
+    }, 1000 / 30)
+  }
+  run.change(data.input)
+}
