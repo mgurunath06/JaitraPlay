@@ -61,6 +61,7 @@ it("offers fresh enrollment for incompatible legacy descriptors without auto-cap
   vi.mocked(identityRequest).mockResolvedValue({saved:true});
   render(room);
   await flush();
+  fireEvent.click(screen.getByText("Advanced"));
   expect(screen.getByText(/older face model/)).toBeVisible();
   expect(screen.getByText("Enroll Jaitra")).toBeVisible();
   expect(screen.queryByRole("progressbar")).toBeNull();

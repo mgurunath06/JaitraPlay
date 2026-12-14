@@ -72,7 +72,7 @@ export function Family({onChild}:{onChild:(saved:boolean)=>void}) {
     }
   }
   return <>
-    <button onClick={()=>{setOpen(true);setPerson(blank);void run(refresh);}}>Add person</button>
+    <button onClick={()=>{setOpen(true);setPerson(blank);void run(refresh);}}>Add from photos</button>
     <button onClick={()=>{setOpen(true);setPerson(undefined);void run(refresh);}}>People list</button>
     {open && createPortal(<div className="face-shade"><section role="dialog" aria-label="Family" style={{width:"min(850px,95vw)"}}>
       <header style={{display:"flex",justifyContent:"space-between",alignItems:"center"}}>

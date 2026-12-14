@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { FaceNames } from "./FaceNames";
+import { TeachFace } from "./TeachFace";
 import { startFaces, type FaceBox } from "./facePipeline";
 
 function draw(canvas: HTMLCanvasElement, faces: FaceBox[], width: number, height: number) {
@@ -28,9 +29,10 @@ function draw(canvas: HTMLCanvasElement, faces: FaceBox[], width: number, height
   }
 }
 
-export function FaceOverlay({ video, room, debug, poseLabel, adult, onChange, naming, onFaces }: {
+export function FaceOverlay({ video, room, debug, poseLabel, adult, onChange, naming, onFaces, teach, enrollment }: {
   video: RefObject<HTMLVideoElement | null>; room: boolean; debug: boolean; poseLabel?: string;
   adult?:boolean; naming?:boolean; onChange?:(saved:boolean)=>void;
+  teach?:boolean; enrollment?:boolean;
   onFaces?: (faces: FaceBox[]) => void;
 }) {
   const [frame,setFrame] = useState({faces:[] as FaceBox[],width:640,height:480});
@@ -54,13 +56,14 @@ export function FaceOverlay({ video, room, debug, poseLabel, adult, onChange, na
       if (performance.now() >= next) {
         next = performance.now()+250;
         const names = faces.map(f => f.name).join(", ");
-        setStatus([`Face ${backend}`, names, offline, debug ? hud : ""].filter(Boolean).join(" · "));
+        setStatus([debug ? `Face ${backend}` : "", names, offline, debug ? hud : ""].filter(Boolean).join(" · "));
       }
-    }, () => setStatus("Face detector unavailable. Restart the camera."));
-  }, [video, room, debug]);
+    }, () => setStatus("Face detector unavailable. Restart the camera."),false,!!enrollment);
+  }, [video, room, debug, enrollment]);
   return <>
     <canvas ref={canvas} aria-label="Face labels" style={{position:"absolute",inset:0,width:"100%",height:"100%",pointerEvents:"none"}} />
-    {naming !== false && <FaceNames {...frame} adult={!!adult} onChange={onChange}
+    {teach && <TeachFace faces={frame.faces} adult={!!adult} onChange={onChange}/>}
+    {!teach && naming !== false && <FaceNames {...frame} adult={!!adult} onChange={onChange}
       onLabel={(track,name)=>{preview.current={track,name,until:performance.now()+1200};}}/>}
     <span style={{position:"absolute",bottom:0,left:0,background:"#0f172ade",color:"white",padding:"4px 8px",fontSize:14,pointerEvents:"none"}}>{[sign, poseLabel, status].filter(Boolean).join(" | ")}</span>
   </>;

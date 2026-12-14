@@ -19,19 +19,27 @@ it("attenuates still noise but follows fast motion", () => {
   expect(filter.update(100,66)).toBeGreaterThan(60);
 });
 
-it("requires two agreements in one second, tolerates a miss and drops prolonged disagreement", () => {
+it("confirms three votes within a second and only switches after sustained evidence", () => {
   const id = new Identity();
   id.vote("Jaitra",0);
-  id.vote("Jaitra",1100);
+  id.vote("Jaitra",250);
   expect(id.name).toBeNull();
-  id.vote(null,1400);
-  id.vote("Jaitra",1700);
-  id.vote("Another",2100);
-  id.vote(null,2400);
-  id.expire(3199);
+  id.vote("Jaitra",500);
+  id.vote(null,750);
+  id.expire(4000);
   expect(id.name).toBe("Jaitra");
-  id.expire(3200);
-  expect(id.name).toBeNull();
+  for(let time=4250;time<7250;time+=250) id.vote("Another",time,"other");
+  expect(id.name).toBe("Jaitra");
+  id.vote("Another",7250,"other");
+  expect(id).toMatchObject({name:"Another",personId:"other"});
+  id.reject("other");
+  expect(id).toMatchObject({name:null,checked:true});
+});
+
+it("rejects an open-set track without showing an enrolled name",()=>{
+  const identity=new Identity();
+  for(let t=0;t<=750;t+=250) identity.vote(null,t);
+  expect(identity).toMatchObject({name:null,personId:null,checked:true});
 });
 
 // Run the actual worker with synthetic landmarks and an unanswered recognition request.
@@ -48,7 +56,8 @@ it.each([[640,480,80,20],[1920,1080,64,1830]])("captures small off-centre faces 
     trackerInstance:new Tracker(),
     detections:[160,size].map((size,i)=>({
       boundingBox:{originX:i?left:250,originY:100,width:size,height:size},
-      keypoints:[{x:i?(left+16)/width:280/width,y:125/height},{x:i?(left+46)/width:350/width,y:125/height}],
+      keypoints:[{x:i?(left+16)/width:280/width,y:125/height},{x:i?(left+46)/width:350/width,y:125/height},
+        {x:i?(left+32)/width:315/width,y:140/height}],
     })),
   };
   const processFrame = runInNewContext(worker+`
@@ -56,12 +65,15 @@ it.each([[640,480,80,20],[1920,1080,64,1830]])("captures small off-centre faces 
     bridge=()=>null;
     shirt=()=>null;
     detector={detectForVideo:()=>({detections})};
-    aligned=async()=>"jpeg";
+    align=()=>{};
+    quality=()=>true;
+    jpeg=async()=>"jpeg";
+    observation=async()=>({sample:{clear:true,yaw:0,pitch:0}});
     processFrame;
   `,context);
   for(let t=0;t<=2400;t+=200){
     context.detections[1].boundingBox.originX+=.5;
-    await processFrame({width,height},t,true);
+    await processFrame({width,height},t,true,false,false,"face",false,true);
   }
   const small = results.map(r=>r.faces[1]);
   expect(small.at(-1)).toMatchObject({steady:true,hint:""});
@@ -86,17 +98,22 @@ it("breaks learning on crossing, raw jumps or one missed detection, allowing sep
 
 it("uses clothing for display only on a continuing track and forgets it on exit", () => {
   const t=new Tracker();
-  const track=t.update([[0,0,90,90]],0)[0];
+  const box=[0,0,90,90];
+  const track=t.update([box],0)[0];
   track.identity.vote("Jaitra",10);
   track.identity.vote("Jaitra",50);
-  const rgb=[80,50,100];
+  track.identity.vote("Jaitra",55);
+  const rgb=[.3,.3,.4];
   bridge(track,rgb,60);
-  t.update([],100);
-  expect(t.update([[0,0,90,90]],2000)[0]).toBe(track);
-  expect(bridge(track,rgb,2000)).toBe("Jaitra");
-  expect(track.identity.name).toBeNull();
-  expect(bridge(track,rgb,4000)).toBeNull();
-  expect(bridge(new Tracker().update([[0,0,90,90]],0)[0],rgb,100)).toBeNull();
+  t.update([],100,()=>rgb,()=>true);
+  expect(track.carried).toBe(true);
+  expect(track.chain).toBeNull();
+  expect(t.update([box],2000,()=>rgb)[0]).toBe(track);
+  expect(track.identity.name).toBe("Jaitra");
+  t.update([],2100,()=>rgb,()=>false);
+  expect(track.carried).toBe(false);
+  const stranger=t.update([box],2200,()=>[0,0,0])[0];
+  expect(stranger.identity.name).toBeNull();
 });
 
 it("requires agreement between detector, aligned landmarks and clear hands for learning",async()=>{
@@ -116,9 +133,9 @@ it("requires agreement between detector, aligned landmarks and clear hands for l
     OffscreenCanvas:class {getContext(){return {};}},
   });
   const t={chain:2,raw:[0,0,100,100,30,30,70,30,50,50]};
-  expect(await observe(t,0,.95,false,false)).toMatchObject({clear:true,expression:"smile",track:"stream-2"});
-  expect((await observe(t,1,.95,true,false)).clear).toBe(false);
-  expect((await observe(t,2,.5,false,false)).clear).toBe(false);
+  expect((await observe(t,0,.95,false,false)).sample).toMatchObject({clear:true,expression:"smile",track:"stream-2"});
+  expect((await observe(t,1,.95,true,false)).sample.clear).toBe(false);
+  expect((await observe(t,2,.5,false,false)).sample.clear).toBe(false);
   points[1].x=.9;
-  expect((await observe(t,3,.95,false,false)).clear).toBe(false);
+  expect((await observe(t,3,.95,false,false)).sample.clear).toBe(false);
 });

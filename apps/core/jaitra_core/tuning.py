@@ -1,4 +1,6 @@
 from collections import defaultdict
+from collections.abc import Callable
+from datetime import date
 from typing import Literal
 
 from pydantic import BaseModel, ConfigDict, Field, TypeAdapter
@@ -64,7 +66,50 @@ class FaceCheck(NumericRecord):
     threshold: float
 
 
-record_type = TypeAdapter[Event | Check | FaceCheck](Event | Check | FaceCheck)
+class EmotionCount(NumericRecord):
+    emotion: Literal["happy", "sad", "surprised", "upset", "tired", "neutral"]
+
+
+class DailyEmotion(EmotionCount):
+    day: str
+    count: int
+
+
+record_type = TypeAdapter[Event | Check | FaceCheck | DailyEmotion](
+    Event | Check | FaceCheck | DailyEmotion
+)
+
+
+def count_emotion(db: Database, item: EmotionCount, snapshot: Callable[[], object]) -> None:
+    day = date.today().isoformat()
+    with db.transaction() as conn:
+        existing = conn.execute(
+            "SELECT 1 FROM tuning WHERE json_extract(payload,'$.day') = ? LIMIT 1", (day,)
+        ).fetchone()
+    if not existing:
+        snapshot()
+    with db.transaction() as conn:
+        row = conn.execute(
+            "SELECT rowid, payload FROM tuning WHERE json_extract(payload,'$.day') = ? "
+            "AND json_extract(payload,'$.emotion') = ?",
+            (day, item.emotion),
+        ).fetchone()
+        if row:
+            previous = DailyEmotion.model_validate_json(row["payload"])
+            payload = previous.model_copy(update={"count": previous.count + 1})
+            conn.execute(
+                "UPDATE tuning SET payload = ? WHERE rowid = ?",
+                (
+                    payload.model_dump_json(),
+                    row["rowid"],
+                ),
+            )
+        else:
+            payload = DailyEmotion(emotion=item.emotion, day=day, count=1)
+            conn.execute(
+                "INSERT INTO tuning(recorded,payload) VALUES (unixepoch(?),?)",
+                (day, payload.model_dump_json()),
+            )
 
 
 def prune(db: Database) -> None:

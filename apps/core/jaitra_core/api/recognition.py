@@ -1,12 +1,14 @@
 import threading
+import time
 from datetime import date
 from typing import Annotated
+from uuid import uuid4
 
 from fastapi import APIRouter, BackgroundTasks, HTTPException, Path
 from pydantic import BaseModel, ConfigDict, Field
 
-from jaitra_core import family, tuning
-from jaitra_core.album import Observation, album, control, match
+from jaitra_core import accuracy, family, tuning
+from jaitra_core.album import Observation, album, control, match, quality
 from jaitra_core.album import limit as acceptance
 from jaitra_core.face_worker import FaceUnavailable
 from jaitra_core.faces import decide
@@ -15,6 +17,7 @@ from jaitra_core.identity import (
     ArcProfile,
     PersonMetadata,
     PersonProfile,
+    View,
     migration_crops,
 )
 from jaitra_core.runtime import CoreRuntime
@@ -42,6 +45,7 @@ class Enrollment(Crops):
     relationship: str | None = None
     nickname: str | None = None
     side: str | None = None
+    views: list[Observation] | None = Field(default=None, min_length=5, max_length=10)
 
 
 def recognition_router(runtime: CoreRuntime) -> APIRouter:
@@ -117,6 +121,19 @@ def recognition_router(runtime: CoreRuntime) -> APIRouter:
     def learning() -> bool:
         today = date.today().isoformat()
         return any(album(p).enabled and album(p).pause != today for p in runtime.learner.profiles())
+
+    @router.get("/accuracy")
+    def recognition_accuracy() -> list[dict[str, object]]:
+        profiles = runtime.learner.profiles()
+        cfg = runtime.config.face
+        return [
+            {
+                "name": p.name,
+                "before": accuracy.estimate(p, profiles, cfg, cfg.accept),
+                "after": accuracy.estimate(p, profiles, cfg, acceptance(p, cfg)),
+            }
+            for p in profiles
+        ]
 
     @router.post("/people/{person_id}/album/{action}")
     def manage(person_id: PersonId, action: str) -> dict[str, object]:
@@ -246,20 +263,94 @@ def recognition_router(runtime: CoreRuntime) -> APIRouter:
                     "relationship": request.relationship
                     if request.relationship is not None
                     else (old.relationship if old else "other"),
+                    "side": request.side
+                    if request.side is not None
+                    else (old.side if old else None),
                 }
             )
         except ValueError as exc:
             raise HTTPException(422, "INVALID_PERSON") from exc
+        metrics: list[tuple[float, int]] = []
+        if request.views:
+            if (
+                len(request.views) != len(request.crops)
+                or len({view.track for view in request.views}) != 1
+                or len(set(request.crops)) != len(request.crops)
+                or any(
+                    a.time >= b.time for a, b in zip(request.views, request.views[1:], strict=False)
+                )
+            ):
+                raise HTTPException(422, "INVALID_VIEWS")
+            try:
+                for crop, view in zip(request.crops, request.views, strict=True):
+                    metric = quality(crop, view)
+                    if metric is None:
+                        raise HTTPException(422, "INVALID_VIEWS")
+                    metrics.append(metric)
+            except ValueError as exc:
+                raise HTTPException(422, "INVALID_FACE_CROP") from exc
         vectors, provider = infer(request)
         with runtime.people.lock:
             if next((p for p in people() if p.id == person_id), None) != old:
                 raise HTTPException(409, "PROFILE_CHANGED")
+            if request.views and (
+                metadata.name.casefold() in {"unknown", "checking…"}
+                or (metadata.name.casefold() == "jaitra" and person_id != "jaitra")
+                or any(
+                    p.id != person_id and p.name.casefold() == metadata.name.casefold()
+                    for p in people()
+                )
+            ):
+                raise HTTPException(409, "DUPLICATE_NAME")
+            profiles = runtime.learner.profiles()
+            cfg = runtime.config.face
             try:
-                family.check(vectors, runtime.learner.profiles(), person_id, runtime.config.face)
+                family.check(vectors, profiles, person_id, cfg)
             except ValueError as exc:
                 raise HTTPException(409, "TOO_SIMILAR") from exc
             crops = request.crops
             angles = request.angles
+            if request.views and isinstance(old, ArcProfile) and old.model == CURRENT_MODEL:
+                import numpy as np
+
+                anchors = np.asarray(accuracy.samples(old))
+                if min(float(max(anchors @ v)) for v in vectors) < cfg.reject:
+                    raise HTTPException(409, "TOO_SIMILAR")
+                imported = list(old.imported or [])
+                for view, vector, crop, metric in zip(
+                    request.views, vectors, crops, metrics, strict=True
+                ):
+                    if len(imported) >= 20:
+                        raise HTTPException(409, "ALBUM_FULL")
+                    imported.append(
+                        View(
+                            id=uuid4().hex,
+                            vector=vector,
+                            photo=crop,
+                            key=(*view.pose(), metric[1], view.distance),
+                            quality=metric[0],
+                            created=time.time(),
+                            session=view.track,
+                            trusted=True,
+                        )
+                    )
+                updated = old.model_copy(
+                    update={
+                        **metadata.model_dump(),
+                        "imported": imported,
+                        "angles": sorted(set((old.angles or []) + (angles or []))),
+                        "album": old.album.model_copy(update={"limit": None})
+                        if old.album
+                        else None,
+                    }
+                )
+                threshold = accuracy.estimate(updated, profiles, cfg, acceptance(old, cfg))[
+                    "suggested"
+                ]
+                updated.threshold = threshold
+                runtime.people.save(updated)
+                runtime.learner.tracks.clear()
+                return {"id": person_id, "provider": provider, "count": len(vectors)}
             if (
                 isinstance(old, ArcProfile)
                 and not old.photo_seed
@@ -280,16 +371,18 @@ def recognition_router(runtime: CoreRuntime) -> APIRouter:
             if previous and not request.append:
                 previous = previous.model_copy(update={"views": [], "limit": None})
             runtime.learner.tracks.clear()
-            runtime.people.save(
-                ArcProfile(
-                    **metadata.model_dump(),
-                    embeddings=vectors,
-                    crops=crops,
-                    album=previous,
-                    angles=angles,
-                    imported=old.imported if isinstance(old, ArcProfile) else None,
-                )
+            updated = ArcProfile(
+                **metadata.model_dump(),
+                embeddings=vectors,
+                crops=crops,
+                album=previous,
+                angles=angles,
+                imported=old.imported if isinstance(old, ArcProfile) else None,
             )
+            if request.views:
+                suggested = accuracy.estimate(updated, profiles, cfg, cfg.accept)["suggested"]
+                updated.threshold = suggested
+            runtime.people.save(updated)
         return {"id": person_id, "provider": provider, "count": len(vectors)}
 
     return router

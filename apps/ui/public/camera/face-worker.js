@@ -38,7 +38,14 @@ async function model(kind, cpu = false) {
     ...(face ? {outputFaceBlendshapes:true, outputFacialTransformationMatrixes:true} : {}),
   });
   if (kind === "album") {
-    try { return { instance: await create("CPU"), delegate: "CPU" }; } catch { return {}; }
+    for (const delegate of cpu ? ["CPU"] : ["GPU","CPU"]) {
+      try {
+        const instance = await create(delegate);
+        try { instance.detect(crop); return {instance, delegate}; }
+        catch { instance.close(); }
+      } catch { /* Try the next available delegate. */ }
+    }
+    return {};
   }
   const best = await fastest(create, (instance, image, ts) => instance.detectForVideo(image, ts), cpu, kind);
   return best ? { instance: best.instance, delegate: best.delegate } : {};
@@ -51,22 +58,32 @@ async function driveSample(kind, frame, time) {
     driving[kind] = task.delegate === "GPU" ? await model(kind,true) : {};
   }
 }
-let detector, tracker, Tracker, backend, bridge;
-const patch = new OffscreenCanvas(1,1);
+let detector, tracker, Tracker, backend, bridge, Emotion;
+const patch = new OffscreenCanvas(8,8);
 const pixel = patch.getContext("2d",{willReadFrequently:true});
 const streamId = self.crypto.randomUUID();
 
 function shirt(frame,[x,y,w,h]) {
-  if (y+h*1.85>frame.height || x<0 || x+w>frame.width) return null;
-  pixel.drawImage(frame,x+w*.15,y+h*1.35,w*.7,h*.5,0,0,1,1);
-  return Array.from(pixel.getImageData(0,0,1,1).data).slice(0,3);
+  if (y+h*1.85>frame.height || y<0 || x<0 || x+w>frame.width) return null;
+  pixel.drawImage(frame,x+w*.15,y+h*1.35,w*.7,h*.5,0,0,8,8);
+  const pixels = pixel.getImageData(0,0,8,8).data;
+  const bins = Array(12).fill(0);
+  for (let i=0;i<pixels.length;i+=4) {
+    for (let c=0;c<3;c++) bins[c*4+(pixels[i+c]>>6)] += 1/192;
+  }
+  return bins;
 }
 
 // Run on the aligned crop in the background camera worker, never the game worker.
 async function observation(t, time, confidence, hand, room) {
-  const task = driving.album ??= await model("album",true);
+  const task = driving.album ??= await model("album");
   let face;
-  try { face=task.instance?.detect(crop); } catch { return; }
+  try { face=task.instance?.detect(crop); }
+  catch {
+    task.instance?.close();
+    driving.album = task.delegate === "GPU" ? await model("album",true) : {};
+    return;
+  }
   const points = face?.faceLandmarks[0];
   const m = face?.facialTransformationMatrixes[0]?.data;
   const scores = Object.fromEntries((face?.faceBlendshapes[0]?.categories ?? []).map(c=>[c.categoryName,c.score]));
@@ -83,16 +100,16 @@ async function observation(t, time, confidence, hand, room) {
   const expression=active("tongueOut","cheekPuff")?"puff":active("mouthFrownLeft","mouthFrownRight","browDownLeft","browDownRight")?"frown":
     active("mouthSmileLeft","mouthSmileRight")?"smile":active("jawOpen")?"open":
     active("eyeBlinkLeft","eyeBlinkRight","eyeSquintLeft","eyeSquintRight")?"squint":"neutral";
-  return {track:streamId+"-"+t.chain,time,size:Math.min(w,h),expression,
+  return {scores, sample:{track:streamId+"-"+t.chain,time,size:Math.min(w,h),expression,
     yaw:Math.atan2(m[8],m[10])*180/Math.PI,pitch:Math.asin(Math.max(-1,Math.min(1,-m[9])))*180/Math.PI,
     distance:room || w<100?"room":"desk",
     clear:visible && !hand && confidence>=.85 && noseError<12 && Math.hypot(dx,dy)>20 &&
-      n>x && n<x+w && k>y && k<y+h};
+      n>x && n<x+w && k>y && k<y+h}};
 }
 const crop = new OffscreenCanvas(112, 112);
-const ctx = crop.getContext("2d");
+const ctx = crop.getContext("2d",{willReadFrequently:true});
 
-async function aligned(frame, [, , , , x, y, u, v]) {
+function align(frame, [, , , , x, y, u, v]) {
   // Map BlazeFace eye centres to the ArcFace 112px template.
   const dx = u-x, dy = v-y, scale = 35.24 / (dx*dx + dy*dy);
   ctx.resetTransform();
@@ -102,12 +119,30 @@ async function aligned(frame, [, , , , x, y, u, v]) {
   ctx.transform(dx*scale, -dy*scale, dy*scale, dx*scale, 0, 0);
   ctx.translate(-x, -y);
   ctx.drawImage(frame, 0, 0);
+}
+
+function quality() {
+  const data = ctx.getImageData(16,18,80,78).data;
+  const gray = [];
+  for (let i=0;i<data.length;i+=4) gray.push((data[i]+data[i+1]+data[i+2])/3);
+  let light=0, sum=0, squared=0;
+  for (let i=81;i<gray.length-81;i++) {
+    light+=gray[i];
+    const lap=4*gray[i]-gray[i-1]-gray[i+1]-gray[i-80]-gray[i+80];
+    sum+=lap; squared+=lap*lap;
+  }
+  const count=gray.length-162;
+  return light/count>25 && light/count<235 && squared/count-(sum/count)**2>=65;
+}
+
+async function jpeg() {
   const blob = await crop.convertToBlob({ type: "image/jpeg", quality: 0.94 });
   return btoa(String.fromCharCode(...new Uint8Array(await blob.arrayBuffer())));
 }
 
 async function init() {
   ({ Tracker, bridge } = await import("./vendor/tracking.mjs"));
+  ({ Emotion } = await import("./vendor/emotion.mjs"));
   tracker = new Tracker();
   const asset = path => new URL("./vendor/" + path, self.location.href).href;
   const files = await Vision.FilesetResolver.forVisionTasks(asset("wasm"));
@@ -142,8 +177,8 @@ async function initHands(cpuOnly) {
   handBackend = best?.delegate ?? "offline";
 }
 
-async function processFrame(frame, time, room, drive, check, only, learn) {
-  const useHands = (learn || !room) && only !== "face";
+async function processFrame(frame, time, room, drive, check, only, learn, enrollment) {
+  const useHands = (learn || enrollment || !room) && only !== "face";
   if (useHands && !handBackend) await initHands();
   const start = performance.now();
   const detections = !drive || check ? detector.detectForVideo(frame, time).detections : [];
@@ -175,11 +210,25 @@ async function processFrame(frame, time, room, drive, check, only, learn) {
   }
   const boxes = detections.map(({ boundingBox: b, keypoints }) =>
     [b.originX, b.originY, b.width, b.height, ...keypoints.flatMap(p => [p.x*frame.width, p.y*frame.height])]);
-  const visible = tracker.update(boxes, time);
-  // Keep checking the same patch during a brief miss. The face chain is already broken.
-  for (const t of tracker.tracks) {
-    if (!t.chain && t.shirt) bridge(t,shirt(frame,t.raw),time);
+  let pose;
+  if (tracker.tracks.some(t => t.shirt && !boxes.some(box =>
+    Math.hypot(box[0]-t.raw[0], box[1]-t.raw[1]) < t.raw[2]*.4))) {
+    const last = tracker.poseAt ?? -Infinity;
+    if (time-last >= 200) {
+      tracker.poseAt=time;
+      tracker.pose=(await driveSample("pose",frame,time))?.landmarks[0];
+    }
+    pose=tracker.pose;
   }
+  const patches=new Map();
+  const appearance=box=>{
+    if (!patches.has(box)) patches.set(box,shirt(frame,box));
+    return patches.get(box);
+  };
+  const visible = tracker.update(boxes, time, appearance, ([x,y,w,h]) =>
+    [11,12].every(i=>(pose?.[i]?.visibility ?? 0)>.55) &&
+    Math.abs((pose[11].x+pose[12].x)/2*frame.width-x-w/2)<w*.65 &&
+    Math.abs((pose[11].y+pose[12].y)/2*frame.height-y-h*1.6)<h*.8);
   const track = performance.now() - detected - handMs;
   const faces = [];
   for (const [index,t] of visible.entries()) {
@@ -197,35 +246,54 @@ async function processFrame(frame, time, room, drive, check, only, learn) {
     t.previous = time;
     const steady = good && time-t.since >= 200;
     const hint = !bigEnough ? "closer" : !centred ? "centre" : !eyes ? "look" : steady ? "" : "still";
-    const face = { id:t.id, x,y,w,h, personId:t.identity.name ? t.personId : undefined, name:t.identity.name || "Unknown", jitter:t.jitter, steady, hint };
+    const face = { id:t.id, x,y,w,h, personId:t.identity.personId,
+      name:t.identity.name ?? (t.identity.checked ? "Unknown" : "Checking…"),
+      jitter:t.jitter, steady, hint, chain:t.chain, emotion:t.emotionAt+1400>=time ? t.mood : undefined };
     if (t.raw.length>=10 && eyes) {
       const offset=(t.raw[8]-t.raw[4])/Math.max(1,t.raw[6]-t.raw[4])-.5;
       face.angle=Math.max(-2,Math.min(2,Math.round(4*offset)));
     }
-    const carried = t.shirt || t.identity.name ? bridge(t,shirt(frame,t.raw),time) : null;
-    if (!t.identity.name && carried) {
-      face.name=carried;
-      face.personId=t.personId;
-    }
-    if (!t.pending && time >= t.due && Math.hypot(c-a,d-b) > 5) {
-      t.pending = true;
-      t.due = time + 333;
-      face.crop = await aligned(frame, t.raw);
-      face.chain=t.chain;
-      if (t.chain && good && t.raw.length>=10) {
-        const hand = !result || result.landmarks.some(points=>points.some(p=>
-          p.x*frame.width>x && p.x*frame.width<x+w && p.y*frame.height>y && p.y*frame.height<y+h));
-        face.observation=await observation(t, time, detections[index].categories?.[0]?.score,hand,room);
-        if (!learn && face.observation) face.observation.clear=false;
+    if (t.identity.name) bridge(t,appearance(t.raw),time);
+    if (t.chain && good && t.raw.length>=10 && time>=t.due) {
+      t.due=time+250;
+      align(frame,t.raw);
+      if (quality()) {
+        const overlaps = p=>p.x*frame.width>x && p.x*frame.width<x+w && p.y*frame.height>y && p.y*frame.height<y+h;
+        const occluded = result?.landmarks.some(points=>points.some(overlaps));
+        const detail=await observation(t,time,detections[index].categories?.[0]?.score,occluded,room);
+        const sample=detail?.sample;
+        if (sample?.clear && Math.abs(sample.yaw)<=65 && Math.abs(sample.pitch)<=45) {
+          if (!t.pending) {
+            face.crop=await jpeg();
+            if (learn && result) face.observation=sample;
+            t.pending=true;
+          }
+          if (enrollment && steady) {
+            face.capture=face.crop ?? await jpeg();
+            face.view=sample;
+            const near=result?.gestures.findIndex((_,i)=>result.landmarks[i].some(p=>
+              Math.abs(p.x*frame.width-x-w/2)<w*1.65 && Math.abs(p.y*frame.height-y-h/2)<h*1.5)) ?? -1;
+            face.hand=result?.gestures[near]?.[0]?.categoryName;
+            face.handX=result?.landmarks[near]?.[0]?.x;
+          }
+          if (face.personId==="jaitra") {
+            t.emotion ??=new Emotion();
+            t.mood=t.emotion.update(detail.scores,time);
+            t.emotionAt=time;
+            face.emotion=t.mood;
+          }
+        }
       }
-    }
-    if (!learn && steady && time >= (t.nextCapture ?? 0)) {
-      t.nextCapture = time + 400;
-      face.capture = face.crop ?? await aligned(frame, t.raw);
     }
     faces.push(face);
   }
-  self.postMessage({ type:"result", result, handBackend, handMs, faces, detect:detected-start, track, backend, time });
+  for (const t of tracker.tracks) {
+    if (!t.carried || !t.identity.name) continue;
+    const [x,y,w,h]=t.box;
+    faces.push({id:t.id,x,y,w,h,name:t.identity.name,personId:t.identity.personId,steady:false,jitter:0});
+  }
+  self.postMessage({ type:"result", result, handBackend, handMs, faces, detect:detected-start, track, backend,
+    emotionBackend:driving.album?.delegate,time });
 }
 
 self.onmessage = async ({ data }) => {
@@ -235,7 +303,7 @@ self.onmessage = async ({ data }) => {
       if (data.warmHands) await initHands(data.cpuOnly);
       self.postMessage({ type:"ready", backend });
     } else if (data.type === "frame") {
-      const process = () => processFrame(data.frame, data.time, data.room, data.drive, data.check, data.model, data.learn);
+      const process = () => processFrame(data.frame, data.time, data.room, data.drive, data.check, data.model, data.learn, data.enrollment);
       try {
         if (data.learn && self.scheduler?.postTask) await self.scheduler.postTask(process,{priority:"background"});
         else await process();
@@ -244,10 +312,20 @@ self.onmessage = async ({ data }) => {
     } else if (data.type === "vote") {
       const t = tracker.tracks.find(t => t.id === data.id);
       if (t) {
-        t.pending = false;
         if (data.chain !== t.chain || !t.chain) return;
-        t.identity.vote(data.name, data.time);
-        if (data.name && t.identity.name === data.name) t.personId = data.personId;
+        t.pending = false;
+        if (data.ok && (!data.personId || data.personId!==t.rejected)) {
+          t.identity.vote(data.name, data.time, data.personId ?? data.name, data.weight);
+          if (t.identity.personId!=="jaitra") { t.emotion=undefined; t.mood=undefined; }
+        }
+      }
+    } else if (data.type==="reject") {
+      const t=tracker.tracks.find(t=>t.id===data.id && t.identity.personId===data.personId);
+      if (t) {
+        t.rejected=data.personId;
+        t.identity.reject(data.personId);
+        t.emotion=undefined;
+        t.mood=undefined;
       }
     }
   } catch (error) {

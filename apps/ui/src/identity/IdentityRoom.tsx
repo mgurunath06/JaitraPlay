@@ -7,6 +7,7 @@ import { requestFaces, type FaceBox } from "../camera/facePipeline";
 import { readSettings } from "../setup/settings";
 import { identityRequest } from "./client";
 import { peopleRequest } from "./people";
+import { Accuracy } from "./Accuracy";
 
 const views = ["Look ahead", "Turn slightly left", "Turn slightly right", "Chin slightly up", "Chin slightly down", "Look ahead and smile"];
 type Profile = "new" | "saved" | "legacy";
@@ -123,11 +124,13 @@ function Remember({adult,onClose}: {adult:boolean; onClose: () => void}) {
 
   return <section className="identity-room identity-open" aria-label="Jaitra recognition">
     <header><h2>Remember people</h2><button onClick={onClose}>Close</button></header>
-    {adult && count === null && <><Family onChild={saved=>setProfile(saved?"saved":"new")}/><Backups /></>}
+    {adult && count === null && <Family onChild={saved=>setProfile(saved?"saved":"new")}/>}
     {error && <p role="alert">{error}</p>}
     {profile && <>
-      <CameraPanel settings={readSettings()} identity adult={adult} naming={count===null} onProfile={saved=>setProfile(saved?"saved":"new")} onFaces={collect} onStop={reset} />
+      <CameraPanel settings={readSettings()} identity adult={adult} naming={count===null} teach={count===null} onProfile={saved=>setProfile(saved?"saved":"new")} onFaces={collect} onStop={reset} />
       {count === null ? <>
+        <p>{profile==="saved" ? "I know Jaitra ✅" : "Still learning Jaitra's face 🙂"}</p>
+        {adult && <details><summary>Advanced</summary>
         {adult && legacyNames.length > 0 && <p>{legacyNames.join(", ")} — Please add a few views again.</p>}
         {profile === "legacy" && <p>Jaitra was saved with the older face model. Please add a few views again.</p>}
         {profile !== "saved" ? <button onClick={begin}>Enroll Jaitra</button> : <>
@@ -142,6 +145,8 @@ function Remember({adult,onClose}: {adult:boolean; onClose: () => void}) {
               <button disabled={busy} onClick={() => setConfirm(false)}>Keep profile</button>
             </div>}
         </>}
+        <Accuracy key={profile}/><FaceAlbum key={profile}/><Backups/>
+        </details>}
       </> : <>
         <div role="progressbar" aria-label="Views captured" aria-valuenow={count} aria-valuemax={views.length}
           style={{display:"inline-grid",placeItems:"center",width:64,height:64,borderRadius:"50%",
@@ -152,7 +157,6 @@ function Remember({adult,onClose}: {adult:boolean; onClose: () => void}) {
           <button disabled={busy} onClick={() => void save()}>Save Jaitra for future sessions</button>}
         <button disabled={busy} onClick={reset}>Cancel enrollment</button>
       </>}
-      {adult && count===null && <FaceAlbum key={profile}/>}
       <p>During play, learning saves small face photos and recognition data on this PC. No video is saved.</p>
     </>}
   </section>;

@@ -8,7 +8,7 @@ from uuid import uuid4
 import numpy as np
 from pydantic import BaseModel, ConfigDict, Field
 
-from jaitra_core import tuning
+from jaitra_core import accuracy, tuning
 from jaitra_core.config.models import FaceConfig
 from jaitra_core.faces import decode
 from jaitra_core.identity import CURRENT_MODEL, Album, ArcProfile, PeopleStore, View
@@ -35,7 +35,7 @@ class Observation(BaseModel):
 
 
 def album(p: ArcProfile) -> Album:
-    return p.album or Album(enabled=p.id == "jaitra")
+    return p.album or Album(enabled=True)
 
 
 def limit(p: ArcProfile, cfg: FaceConfig) -> float:
@@ -152,7 +152,10 @@ def review(p: ArcProfile, a: Album, profiles: list[ArcProfile], cfg: FaceConfig)
         score = float(max(anchors @ s.vector))
         return score >= minimum and all(score - max(m @ s.vector) >= cfg.margin for m in others)
 
-    a.views = [s for s in a.views if safe(s)]
+    for s in a.views:
+        if s.trusted and not safe(s):
+            s.trusted = False
+            s.confirmed = None
     trusted = [s for s in a.views if s.trusted]
     base = p.threshold if p.threshold is not None else cfg.accept
     if trusted:
@@ -164,9 +167,10 @@ def review(p: ArcProfile, a: Album, profiles: list[ArcProfile], cfg: FaceConfig)
         # Reject isolated trusted outliers while retaining valid lower-scoring poses.
         nearest = scores[len(p.embeddings) :].max(axis=1)
         cutoff = max(minimum, min(base, float(np.median(nearest)) - cfg.margin))
-        a.views = [s for s, score in zip(trusted, nearest, strict=True) if score >= cutoff] + [
-            s for s in a.views if not s.trusted
-        ]
+        for s, score in zip(trusted, nearest, strict=True):
+            if score < cutoff:
+                s.trusted = False
+                s.confirmed = None
     statistic = held(p.embeddings + [s.vector for s in a.views if s.trusted])
     a.limit = (
         min(base + 0.03, max(base, statistic - cfg.margin))
@@ -222,10 +226,22 @@ class Learner:
             p for p in self.store.read() if isinstance(p, ArcProfile) and p.model == CURRENT_MODEL
         ]
 
-    def save(self, p: ArcProfile, a: Album, profiles: list[ArcProfile], score: float) -> None:
+    def save(
+        self,
+        p: ArcProfile,
+        a: Album,
+        profiles: list[ArcProfile],
+        score: float,
+        *,
+        calibrate: bool = False,
+    ) -> None:
         statistic = review(p, a, profiles, self.cfg)
         updated = p.model_copy(update={"album": a})
-        self.store.save(updated, backup=False)
+        if calibrate and a.limit is not None:
+            suggested = accuracy.estimate(updated, profiles, self.cfg, a.limit)["suggested"]
+            a.limit = max(a.limit, suggested)
+        if a != p.album:
+            self.store.save(updated)
         if a.limit is not None:
             tuning.save(
                 self.db,
@@ -241,7 +257,10 @@ class Learner:
             profiles = self.profiles()
             for p in profiles:
                 if p.album and p.album.views:
-                    self.save(p, p.album.model_copy(deep=True), profiles, held(p.embeddings))
+                    self.save(
+                        p, p.album.model_copy(deep=True), profiles, held(p.embeddings),
+                        calibrate=True,
+                    )
 
     def observe(
         self,
@@ -260,18 +279,18 @@ class Learner:
             if (
                 not a.enabled
                 or a.pause == date.today().isoformat()
-                or anchor - rival < self.cfg.margin
                 or anchor < floor(p, self.cfg)
             ):
                 return
             continuous = previous and previous[0] == p.id and 0 < obs.time - previous[2] <= 800
-            strong = anchor >= limit(p, self.cfg) + self.cfg.margin
+            clear_rival = anchor - rival >= self.cfg.margin
+            strong = clear_rival and anchor >= limit(p, self.cfg) + self.cfg.margin
             ready = False
             since = obs.time
             if previous and continuous:
                 since = previous[1]
                 ready = previous[3] or (strong and obs.time - since >= 1000)
-            if not strong and not ready:
+            if not strong and (not ready or anchor < limit(p, self.cfg) - self.cfg.margin):
                 return
             self.tracks[obs.track] = (p.id, since, obs.time, ready, now)
             if (

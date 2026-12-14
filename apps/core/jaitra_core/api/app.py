@@ -266,8 +266,12 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
         return tuning.summary(runtime.database)
 
     @app.post("/api/v1/tuning")
-    async def log_tuning(item: tuning.Event | tuning.Check) -> None:
-        tuning.save(runtime.database, item)
+    async def log_tuning(item: tuning.Event | tuning.Check | tuning.EmotionCount) -> None:
+        if isinstance(item, tuning.EmotionCount):
+            with runtime.backups.lock:
+                tuning.count_emotion(runtime.database, item, runtime.backups.snapshot)
+        else:
+            tuning.save(runtime.database, item)
 
     @app.delete("/api/v1/tuning")
     async def clear_tuning() -> None:

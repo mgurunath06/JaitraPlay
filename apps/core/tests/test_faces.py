@@ -37,6 +37,23 @@ def test_decisions():
     assert faces.decide([(0.5, "a"), (0.65, "b")], cfg)["name"] == "b"
 
 
+def test_emotion_persists_daily_counts_only(config, repository_root, request):
+    runtime = CoreRuntime(config, repository_root=repository_root)
+    runtime.start()
+    request.addfinalizer(runtime.stop)
+    client = TestClient(create_app(runtime, manage_lifecycle=False))
+    url = "/api/v1/tuning"
+    for _ in range(2):
+        assert client.post(url, json={"emotion": "happy"}).is_success
+    for private_field in ("image", "scores", "confidence", "track", "personId", "time"):
+        response = client.post(url, json={"emotion": "happy", private_field: "private"})
+        assert response.status_code == 422
+    with runtime.database.transaction() as conn:
+        entries = [json.loads(row[0]) for row in conn.execute("SELECT payload FROM tuning")]
+    assert len(entries) == 1
+    assert entries[0] == {"emotion": "happy", "day": entries[0]["day"], "count": 2}
+
+
 @pytest.mark.parametrize("active", faces.PROVIDERS)
 def test_provider_order(monkeypatch, tmp_path, active):
     monkeypatch.setattr(faces, "verify", lambda path: None)

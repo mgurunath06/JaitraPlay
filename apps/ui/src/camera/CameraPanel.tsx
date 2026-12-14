@@ -10,7 +10,7 @@ import type { SetupSettings, Zone } from "../setup/settings";
 import { observe, type Landmark, type Observation, type WristSample } from "./observe";
 
 const empty: Observation = { presence: "No person visible", position: "Unknown", zone: "Unknown", gesture: "No gesture" };
-export function CameraPanel({ tuningGame, settings, identity = false, adult, naming, onProfile, onFaces, onStop, onZones, onStarted, onObservation, onPoses, simple = false }: { tuningGame?: "letters" | "labels"; settings: SetupSettings; identity?: boolean; adult?:boolean; naming?:boolean; onProfile?:(saved:boolean)=>void; onFaces?: (faces: FaceBox[]) => void; onStop?: () => void; onZones?: (zones: Zone[]) => void; onStarted?: () => void; onObservation?: (observation: Observation) => void; onPoses?: (poses: Landmark[][]) => void; simple?: boolean }) {
+export function CameraPanel({ tuningGame, settings, identity = false, adult, naming, teach, onProfile, onFaces, onStop, onZones, onStarted, onObservation, onPoses, simple = false }: { tuningGame?: "letters" | "labels"; settings: SetupSettings; identity?: boolean; adult?:boolean; naming?:boolean; teach?:boolean; onProfile?:(saved:boolean)=>void; onFaces?: (faces: FaceBox[]) => void; onStop?: () => void; onZones?: (zones: Zone[]) => void; onStarted?: () => void; onObservation?: (observation: Observation) => void; onPoses?: (poses: Landmark[][]) => void; simple?: boolean }) {
   const room = useContext(RoomContext);
   if (room) settings = { ...settings, roomMode: true };
   const video = useRef<HTMLVideoElement>(null);
@@ -163,7 +163,8 @@ export function CameraPanel({ tuningGame, settings, identity = false, adult, nam
       onZones([...settings.zones, zone]); setDrawing(false); setCorner(null); setZoneName("");
     }}>
       <video ref={video} muted playsInline aria-label="Mirrored camera preview" />
-      {state === "on" && !simple && <FaceOverlay adult={adult} naming={naming} onChange={onProfile} video={video} room={!!settings.roomMode} debug={!!settings.cameraHud} poseLabel={poseLabel} onFaces={faces => {
+      {state === "on" && !simple && <FaceOverlay adult={adult} naming={naming} teach={teach} enrollment={identity}
+        onChange={onProfile} video={video} room={!!settings.roomMode} debug={!!settings.cameraHud} poseLabel={poseLabel} onFaces={faces => {
         visibleFaces.current = {faces, time:performance.now()};
         onFaces?.(faces);
       }} />}

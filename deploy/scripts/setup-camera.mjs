@@ -39,6 +39,7 @@ const { readFile } = await import("node:fs/promises");
 if (createHash("sha256").update(await readFile(face)).digest("hex") !== "b4578f35940bf5a1a655214a1cce5cab13eba73c1297cd78e1a04c2380b0152f") throw new Error("Unexpected face model");
 await copyFile(face, join(target, "face.tflite"));
 await copyFile(join(root, "apps/ui/src/camera/tracking.mjs"), join(target, "tracking.mjs"));
+await copyFile(join(root, "apps/ui/src/camera/emotion.mjs"), join(target, "emotion.mjs"));
 
 const gesture = join(models, "gesture_recognizer.task");
 try { await access(gesture); }

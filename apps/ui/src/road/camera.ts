@@ -1,4 +1,4 @@
-import { learnDuringPlay } from "../camera/facePipeline";
+import { learnDuringPlay, startFaces, type FaceBox } from "../camera/facePipeline";
 import type { Sample } from "./drive";
 
 export function camera(
@@ -8,6 +8,7 @@ export function camera(
   indicator: (on: boolean) => void,
   onFrame?: (presented: number, time: number) => void,
   model?: "hands" | "face" | "pose",
+  onFaces?: (faces:FaceBox[])=>void,
 ) {
   const video = document.createElement("video");
   let stream: MediaStream | undefined,
@@ -42,6 +43,7 @@ export function camera(
     await video.play();
     if (closed) return;
     if (!onFrame) stopLearning=learnDuringPlay(video,room);
+    if (onFaces) stopLearning=startFaces(video,room,onFaces,()=>{});
     if (onFrame) {
       const count: VideoFrameRequestCallback = (time, frame) => {
         if (closed) return;

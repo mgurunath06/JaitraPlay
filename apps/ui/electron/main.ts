@@ -166,6 +166,7 @@ function installIpcHandlers(): void {
       return true;
     }
     if (action === "album" && payload === "learning") return coreRequest("/api/v1/identity/learning");
+    if (action === "album" && payload === "accuracy") return coreRequest("/api/v1/identity/accuracy");
     if (action === "album" && typeof payload === "string" && /^[a-zA-Z0-9-]{1,64}\/album\/[a-z0-9-]{1,48}$/.test(payload)) {
       return coreRequest("/api/v1/identity/people/"+payload, {method:"POST",redirect:"error"});
     }

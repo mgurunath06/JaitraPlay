@@ -48,7 +48,7 @@ export function FaceAlbum() {
       <label><input type="checkbox" checked={data.paused} onChange={()=>void run("pause")}/> Pause for today</label>
       <p>Enrollment stays. Deleting photos keeps recognition working. Switch learning off to prevent new photos.</p>
       {Object.entries({undo:"Undo today's learning",reset:"Reset to enrollment only",photos:"Delete all photos"}).map(([action,label])=>
-        <button key={action} onClick={()=>{if(window.confirm(label+"?")) void run(action);}}>{label}</button>)}
+        <button key={action} onClick={()=>{if(action==="undo" || window.confirm(label+"?")) void run(action);}}>{label}</button>)}
       <p>Coverage · Open circles need more views</p>
       <div style={{display:"grid",gridTemplateColumns:"repeat(5,1fr)",textAlign:"center"}}>
         {angles.map((angle,i)=>{

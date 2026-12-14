@@ -130,3 +130,10 @@ The display score is `100 × clamp(1 − mean top-three descriptor distance / �
 it is a similarity estimate, not a calibrated probability. Approval or correction
 adds the captured view to the chosen saved profile. Neither guesses nor ordinary
 live matches automatically modify a profile.
+## T-034 live recognition check
+
+1. Run `.tools\livecheck\run.cmd --owner`. Stand facing the camera and hold still until the label says Jaitra.
+2. Smile, show a thumbs up beside your cheek, then wave. Check that the name stays visible and the expression changes after a sustained smile.
+3. Briefly cover your face, uncover it, and lower your hand. Check that the same name stays visible and read the flip count when the window closes.
+
+Omit `--owner` for the 10-second empty-room check. The tool records timing and counts in the console, uses the local Core, and passes no learning observations. It creates a separate Electron profile under `.tools`. Run `uv run python deploy/face_eval/replay_gallery.py` to check existing gallery material in memory. Set `JAITRA_BASELINE_REF` to the parent revision if T-034 is already committed.

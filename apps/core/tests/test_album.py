@@ -95,7 +95,7 @@ def test_capacity_diversity_and_confirmation():
 
 def test_review_controls_and_matching():
     p = person()
-    assert not album(person("someone")).enabled
+    assert album(person("someone")).enabled
     a = album(p)
     p.album = a
     a.views = [
@@ -107,13 +107,13 @@ def test_review_controls_and_matching():
     assert match(p, v, obs(), cfg)[0] < cfg.accept
     a.views[0].trusted = True
     review(p, a, [p], cfg)
-    assert len(a.views) == 2 and limit(p, cfg) > cfg.accept
+    assert len(a.views) == 3 and not a.views[1].trusted and limit(p, cfg) > cfg.accept
     assert match(p, v, obs(), cfg)[0] > limit(p, cfg)
     assert match(p, v, obs(yaw=60, expression="open"), cfg)[0] < cfg.accept
     control(a, "photos")
     assert not a.views[0].photo and match(p, v, obs(), cfg)[0] > 0.5
     control(a, "remove-1")
-    assert len(a.views) == 1 and not a.views[0].trusted
+    assert len(a.views) == 2 and not any(v.trusted for v in a.views)
     a.views.append(view(4, created=time.time() - 86400))
     control(a, "undo")
     assert [s.id for s in a.views] == ["4"]

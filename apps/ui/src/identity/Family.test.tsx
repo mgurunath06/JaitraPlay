@@ -16,7 +16,7 @@ it("previews a folder and submits only the tapped face with a relationship and n
   });
   vi.stubGlobal("jaitra",{people});
   render(<Family onChild={vi.fn()}/>);
-  fireEvent.click(screen.getByText("Add person"));
+  fireEvent.click(screen.getByText("Add from photos"));
   await waitFor(()=>expect(screen.getByText("From photos")).toBeEnabled());
   fireEvent.click(screen.getByText("From photos"));
   fireEvent.click(await screen.findByText("Start scan"));

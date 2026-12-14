@@ -1,17 +1,24 @@
 import { candidates, GestureGate } from "./gestures";
 import type { GestureRecognizerResult } from "@mediapipe/tasks-vision";
+import { reactMimo, speakMimo } from "../components/mimo";
+import { tuning } from "./tuning";
+
+export type EmotionLabel = "happy" | "sad" | "surprised" | "upset" | "tired" | "neutral";
+export type Mood = {label:EmotionLabel; confidence:number};
 
 export interface FaceBox {
   x: number; y: number; w: number; h: number; id: number;
   name: string; personId?: string; capture?: string; steady: boolean; jitter: number; crop?: string;
   /** Enrollment guidance for each face: closer | centre | look | still | "" */
-  angle?:number; hint?: string; observation?:unknown; chain?:number;
+  angle?:number; hint?: string; observation?:unknown; chain?:number|null; emotion?:Mood;
+  view?:{track:string; time:number; yaw:number; pitch:number; expression:string; size:number; clear:boolean; distance:string};
+  hand?:string; handX?:number;
 }
 interface Frame {
   result?: GestureRecognizerResult; handBackend: string; handMs: number;
   type: string; backend: string; faces: FaceBox[]; time: number; detect: number; track: number;
 }
-interface Matches { results: { name: string | null; personId?: string; provider: string }[] }
+interface Matches { results: { name: string | null; personId?: string; provider: string; similarity?:number }[] }
 
 const offlineReasons: Readonly<Record<string, string>> = {
   CORE_NOT_RUNNING: "Core is not running",
@@ -34,7 +41,7 @@ function recognitionMessage(error: unknown) {
   return `Recognition offline (${offlineReasons[code ?? ""] ?? "Core returned an unexpected response"})`;
 }
 
-export async function requestFaces(crops: string[], enroll: boolean | {id:string; name:string; relationship?:string; nickname?:string|null; append?:boolean; angles?:number[]} | {verify:string} | {observation:unknown} = false) {
+export async function requestFaces(crops: string[], enroll: boolean | {id:string; name:string; relationship?:string; nickname?:string|null; append?:boolean; angles?:number[]; views?:FaceBox["view"][]} | {verify:string} | {observation:unknown} = false) {
   if (window.jaitra?.faces) return window.jaitra.faces(crops, enroll);
   if (!import.meta.env.DEV) throw Error("MISSING_CORE_BRIDGE");
   const options = enroll === true ? {id:"jaitra", name:"Jaitra"} : enroll || {};
@@ -77,11 +84,14 @@ export function warmFaces(warmHands = true) {
 
 export function startFaces(video: HTMLVideoElement, room: boolean,
   display: (faces: FaceBox[], width: number, height: number, backend: string, hud: string, gesture?: string, offline?: string) => void,
-  fail: () => void, learn = false) {
-  const {worker, ready} = warm ?? createDetector(learn || !room);
+  fail: () => void, learn = false, enrollment = false, play = false) {
+  const {worker, ready} = warm ?? createDetector(learn || enrollment || !room);
   warm = undefined;
   let closed = false, callback = 0, last = performance.now(), frames = 0, fps = 0;
   let provider = "waiting", latency = 0, offline = "";
+  let mood:EmotionLabel|undefined, moodSince=0, lastReaction=-Infinity, lastCount=-Infinity;
+  const reject = (event:Event) => worker.postMessage({type:"reject", ...(event as CustomEvent).detail});
+  if (enrollment) window.addEventListener("jaitra:reject-face",reject);
   const gate = new GestureGate();
   const width = room ? 1280 : 640;
   const height = Math.round(width * video.videoHeight / video.videoWidth);
@@ -89,28 +99,31 @@ export function startFaces(video: HTMLVideoElement, room: boolean,
     closed = true;
     if (callback) video.cancelVideoFrameCallback(callback);
     worker.terminate();
+    if (enrollment) window.removeEventListener("jaitra:reject-face",reject);
   };
   const error = () => { if (!closed) { stop(); fail(); } };
   let sampled = -Infinity;
   function schedule() {
     callback = video.requestVideoFrameCallback(async time => {
       try {
-        if (learn && time-sampled<100) { schedule(); return; }
+        if (play && time-sampled<100) { schedule(); return; }
         sampled=time;
         const frame = await createImageBitmap(video, {resizeWidth:width, resizeHeight:height, resizeQuality:"low"});
         if (closed) { frame.close(); return; }
-        worker.postMessage({type:"frame", frame, time, room, learn}, [frame]);
+        worker.postMessage({type:"frame", frame, time, room, learn, enrollment}, [frame]);
       } catch { error(); }
     });
   }
   async function recognise(face: FaceBox, time: number) {
     const start = performance.now();
-    let name = null, personId;
+    let name = null, personId, weight = 1, ok = false;
     try {
       const {results} = await requestFaces([face.crop!], face.observation ? {observation:face.observation} : false) as Matches;
       provider = results[0].provider.replace("ExecutionProvider", "");
       name = results[0].name;
       personId = results[0].personId;
+      weight = name ? Math.max(.65, results[0].similarity ?? 1) : .8;
+      ok = true;
       latency = performance.now()-start;
       offline = "";
     } catch (error) {
@@ -118,7 +131,7 @@ export function startFaces(video: HTMLVideoElement, room: boolean,
       latency = performance.now()-start;
       offline = recognitionMessage(error);
     }
-    if (!closed) worker.postMessage({type:"vote", id:face.id, chain:face.chain, name, personId, time});
+    if (!closed) worker.postMessage({type:"vote", id:face.id, chain:face.chain, name, personId, time, weight, ok});
   }
   void ready.then(() => {
     if (closed) return;
@@ -130,7 +143,22 @@ export function startFaces(video: HTMLVideoElement, room: boolean,
       frames++;
       if (elapsed >= 1000) { fps = Math.round(frames*1000/elapsed); frames = 0; last = performance.now(); }
       for (const face of data.faces) if (face.crop) void recognise(face, data.time);
-      if (learn) { schedule(); return; }
+      const jaitra = data.faces.filter(f=>f.personId==="jaitra");
+      const emotion = jaitra.length===1 ? jaitra[0].emotion : undefined;
+      const label = emotion && emotion.confidence>=.6 ? emotion.label : undefined;
+      if (mood!==label) { mood=label; moodSince=data.time; }
+      if (label && data.time-moodSince>=1800 && data.time-lastCount>=60000) {
+        lastCount=data.time;
+        void tuning("POST",{emotion:label}).catch(()=>{});
+      }
+      if (play && label && data.time-moodSince>=3000 && data.time-lastReaction>=120000) {
+        if (label==="happy") { reactMimo("encourage"); lastReaction=data.time; }
+        if (["tired","upset","sad"].includes(label)) {
+          speakMimo("Shall we take a break?");
+          lastReaction=data.time;
+        }
+      }
+      if (play) { schedule(); return; }
       const jitter = Math.max(0,...data.faces.map(f => f.jitter));
       const gesture = gate.update(data.result ? candidates(data.result, data.faces, width, height) : [], data.time);
       const hands = room ? "" : ` hands ${data.handBackend} ${data.handMs?.toFixed(1)} ms`;
@@ -150,7 +178,7 @@ export function learnDuringPlay(video:HTMLVideoElement,room:boolean) {
   async function start() {
     const enabled=window.jaitra?.people ? await window.jaitra.people("album","learning")
       : import.meta.env.DEV && await fetch("/api/v1/identity/learning",{cache:"no-store"}).then(r=>r.ok && r.json());
-    if (!closed && enabled===true) stop=startFaces(video,room,()=>{},()=>{},true);
+    if (!closed) stop=startFaces(video,room,()=>{},()=>{},enabled===true,false,true);
   }
   void start().catch(()=>{}); // A missing core must not stop game input.
   return ()=>{closed=true;stop?.();};

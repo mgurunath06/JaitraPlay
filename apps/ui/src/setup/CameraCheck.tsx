@@ -3,6 +3,7 @@ import { camera } from "../road/camera";
 import { Driver } from "../road/drive";
 import { speakMimo } from "../components/mimo";
 import { tuning, type Report, type Summary } from "../camera/tuning";
+import type { Mood } from "../camera/facePipeline";
 
 const prompts = [
   ["\u{1f44d}", "Show me thumbs up!"],
@@ -57,6 +58,7 @@ export function CameraCheck({ id }: { id: string }) {
   const [summary, setSummary] = useState<Summary>();
   const [error, message] = useState("");
   const [result, setResult] = useState<Report>();
+  const [emotion, setEmotion] = useState<Mood>();
   useEffect(() => {
     let live = true;
     void tuning("GET")
@@ -139,6 +141,11 @@ export function CameraCheck({ id }: { id: string }) {
         }
         if (t > firstTime) report.camera = Math.round((1000 * (count - firstFrame)) / (t - firstTime));
       },
+      undefined,
+      (faces) => {
+        const matches=faces.filter(f=>f.personId==="jaitra");
+        setEmotion(matches.length===1 ? matches[0].emotion : undefined);
+      },
     );
     const timeout = setTimeout(() => finish(false), 30000);
     function cleanup() {
@@ -174,6 +181,7 @@ export function CameraCheck({ id }: { id: string }) {
         onClick={() => {
           if (!running) window.dispatchEvent(new Event("jaitra:pause-camera"));
           message("");
+          setEmotion(undefined);
           run(!running);
         }}
       >
@@ -186,12 +194,14 @@ export function CameraCheck({ id }: { id: string }) {
             {prompts[step][0]} {hit && "\u2705"}
           </div>
           {step + 1}/5 {prompts[step][1]}
+          {emotion && <p>Jaitra looks {emotion.label==="neutral" ? "calm" : emotion.label}.</p>}
         </div>
       ) : (
         report && <Results r={report} />
       )}
       <details>
         <summary>Gesture tuning (last 7 days)</summary>
+        {running && emotion && <p>Expression estimate confidence {Math.round(emotion.confidence*100)}%</p>}
         <p>Numbers only. Median hold, wrist-to-palm length, confidence and visibility when available.</p>
         {summary?.events.map((e) => (
           <p key={e.game + e.gesture}>
