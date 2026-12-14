@@ -184,6 +184,17 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
         except ValueError:
             raise HTTPException(status_code=422, detail="INVALID_AUDIO") from None
 
+    @app.get("/api/v1/ai-model")
+    def ai_models() -> dict[str, object]:
+        return runtime.questions.local.settings()
+
+    @app.post("/api/v1/ai-model")
+    def choose_model(body: dict[str, str]) -> dict[str, object]:
+        try:
+            return runtime.questions.local.settings(body.get("model", ""))
+        except ValueError as exc:
+            raise HTTPException(400, str(exc)) from exc
+
     @app.get("/api/v1/learning")
     def learning() -> dict[str, object]:
         with closing(runtime.journal.connect()) as db:

@@ -13,10 +13,12 @@ from pathlib import Path
 from typing import Any
 
 from jaitra_core.api.models import GeneratedQuestion, QuestionRequest
+from jaitra_core.paths import data_root
 from jaitra_core.providers.variety import RNG, local_question_candidates
 
 DEFAULT_ENDPOINT = "http://127.0.0.1:11434"
-MODEL = "qwen3:1.7b"
+DEFAULT_MODEL = "qwen3:4b"
+MAX_BYTES = 3_000_000_000
 
 
 def select_example(activity: str, request: QuestionRequest) -> GeneratedQuestion:
@@ -42,7 +44,6 @@ def payload(example: GeneratedQuestion) -> dict[str, Any]:
         + json.dumps(seed, ensure_ascii=False)
     )
     return {
-        "model": MODEL,
         "prompt": instruction,
         "think": False,
         "stream": False,
@@ -91,8 +92,14 @@ class Ollama:
     def __init__(self, endpoint: str = DEFAULT_ENDPOINT) -> None:
         self.endpoint = endpoint
         self.paused = threading.Event()
+        self.settings_lock = threading.Lock()
         self.busy = threading.Lock()
         self.next_start = 0.0
+        self.setting = data_root() / "settings" / "ollama-model.txt"
+        self.preferred = DEFAULT_MODEL
+        with contextlib.suppress(OSError, UnicodeError):
+            self.preferred = self.setting.read_text("utf8").strip() or DEFAULT_MODEL
+        self.resident: str | None = None
 
     @staticmethod
     def executable() -> Path | None:
@@ -107,16 +114,44 @@ class Ollama:
         if self.executable():
             return True
         try:
-            return self._has_model()
+            return self._active_model() is not None
         except (OSError, ValueError, KeyError, TypeError):
             return False
 
-    def _has_model(self) -> bool:
-        return any(m["name"] == MODEL for m in self.api("tags")["models"])
+    def models(self) -> dict[str, int]:
+        return {m["name"]: int(m["size"]) for m in self.api("tags")["models"]}
 
-    def _ensure_model(self) -> None:
+    def resolve(self, models: dict[str, int]) -> str | None:
+        eligible = {name: size for name, size in models.items() if 0 < size <= MAX_BYTES}
+        for name in (self.preferred, DEFAULT_MODEL):
+            if name in eligible:
+                return name
+        candidates = (name for name in eligible if name.startswith("qwen3:"))
+        return min(candidates, key=eligible.__getitem__, default=None)
+
+    def settings(self, choice: str | None = None) -> dict[str, object]:
+        models = self.models()
+        if choice is not None:
+            if not 0 < models.get(choice, 0) <= MAX_BYTES:
+                raise ValueError("Choose an installed model up to 3 GB")
+            with self.settings_lock:
+                self.setting.parent.mkdir(parents=True, exist_ok=True)
+                temp = self.setting.with_suffix(".tmp")
+                temp.write_text(choice, "utf8")
+                temp.replace(self.setting)
+                self.preferred = choice
+            self._release_idle()
+        return {
+            "models": models, "active": self.resolve(models), "preferred": self.preferred,
+            "default": DEFAULT_MODEL, "maxBytes": MAX_BYTES,
+        }
+
+    def _active_model(self) -> str | None:
+        return self.resolve(self.models())
+
+    def _ensure_model(self) -> str:
         try:
-            available = self._has_model()
+            available = self._active_model()
         except OSError:
             exe = self.executable()
             if not exe or time.monotonic() < self.next_start or self.paused.is_set():
@@ -133,26 +168,37 @@ class Ollama:
                 if self.paused.wait(0.1):
                     raise RuntimeError("game active") from None
                 try:
-                    available = self._has_model()
+                    available = self._active_model()
                     break
                 except OSError:
                     continue
             else:
                 raise TimeoutError("Ollama startup") from None
         if not available:
-            raise RuntimeError(f"Missing model. Run ollama pull {MODEL}")
+            raise RuntimeError(f"Missing model. Run ollama pull {DEFAULT_MODEL}")
+        return available
 
     def _unload(self) -> None:
-        with contextlib.suppress(OSError, ValueError):
-            self.api("generate", {"model": MODEL, "keep_alive": 0, "stream": False})
+        if self.resident:
+            with contextlib.suppress(OSError, ValueError):
+                self.api("generate", {"model": self.resident, "keep_alive": 0, "stream": False})
+                self.resident = None
+
+    def _release_idle(self) -> None:
+        # Serialize eviction with generation without waiting on the game thread.
+        def release() -> None:
+            with self.busy:
+                self._unload()
+
+        if self.resident or self.busy.locked():
+            threading.Thread(target=release, daemon=True).start()
 
     def pause(self, active: bool) -> None:
         if not active:
             self.paused.clear()
         elif not self.paused.is_set():
             self.paused.set()
-            if not self.busy.locked():
-                self._unload()
+            self._release_idle()
 
     def api(self, path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         req = urllib.request.Request(
@@ -180,30 +226,33 @@ class Ollama:
         try:
             if self.paused.is_set():
                 raise RuntimeError("game active")
-            self._ensure_model()
+            model = self._ensure_model()
+            if model != self.resident:
+                self._unload()
             if self.paused.is_set():
                 raise RuntimeError("game active")
-            return str(self.api("generate", body)["response"])
+            self.resident = model
+            return str(self.api("generate", {**body, "model": model})["response"])
         finally:
             self.busy.release()
-            if self.paused.is_set():
-                self._unload()
 
     def health(self) -> dict[str, object]:
         vram = 0
+        model = self.resident or self.preferred
         if self.paused.is_set():
             status = "paused"
         elif self.busy.locked():
             status = "generating"
         else:
             try:
-                if self._has_model():
+                if active := self._active_model():
+                    model = active
                     models = self.api("ps")["models"]
-                    loaded = [m for m in models if m["name"] == MODEL]
+                    loaded = [m for m in models if m["name"] == model]
                     vram = sum(m["size_vram"] for m in loaded)
                     status = "loaded" if loaded else "ready"
                 else:
                     status = "missing-model"
             except (OSError, ValueError, KeyError, TypeError):
                 status = "unavailable" if self.executable() else "missing"
-        return {"status": status, "model": MODEL, "vramBytes": vram}
+        return {"status": status, "model": model, "vramBytes": vram}

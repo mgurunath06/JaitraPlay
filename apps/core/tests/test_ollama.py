@@ -23,9 +23,9 @@ def test_local_schema_and_answer_guard(tmp_path: Path, monkeypatch: pytest.Monke
 
     def api(path: str, body: dict[str, Any] | None = None) -> dict[str, Any]:
         if path == "tags":
-            return {"models": [{"name": ollama.MODEL}]}
+            return {"models": [{"name": ollama.DEFAULT_MODEL, "size": 123}]}
         if path == "ps":
-            return {"models": [{"name": ollama.MODEL, "size_vram": 123}]}
+            return {"models": [{"name": ollama.DEFAULT_MODEL, "size_vram": 123}]}
         assert path == "generate" and body
         assert body["format"]["required"] == ["prompt", "hint", "answer"]
         assert body["keep_alive"] == "10m"
@@ -110,7 +110,7 @@ def test_missing_model_and_pause(monkeypatch: pytest.MonkeyPatch) -> None:
     with pytest.raises(RuntimeError, match="game active"):
         local.complete({})
     local.pause(False)
-    assert requests == [("generate", {"model": ollama.MODEL, "keep_alive": 0, "stream": False})]
+    assert requests == []
 
 
 def test_start_only_if_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -119,9 +119,53 @@ def test_start_only_if_unreachable(monkeypatch: pytest.MonkeyPatch) -> None:
     start = Mock()
     monkeypatch.setattr(local, "executable", lambda: exe)
     monkeypatch.setattr(ollama.subprocess, "Popen", start)
-    monkeypatch.setattr(local, "_has_model", Mock(side_effect=[OSError(), True, True]))
+    monkeypatch.setattr(local, "_active_model", Mock(side_effect=[OSError(), "a", "a"]))
     local._ensure_model()
     local._ensure_model()
     start.assert_called_once()
     assert start.call_args.args[0] == [str(exe), "serve"]
     assert start.call_args.kwargs["env"]["OLLAMA_HOST"] == local.endpoint
+
+
+def test_model_settings_and_fallback(monkeypatch: pytest.MonkeyPatch) -> None:
+    local = ollama.Ollama()
+    models = {"other": 10, "qwen3:8b": 5_000_000_000}
+    assert local.resolve(models) is None
+    models.update({"qwen3:1.7b": 1300, "qwen3:small": 500})
+    assert local.resolve(models) == "qwen3:small"
+    models["qwen3:4b"] = 2500
+    assert local.resolve(models) == "qwen3:4b"
+    monkeypatch.setattr(local, "models", lambda: models)
+    with pytest.raises(ValueError):
+        local.settings("qwen3:8b")
+    assert local.settings("other")["active"] == "other"
+    restored = ollama.Ollama()
+    assert restored.resolve(models) == "other"
+    del models["other"]
+    assert restored.resolve(models) == "qwen3:4b"
+
+
+def test_unload_without_waiting(monkeypatch: pytest.MonkeyPatch) -> None:
+    import threading
+
+    local = ollama.Ollama()
+    started = threading.Event()
+    release = threading.Event()
+    monkeypatch.setattr(local, "models", lambda: {"qwen3:small": 500})
+
+    def api(path: str, body: dict[str, Any]) -> dict[str, Any]:
+        assert body["model"] == "qwen3:small"
+        if body.get("keep_alive") == 0:
+            started.set()
+            release.wait(3)
+        return {"response": "ok"}
+
+    monkeypatch.setattr(local, "api", api)
+    assert local.complete({}) == "ok"
+    try:
+        local.pause(True)
+        assert started.wait(1) and local.busy.locked()
+        with pytest.raises(RuntimeError, match="game active"):
+            local.complete({})
+    finally:
+        release.set()

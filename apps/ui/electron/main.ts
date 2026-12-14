@@ -205,6 +205,10 @@ function installIpcHandlers(): void {
     if (typeof id !== "string" || !/^[a-z_]{1,40}$/.test(id)) throw new Error("Invalid activity");
     return coreRequest("/api/v1/stickers/" + id, { method: "POST" });
   });
+  ipcMain.handle("jaitra:ai-model", (_, model?: string) =>
+    coreRequest("/api/v1/ai-model", model === undefined ? {} : {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ model }),
+    }));
   ipcMain.handle("jaitra:local-health", async () => {
     const health = await coreRequest("/api/v1/health") as { localProvider: unknown };
     return health.localProvider;

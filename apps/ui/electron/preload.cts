@@ -25,6 +25,7 @@ contextBridge.exposeInMainWorld("jaitra", {
   tuning: (method: string, item?: unknown) => ipcRenderer.invoke("jaitra:tuning", method, item),
   gallery: (action: string, value?: string) => ipcRenderer.invoke("jaitra:gallery", action, value),
   stickers: (id?: string) => ipcRenderer.invoke("jaitra:stickers", id),
+  aiModel: (model?: string) => ipcRenderer.invoke("jaitra:ai-model", model),
   localHealth: () => ipcRenderer.invoke("jaitra:local-health"),
   gameFocus: (active: boolean) => ipcRenderer.invoke("jaitra:game-focus", active),
   noteActivity: () => ipcRenderer.invoke("jaitra:activity"),

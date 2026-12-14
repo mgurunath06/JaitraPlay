@@ -360,7 +360,7 @@ class CoreRuntime:
             providers = self.provider_availability.candidates()
             if activity_id in LOCAL_ONLY_ACTIVITIES:
                 providers.clear()
-            if self.questions.local.installed:
+            if not self.questions.local.paused.is_set() and self.questions.local.installed:
                 providers.insert(0, "local")
             for provider in providers:
                 if self.questions.local.paused.is_set():

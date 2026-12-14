@@ -3,6 +3,7 @@ import { Gallery } from "../studio/Gallery";
 import { useEffect, useState, type KeyboardEvent } from "react";
 import { previewTone } from "../components/audio";
 import { localVoices, preferredVoice, quietMimo, speakMimo } from "../components/mimo";
+import { ModelPicker } from "./ModelPicker";
 import { CameraCheck } from "./CameraCheck";
 import { CameraPanel } from "../camera/CameraPanel";
 import { VoiceAnswer } from "../voice/VoiceAnswer";
@@ -29,7 +30,7 @@ export function SetupPanel({ onClose, onRemember }: { onRemember?: () => void; o
           ? await window.jaitra.localHealth()
           : (await (await fetch("/api/v1/health", { cache: "no-store" })).json()).localProvider;
         setLocal(info.status === "missing-model"
-          ? "Local questions need a model. Run in PowerShell: ollama pull qwen3:1.7b"
+          ? "Local questions need a model. Run in PowerShell: ollama pull qwen3:4b"
           : `${info.model} / ${info.status} / ${Math.round(info.vramBytes / 1048576)} MiB VRAM`);
       } catch { setLocal("Local questions unavailable"); }
     }
@@ -161,6 +162,7 @@ function Learning() {
     finally { setBusy(false); }
   }
   return <section className="weekly-focus"><h2>Learning</h2>
+    <ModelPicker />
     {stats && <p>{stats.fresh} fresh items today · {stats.rate}% repeat rate (practice excluded)</p>}
     <button type="button" disabled={busy || !stats} onClick={reset}>Reset what he has seen</button>
     <p role="status">{message}</p>

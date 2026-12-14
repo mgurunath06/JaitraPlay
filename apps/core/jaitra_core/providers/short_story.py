@@ -6,7 +6,7 @@ from typing import Literal
 
 from pydantic import BaseModel
 
-from jaitra_core.providers.ollama import MODEL, Ollama
+from jaitra_core.providers.ollama import Ollama
 from jaitra_core.providers.storybooks import BLOCKED_TOPIC_WORDS
 
 
@@ -29,12 +29,11 @@ def write_story(local: Ollama, choices: StoryChoices) -> list[str]:
     )
     raw = local.complete(
         {
-            "model": MODEL,
             "prompt": prompt,
             "think": False,
             "stream": False,
             "format": {"type": "array", "items": {"type": "string"}, "minItems": 6, "maxItems": 6},
-            "options": {"num_predict": 400},
+            "options": {"num_ctx": 2048, "num_predict": 400},
         }
     )
     pages = json.loads(raw)
