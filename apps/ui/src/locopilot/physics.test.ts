@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { climb } from './ghatFixture'
 import { expect, test } from 'vitest'
-import { guideways, yardRoutes, routes, track, type Config } from './data'
+import { allRoutes, configError, routeId, routesByEngine, guideways, yardRoutes, routes, track, type Config } from './data'
 import { Train, hz } from './physics'
 import { run, compare } from './whatif'
 
@@ -139,11 +139,28 @@ test('Bharat Maglev uses only the guideway and ignores wheel adhesion', () => {
     expect(train.cars.every(c => c.te > 0)).toBe(true)
   }
   const comparison = compare(config)
-  expect(comparison.results).toHaveLength(4)
+  expect(comparison.results).toHaveLength(3)
   expect(comparison.results.every(r => r.completed && !r.slipSeconds)).toBe(true)
   expect(comparison.results[0].topKmh).toBeCloseTo(500, 0)
-  const vb = comparison.results.find(r => r.config.engine === 'VB16')!
-  expect(vb.topKmh).toBeGreaterThan(155)
-  expect(vb.topKmh).toBeLessThanOrEqual(160)
+  expect(comparison.results.every(r => r.config.engine === 'L0')).toBe(true)
   expect(run({ ...config, route: guideways.cape }).completed).toBe(true)
+})
+
+test('pairings cover every route and respect gauge and wires', () => {
+  expect(new Set(Object.values(routesByEngine).flat())).toEqual(new Set(Object.keys(allRoutes)))
+  for (const engine of Object.keys(routesByEngine) as Config['engine'][]) {
+    const ids = routesByEngine[engine]
+    expect(new Set(ids).size).toBeGreaterThanOrEqual(2)
+    for (const id of ids) {
+      const route = allRoutes[id]
+      expect(routeId(structuredClone(route))).toBe(id)
+      expect(configError({ engine, route, coaches: [] })).toBeUndefined()
+    }
+  }
+})
+
+test.each(['delhi', 'bangalore'] as const)('auto completes %s at maglev speed', id => {
+  const trip = run({ engine: 'L0', route: guideways[id], coaches: [] })
+  expect(trip.completed).toBe(true)
+  expect(trip.topKmh).toBeGreaterThan(499)
 })

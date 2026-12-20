@@ -28,7 +28,7 @@ export function traffic(place: string, seconds: number) {
     trains.push({ kind: 'express', lane: -16, rear: -560, direction: 1 })
     trains.push({ kind: 'goods', lane: -22, rear: 3400, direction: -1 })
   }
-  const fast = place === 'Ahmedabad'
+  const fast = place === 'Ahmedabad' || place === 'Mumbai'
   trains.push({ kind: fast ? 'bullet' : 'express', lane: -6,
     rear: fast ? 12000 : 2100, direction: -1 })
   for(const t of trains) t.rear=trafficRear(t.kind,t.rear,seconds)

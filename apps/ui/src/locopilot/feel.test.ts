@@ -67,7 +67,7 @@ it('keeps What-if on the real engine and dry weather',()=>{
 
 it('finishes every route with boost, and heavy ghat trains still call helpers',()=>{
   for(const [place,route] of Object.entries(yardRoutes)) {
-    const engine=place==='hsr'?'E5':place==='desert'?'WDP4D':'WAP7'
+    const engine=route[0].standard?'E5':place==='desert'?'WDP4D':'WAP7'
     const run=new Run({engine,route,middle:6,coaches:engine==='E5'?[]:Array(24).fill('ac3')},feel.kidBoost)
     run.change({...initialInput,flag:true})
     for(let i=0;i<2400*hz&&!run.done;i++) run.step()

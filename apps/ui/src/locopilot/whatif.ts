@@ -1,4 +1,4 @@
-import { configError, ratings, engines, type Config } from './data'
+import { configError, routeId, routesByEngine, ratings, engines, type Config } from './data'
 import { Driver } from './driver'
 import { Train, hz } from './physics'
 import { newTrace, sample, type Trace } from './trace'
@@ -29,8 +29,10 @@ export type Comparison = { results: (Trip & {label:string,config:Config})[], les
 export function compare(config: Config, actual?: Trip, progress?:(value:Comparison)=>void):Comparison {
   const base = { label: 'original', config, ...(actual ?? run(config)) }
   const options: typeof base[] = []
+  const place = routeId(config.route)
   function add(label: string, change: Partial<Config>) {
     const variant = { ...config, ...change }
+    if (place && !routesByEngine[variant.engine].includes(place)) return
     if (!configError(variant)) {
       options.push({ label, config: variant, ...run(variant) })
       if(progress) progress(rank())
@@ -40,9 +42,6 @@ export function compare(config: Config, actual?: Trip, progress?:(value:Comparis
   if (config.engine === 'L0') {
     for (const middle of [5, 10, 14])
       if (middle !== (config.middle ?? 5)) add((middle + 2) + ' cars', { middle })
-    // Parallel conventional railway of equal length for the comparison only.
-    add('VB · parallel rails', { engine: 'VB16', middle: undefined,
-      route: config.route.map(s => ({ ...s, guideway: undefined, electrified: true, limit: 160 })) })
   } else if (config.engine === 'E5') {
     add(config.trial ? 'Service' : 'Trial', { trial: !config.trial })
     for (const middle of [2, 6, 10, 14])
@@ -63,7 +62,7 @@ export function compare(config: Config, actual?: Trip, progress?:(value:Comparis
   }
   const hill = config.route.some(s => s.summit)
   if (hill && config.banker !== 'paired') add('with banker', { banker: 'paired' })
-  if (hill && (base.neededBanker || config.banker === 'paired')) add('without banker', { banker: 'off' })
+  if (hill && config.engine !== 'Freight' && (base.neededBanker || config.banker === 'paired')) add('without banker', { banker: 'off' })
   if (config.engine !== 'Freight' && options.length < 3) add('-12', { coaches: [...cars.slice(0, -12), 'slr'] })
 
   return rank()

@@ -26,8 +26,12 @@ it('pairs the maglev with its guideways and switches back to rails', () => {
   }
   tap(/Rameswaram → Kanyakumari/)
   expect(train.children).toHaveLength(16)
-  tap(/Plains/)
+  expect(screen.queryByText('Plains')).toBeNull()
+  tap(/Mumbai → Delhi/)
+  expect(speakMimo).toHaveBeenLastCalledWith('Mumbai → Delhi!')
+  tap(/WAP-7$/)
   expect(screen.queryByRole('button', { name: '16 cars' })).toBeNull()
+  tap(/Bharat Maglev/)
   tap(/Kanyakumari → Rameswaram/)
   expect(train.children).toHaveLength(7)
 })
@@ -54,12 +58,12 @@ it('adds matching cars between two cabs and limits bullet sets to 16', () => {
   expect(screen.queryByLabelText('SLR')).toBeNull()
   expect(screen.queryByText('Pantry')).toBeNull()
   tap(/Bullet train/)
-  expect(screen.getByRole('button', { name: /HSR/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.getByRole('button', { name: /Mumbai–Ahmedabad HSR/ })).toHaveAttribute('aria-pressed', 'true')
   const add = screen.getByRole('button', { name: /Bullet train car/ })
   for (let i = 0; i < 15; i++) fireEvent.click(add)
   expect(train.children).toHaveLength(16)
   tap(/Trial run/)
-  tap(/Plains/)
+  tap(/WAP-7$/)
   expect(screen.queryByText(/Trial run/)).toBeNull()
 })
 
@@ -73,16 +77,16 @@ it('replaces the second engine and keeps the guard behind mixed freight', () => 
   expect(train.lastElementChild).toHaveAttribute('aria-label', 'SLR')
 })
 
-it('explains missing wires and keeps diesel on desert until undo', () => {
+it('restores steam to its first permitted route and filters by engine', () => {
+  localStorage.setItem('locopilot.yard', JSON.stringify({ engine: 'Steam', place: 'desert', cars: ['chair'] }))
   yard()
+  expect(screen.getByRole('button', { name: /Kasara/ })).toHaveAttribute('aria-pressed', 'true')
+  expect(screen.queryByText('Desert')).toBeNull()
+  tap(/WDP-4D/)
   tap(/Desert/)
-  for (const name of [/WAP-7(?!HS)/, /Vande Bharat/]) {
-    tap(name)
-    expect(speakMimo).toHaveBeenLastCalledWith(expect.stringContaining('overhead wires'))
-    expect(screen.getByRole('button', { name: /WDP-4D/ })).toHaveAttribute('aria-pressed', 'true')
-  }
-  tap(/Undo/)
-  expect(screen.getByRole('button', { name: /WAP-7$/ })).toHaveAttribute('aria-pressed', 'true')
+  tap(/Vande Bharat/)
+  expect(screen.queryByText('Desert')).toBeNull()
+  expect(screen.getByRole('button', { name: /Plains/ })).toHaveAttribute('aria-pressed', 'true')
 })
 
 it('cycles the two picture buttons and Mimo names the choice', () => {

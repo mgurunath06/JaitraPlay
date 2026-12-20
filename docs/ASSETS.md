@@ -174,3 +174,6 @@ from the [International Union of Geological Sciences](https://iugs-geoheritage.o
 Changes: the Freesound preview MP3 was mixed to mono at 32 kHz, cut to 3.2 s starting at 1.6 s, crossfaded
 over 0.4 s so that it loops, and normalised. The licence was checked on the Freesound page on 20 Dec 2026.
 A synthesized two-tone horn in `sound.ts` plays only until the recording has decoded.
+
+### ROUTE-01 maglev corridors
+Mumbai–Delhi and Chennai–Bangalore reuse the LP-21 guideway and stations. Terrain, skylines, Gateway of India and India Gate silhouettes are original procedural geometry in locopilot/scene.ts. No external assets.

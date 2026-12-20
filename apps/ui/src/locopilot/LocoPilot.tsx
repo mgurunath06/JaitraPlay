@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
-import { configError, engines, modular, yardRoutes, guideways, type Loco, type Config } from './data'
+import { configError, engines, modular, allRoutes as routes, preferredRoute, routesByEngine, type Loco, type Config } from './data'
 import { Train } from './physics'
 import { tokenCount, Tokens, VehiclePicture } from './Cab'
 import Drive from './Drive'
@@ -17,8 +17,9 @@ const stock = {
   coal: ['🪨', 'BOXN coal'], tank: ['🛢️', 'Tank'], flat: ['📦', 'Container flat'], covered: ['🚃', 'Covered wagon'],
   general: ['👪', 'General'], pantry: ['🍲', 'Pantry'],
 }
-const routes = { ...yardRoutes, ...guideways }
 const places = {
+  delhi: ['🏙️', 'Mumbai → Delhi'], bangalore: ['⛰️', 'Chennai → Bangalore'],
+  hsrReturn: ['🚅', 'Ahmedabad–Mumbai HSR'],
   pamban: ['🌉', 'Chennai → Rameswaram'], cape: ['🌅', 'Rameswaram → Kanyakumari'],
   island: ['🛕', 'Kanyakumari → Rameswaram'], chennai: ['🌴', 'Rameswaram → Chennai'],
   plains: ['🌾', 'Plains'], kasara: ['⛰️', 'Kasara Ghat'],
@@ -58,7 +59,8 @@ function restore(): Build {
       b.middle = Number(b.engine.slice(2)) - 2
       b.engine = 'VB'
     }
-    if (b && keys(shed).includes(b.engine) && keys(places).includes(b.place)
+    if (b && keys(shed).includes(b.engine)) b.place = preferredRoute(b.engine, b.place)
+    if (b && keys(shed).includes(b.engine)
       && Array.isArray(b.cars) && (b.engine === 'Freight'
         ? [10,20,40].includes(b.cars.length) && b.cars.every((c: Kind) => c === 'coal')
         : b.cars.length <= 24)
@@ -124,7 +126,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
   const unit = modular(engine)
   const middle = build.middle ?? (engine === 'L0' ? 5 : 0)
   const train = new Train({ engine, middle, trial: build.trial, second: build.second,
-    coaches: unit ? [] : [...cars, 'slr'], banker: build.banker, route: routes[place] })
+    coaches: unit ? [] : [...cars, 'slr'], banker: engine === 'Freight' && place === 'kasara' ? 'paired' : build.banker, route: routes[place] })
   const count = train.engine.cars || 2 + cars.length + Number(!!build.second)
 
   function say(message: string) {
@@ -174,7 +176,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
       <div className="lp-options">
         {keys(shed).map(id => {
           const [icon, name, fact] = shed[id]
-          const nextPlace = id === 'L0' ? (engine === id ? place : 'pamban') : id === 'E5' ? 'hsr' : place === 'hsr' || engine === 'L0' ? 'speed' : place
+          const nextPlace = preferredRoute(id, place)
           const reason = configError({ engine: id, coaches: [], route: routes[nextPlace] })
           return <button key={id} aria-pressed={id === engine} aria-disabled={!!reason}
             onClick={() => {
@@ -189,16 +191,12 @@ export default function LocoPilot({ home }: { home: () => void }) {
       </div>
     </div>
     <div className="lp-options">
-      {keys(places).map(id => {
+      {routesByEngine[engine].map(id => {
         const [icon, name] = places[id]
-        const diesel = id === 'desert' && engine !== 'WDP4D' && engine !== 'Steam'
-        const next = id in guideways ? 'L0' : id === 'hsr' ? 'E5' : diesel ? 'WDP4D' : engine === 'L0' || engine === 'E5' ? 'VB' : engine
         return <button key={id} className={'lp-card ' + id} aria-pressed={place === id}
-          onClick={() => change({ ...build, place: id, engine: next,
-            second: id === 'desert' || modular(next) ? undefined : build.second,
-            banker: id === 'desert' || modular(next) ? undefined : build.banker,
-            middle: next === engine ? middle : next === 'L0' ? 5 : 0, trial: next === engine && build.trial },
-            name + (next === 'L0' ? '! Our dream maglev floats over Pamban on a special track!' : diesel ? '! No wires here. Let’s take the WDP-4D diesel!' : '!'))}>
+          onClick={() => change({ ...build, place: id,
+            second: id === 'desert' ? undefined : build.second,
+            banker: id === 'desert' ? undefined : build.banker }, name + '!')}>
           {icon} <b>{name}</b></button>
       })}
       <button className="lp-sky" aria-label={'Sky: ' + times[sky.time][1]} onClick={() => {

@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { afterEach, expect, it, vi } from 'vitest'
 import Drive from './Drive'
-import { yardRoutes, type Config } from './data'
+import { guideways, yardRoutes, type Config } from './data'
 import { Run, type Input } from './run'
 import { Train } from './physics'
 import type { buildScene } from './scene'
@@ -34,7 +34,7 @@ afterEach(()=>{
   vi.unstubAllGlobals()
 })
 
-it.each(Object.entries(yardRoutes))('renders %s and accepts driving input within the headless budget',async (place,route)=>{
+it.each(Object.entries({ ...yardRoutes, delhi: guideways.delhi, bangalore: guideways.bangalore }))('renders %s and accepts driving input within the headless budget',async (place,route)=>{
   const inputs:Input[]=[]
   class PhysicsWorker {
     onmessage?: (event:MessageEvent)=>void
@@ -51,8 +51,8 @@ it.each(Object.entries(yardRoutes))('renders %s and accepts driving input within
   vi.stubGlobal('ResizeObserver',class {observe(){} disconnect(){}})
   vi.stubGlobal('fetch',vi.fn(()=>new Promise(()=>{})))
   vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({fillRect(){},fillText(){}} as unknown as ReturnType<HTMLCanvasElement['getContext']>)
-  const engine=place==='hsr'?'E5':place==='desert'?'WDP4D':'WAP7'
-  const train=new Train({engine,route,coaches:engine==='E5'?[]:['chair','slr']})
+  const engine=route[0].guideway?'L0':route[0].standard?'E5':place==='desert'?'WDP4D':'WAP7'
+  const train=new Train({engine,route,coaches:engine==='E5'||engine==='L0'?[]:['chair','slr']})
   const budget=process.env.CI?3000:1500
   let finishWarm!:()=>void
   warm.mockReturnValue(new Promise<void>(resolve=>{finishWarm=resolve}))

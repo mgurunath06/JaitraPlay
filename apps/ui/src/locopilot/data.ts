@@ -29,6 +29,7 @@ export const tare = { chair: 39.5, ac3: 45.6, sleeper: 41, general: 40.7, pantry
 export type Coach = keyof typeof tare
 export type Segment = {
   guideway?: string // departure city
+  region?: string
   standard?: boolean
   length: number
   grade: number // signed rise/run
@@ -86,6 +87,7 @@ export type Loco = 'WAP7' | 'WAP7HS' | 'WDP4D' | 'WAG9'
 export const yardRoutes = {
   ...routes,
   speed: [track(14000, 200, { station: 'Speed track' })],
+  hsrReturn: [track(30000, 350, { standard: true, station: 'Mumbai' })],
   hsr: [track(30000, 350, { standard: true, station: 'Ahmedabad' })],
 }
 
@@ -96,11 +98,48 @@ function coast(from: string, station: string, reverse: boolean) {
     guideway: from, electrified: false, bridge: i === 1, station: i === 2 ? station : undefined,
   }))
 }
+function leg(guideway: string, region: string, length: number, grade = 0, station?: string) {
+  return track(length, 500, { guideway, region, grade, station, electrified: false })
+}
 export const guideways = {
+  delhi: [
+    leg('Mumbai', 'Mumbai coast', 12000),
+    leg('Mumbai', 'Gujarat plains', 32000),
+    leg('Mumbai', 'Aravalli hills', 16000, .012),
+    leg('Mumbai', 'Delhi skyline', 32000, 0, 'Delhi'),
+  ],
+  bangalore: [
+    leg('Chennai', 'Eastern Ghats', 20000, .018),
+    leg('Chennai', 'Bangalore plateau', 32000, 0, 'Bangalore'),
+  ],
   pamban: coast('Chennai', 'Rameswaram', false),
   cape: coast('Rameswaram', 'Kanyakumari', true),
   island: coast('Kanyakumari', 'Rameswaram', false),
   chennai: coast('Rameswaram', 'Chennai', true),
+}
+
+export const allRoutes = { ...yardRoutes, ...guideways }
+export type RouteId = keyof typeof allRoutes
+const hills: RouteId[] = ['kasara', 'konkan']
+const wired: RouteId[] = ['plains', 'speed', ...hills]
+export const routesByEngine: Record<Config['engine'], RouteId[]> = {
+  Steam: hills, Freight: hills,
+  WAP7: wired, WAP7HS: wired, WAG9: wired, WDP4D: [...wired, 'desert'],
+  VB: wired, VBS: wired, VB8: wired, VB16: wired, VB20: wired,
+  E5: ['hsr', 'hsrReturn'],
+  L0: ['pamban', 'cape', 'island', 'chennai', 'delhi', 'bangalore'],
+}
+
+export function preferredRoute(engine: Config['engine'], place: RouteId) {
+  const allowed = routesByEngine[engine]
+  return allowed.includes(place) ? place : allowed[0]
+}
+
+// The comparison worker receives cloned segments. Match both ends of guideways.
+export function routeId(route: Segment[]) {
+  return (Object.keys(allRoutes) as RouteId[]).find(id =>
+    allRoutes[id][0].guideway === route[0].guideway &&
+    allRoutes[id].at(-1)?.station === route.at(-1)?.station)
 }
 
 export function modular(id: Config['engine']) {

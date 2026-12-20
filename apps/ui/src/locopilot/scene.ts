@@ -216,17 +216,33 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       const cape=town==='Kanyakumari'
       const left=-6*Math.max(1,replayTracks-1)
       const stone=0xc2ccd0, orange=0xff922e, teal=0x368797
-      put(teal,mid,0,-12,1800,1,200)
-      if(!crossing) {
+      const {region,grade}=at(mid).s
+      const inland=region && region!=='Mumbai coast'
+      if(inland) {
+        put(grade?0x818048:0x93aa53,mid,0,-10,1800,2,204)
+        for(const side of [-1,1]) {
+          const n=Math.sin(base*.013+side)
+          if(grade) {
+            const h=70+35*n
+            for(let j=0;j<5;j++)
+              put(region==='Eastern Ghats'?0x537441:0x95734c,mid,side*220,-10+h*(j+.5)/5,300-j*55,h/5,310-j*50,0,true)
+          } else if(region==='Delhi skyline'||town==='Bangalore') {
+            for(let j=0;j<4;j++) {
+              const h=42+27*Math.sin(j+base+side)
+              put(stone,base+j*50,side*(110+35*n),-9+h/2,30,h,35)
+              put(steel,base+j*50,side*(110+35*n),h-9,31,2,36)
+            }
+          } else put(n>0?0xdcbc66:0x61893b,mid,side*102,-9,160,.3,195)
+        }
+      } else put(teal,mid,0,-12,1800,1,200)
+      if(!crossing&&!inland) {
         put(0xe9cd88,mid,-285,-11,600,2,200)
         put(0x789852,mid,-293,-10,600,2,200)
       }
-      // Continuous U-beams. The last comparison lane carries the conventional VB ghost.
+      // Continuous U-beams on every comparison lane.
       for(let lane=0;lane>=left;lane-=6) {
         put(stone,mid,lane,-.55,4.6,1,200)
-        if(replayTracks&&lane===left) {
-          for(const side of [-1,1]) put(steel,mid,lane+side*.88,.02,.1,.14,200)
-        } else for(const side of [-1,1]) {
+        for(const side of [-1,1]) {
           put(stone,mid,lane+side*2,.52,.35,1.16,200)
           put(steel,mid,lane+side*1.81,.68,.04,.32,200)
         }
@@ -253,7 +269,18 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         }
         put(stone,mid,left/2,26,9-left,1.6,2)
       }
-      if(base===train.ends[0]) board(base+20,'PAMBAN',3,3.3)
+      if(region && (base===0||train.ends.includes(base))) board(base+100,region,3,3.3)
+      // Gateway of India and India Gate, seen side-on from the elevated line.
+      if((origin==='Mumbai'&&base===600)||(place==='Delhi'&&base===platform-800)) {
+        const gateway=origin==='Mumbai'&&base===600
+        for(const side of [-1,1]) {
+          put(0xd7ab75,mid+side*10,42,3,11,24,10)
+          if(gateway) put(0xb9814b,mid+side*12,42,19,7,10,7,0,true)
+        }
+        put(0xd7ab75,mid,42,16,13,7,32)
+        put(0xb9814b,mid,42,21,14,3,gateway?34:22)
+      }
+      if(!region&&base===train.ends[0]) board(base+20,'PAMBAN',3,3.3)
       for(let x=base;x<base+200;x+=50) {
         const n=Math.sin(x*37)
         if(!crossing) {
@@ -269,7 +296,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
             for(let y=3;y<h;y+=4) put(steel,x,left-33.4,y-9,.3,1.6,26)
           }
         }
-        if(x===base||crossing) {
+        if(!inland&&(x===base||crossing)) {
           const boat=(crossing&&x%100===0?-1:1)*(60+28*n)
           put(orange,x,boat,-11,3,2,11,0,true)
           put(stone,x,boat,-9.7,2,1.6,4)

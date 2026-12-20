@@ -32,9 +32,9 @@ for(const auto of [true,false]) {
 
 for(const [name,route] of Object.entries(yardRoutes)) {
   test(name+' clears every block within the posted limit',()=>{
-    const engine=name==='hsr'?'E5':name==='speed'?'VBS':name==='desert'?'WDP4D':'WAP7'
-    const run=new Run({route,engine,coaches:name==='hsr'||name==='speed'?[]:['chair','slr']})
-    if(name==='hsr'||name==='speed') {
+    const engine=route[0].standard?'E5':name==='speed'?'VBS':name==='desert'?'WDP4D':'WAP7'
+    const run=new Run({route,engine,coaches:route[0].standard||name==='speed'?[]:['chair','slr']})
+    if(route[0].standard||name==='speed') {
       const world=buildScene(run.train)
       world.update(run.frame(),run.frame(),0,run.input,0,0)
     }

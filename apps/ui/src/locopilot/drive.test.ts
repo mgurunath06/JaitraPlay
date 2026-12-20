@@ -1,6 +1,6 @@
 ﻿// @vitest-environment node
 import { expect, it, vi } from 'vitest'
-import { yardRoutes, routes } from './data'
+import { guideways, yardRoutes, routes } from './data'
 import { initialInput, Run } from './run'
 import { hz } from './physics'
 import { alignment, buildScene } from './scene'
@@ -73,10 +73,10 @@ it('batches repeated coaches and resets draw counts between cameras',async()=>{
   expect(scene.children.length).toBeGreaterThan(meshes.length)
 })
 
-for(const [place,route] of Object.entries(yardRoutes)) {
+for(const [place,route] of Object.entries({ ...yardRoutes, delhi: guideways.delhi, bangalore: guideways.bangalore })) {
   it('frames every camera and movie cut on '+place,()=>{
-    const engine=place==='hsr'?'E5':place==='desert'?'WDP4D':'WAP7'
-    const run=new Run({engine,route,middle:6,coaches:engine==='E5'?[]:['chair','slr']})
+    const engine=route[0].guideway?'L0':route[0].standard?'E5':place==='desert'?'WDP4D':'WAP7'
+    const run=new Run({engine,route,middle:engine==='L0'?5:6,coaches:engine==='E5'||engine==='L0'?[]:['chair','slr']})
     const frame=run.frame()
     frame.x=frame.x.map(x=>x+1200)
     const {camera,update,at}=buildScene(run.train)
