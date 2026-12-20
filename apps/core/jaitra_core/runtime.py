@@ -239,14 +239,20 @@ class CoreRuntime:
             self.state_machine.mark_ready()
             self.health.core = ComponentHealth(state=HealthState.HEALTHY)
             log_event(logger, logging.INFO, "CORE_READY", "runtime")
-        except Exception:
+        except Exception as exc:
             self.health.core = ComponentHealth(
                 state=HealthState.FATAL, reason_code="BOOTSTRAP_FAILED"
             )
             self.state_machine.mark_fatal()
             log_event(
-                logger, logging.ERROR, "CORE_FATAL", "runtime", reason_code="BOOTSTRAP_FAILED"
+                logger,
+                logging.ERROR,
+                "CORE_FATAL",
+                "runtime",
+                reason_code="BOOTSTRAP_FAILED",
+                payload={"error": f"{type(exc).__name__}: {exc}"},
             )
+            logger.exception("Core bootstrap failed")
 
     def start_background_services(self) -> None:
         if self.health.ready:

@@ -4,7 +4,7 @@ import { Train, hz } from './physics'
 import { newTrace, sample, type Trace } from './trace'
 
 export type Trip = { seconds: number, topKmh: number, neededBanker: boolean,
-  completed: boolean, slipSeconds: number, kWh: number, trace: Trace }
+  completed: boolean, slipSeconds: number, kWh: number, boosted?: boolean, trace: Trace }
 
 export function run(config: Config): Trip {
   const train = new Train(config)

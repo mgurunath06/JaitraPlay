@@ -1,13 +1,15 @@
 import { Run, type Input } from './run'
 import { hz } from './physics'
 import type { Config } from './data'
+import { feel } from './feel'
+import type { Plan } from './weather'
 
 import { newTrace, sample } from './trace'
 let run: Run
 let last = 0, pending = 0
-self.onmessage = ({ data }: MessageEvent<{ config?: Config, input: Input }>) => {
+self.onmessage = ({ data }: MessageEvent<{ config?: Config, plan?: Plan, input: Input }>) => {
   if (data.config) {
-    run = new Run(data.config)
+    run = new Run(data.config, feel.kidBoost, data.plan)
     const trace = newTrace(data.config.banker === 'paired')
     last = performance.now()
     const timer = setInterval(() => {

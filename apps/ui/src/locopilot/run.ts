@@ -1,7 +1,8 @@
-﻿import { authority } from './corridor'
+﻿import { authority, headStart } from './corridor'
 import type { Config } from './data'
 import { Driver } from './driver'
 import { Train, hz } from './physics'
+import { weatherAt, type Plan } from './weather'
 
 export const initialInput = { flag: false, auto: true, stop: false, notch: 0, brake: 0,
   sand: false, light: true, horn: 0, camera: 0 }
@@ -15,7 +16,11 @@ export class Run {
   peak = 0
   slipping = 0
   done = false
-  constructor(readonly config: Config) { this.train = new Train(config) }
+  private mood = { cloud: 0, rain: 0, fog: 0 }
+  constructor(readonly config: Config, boost = 1, readonly plan?: Plan) {
+    this.train = new Train(config)
+    this.train.boost = boost
+  }
   change(input: Input) {
     this.input = input
     this.inputs.push({ tick: this.train.ticks, input })
@@ -24,6 +29,7 @@ export class Run {
     const { train: t, input: u } = this
     if (!u.flag || this.done) return
     const lead = t.cars[0]
+    if (this.plan && t.ticks % 12 === 0) t.rain = weatherAt(this.plan, t.ticks / hz, this.mood).rain
     const distance = t.length - lead.x
     const controls = u.auto ? this.driver.update(t) : { ...u }
     if (!u.auto) {
@@ -57,7 +63,7 @@ export class Run {
       x[i]=t.cars[i].x
       forces[i]=t.cars[i].coupler
     }
-    return { aspect, warning, seconds: metrics.seconds, x, forces,
+    return { headStart: headStart(t), aspect, warning, seconds: metrics.seconds, x, forces,
       speed: lead.v * 3.6, segment: lead.segment, slip: t.slip, notch: t.notch,
       pull: t.cars.reduce((n,c) => n + Math.min(c.te,c.power / Math.max(.01,c.v)) * t.notch / 8, 0),
       weight: t.cars.reduce((n,c) => n + c.mass,0), events: this.events.splice(0),

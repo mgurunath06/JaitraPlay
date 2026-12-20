@@ -44,6 +44,25 @@
 .lp-cab-face { display:block; width:100%; height:100%; will-change:transform }
 .lp-cab-part { position:absolute; display:block; will-change:transform }
 .lp-windshield { position:absolute; inset:0; clip-path:polygon(0 0,100% 0,100% 67%,85.625% 61%,14.375% 61%,0 67%) }
-.lp-cab button { pointer-events:auto; position:absolute; left:4%; top:73%; background:#ffb127; border-radius:50% }
+.lp-cab-night { position:absolute; inset:0; transition:opacity 4s linear; will-change:opacity;
+  background:radial-gradient(circle at 17.5% 75%,#ffcf8a38 0 9%,transparent 15%),
+    radial-gradient(circle at 34% 79%,#ffcf8a30 0 8%,transparent 14%),linear-gradient(#020711b8,#020711a0);
+  clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,12.5% 10.2%,70% 10.2%,72.5% 64.9%,9.56% 64.9%,12.5% 10.2%,
+    0 0,72.8% 10.2%,93.75% 10.2%,98.75% 64.9%,75.3% 64.9%,72.8% 10.2%,0 0,0 10.6%,9.44% 10.6%,6.44% 64.9%,0 64.9%,0 10.6%,0 0) }
+.lp-drive > footer,.lp-drive > .lp-dashboard { margin-right:9.6em }
+.lp.lp-drive .lp-horn { position:absolute; z-index:2; right:2vw; bottom:2vh; width:8.2em; height:8.2em; min-height:0; padding:0;
+  border-radius:50%; background:#ffb127; border:.35em solid #fff3cf; touch-action:none; will-change:transform }
+.lp-horn span { font-size:3.6em; line-height:1; display:block }
+.lp-horn kbd { font:inherit; font-size:.9em }
+.lp-horn i { position:absolute; inset:-.35em; border-radius:50%; border:.3em solid #ffdf7a; opacity:0; pointer-events:none; will-change:transform,opacity }
+.lp-horn[data-sounding=true] { transform:scale(.94) }
+.lp-horn[data-sounding=true] i { animation:lp-wave-out .9s linear infinite }
+.lp-horn[data-sounding=true] i:nth-child(2) { animation-delay:.3s }
+.lp-horn[data-sounding=true] i:nth-child(3) { animation-delay:.6s }
+.lp-horn[data-near=true]:not([data-sounding=true]) i:first-child { animation:lp-near 1s ease-in-out infinite alternate }
+@keyframes lp-wave-out { from { transform:scale(1); opacity:.9 } to { transform:scale(1.55); opacity:0 } }
+@keyframes lp-near { from { transform:scale(1); opacity:.35 } to { transform:scale(1.16); opacity:1 } }
+.lp-cheer { animation:lp-cheer .9s ease-out }
+@keyframes lp-cheer { 25% { scale:1.35 } 50% { scale:1 } 72% { scale:1.16 } to { scale:1 } }
 .lp-wipe { animation:lp-sweep 1.3s ease-in-out infinite alternate }
 @keyframes lp-sweep { to { transform:rotate(95deg) } }

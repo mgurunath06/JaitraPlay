@@ -9,45 +9,71 @@ import { initialInput, Run, type Frame, type Input } from './run'
 import { buildScene } from './scene'
 import Replay from './Replay'
 import type { Trip } from './whatif'
+import { feel, effects, speedMark } from './feel'
+import { hornTargets, hornZone, type HornTarget } from './trackside'
+import { defaultSky, hourAt, isNight, makePlan, weatherAt, weatherName, type Plan, type SkyChoice, type Weather } from './weather'
+import { readSettings } from '../setup/settings'
 import './drive.css'
 
 const lines = {
   station:'Here is our station!', summit:'We made it to the top!', tunnel:'Into the tunnel!',
   coupled:'Two helpers are here!', detached:'Goodbye, helpers!', stalled:'This hill is steep!'
 }
+const weatherLines:Record<Weather,string>={
+  rain:'Rain! Careful, the rails are slippery.',fog:'Fog is here. Lights on, go gently!',
+  cloudy:'Clouds are coming.',clear:'The sky is clear again!',
+}
 import { Cab, Cameras, tokenCount, Tokens, VehiclePicture } from './Cab'
-function defaults() {
+// Headlights belong on in the dark, in fog and in rain.
+function needsLight(plan:Plan,seconds:number) {
+  const {rain,fog}=weatherAt(plan,seconds)
+  return isNight(hourAt(plan,seconds))||rain>.4||fog>.4
+}
+function defaults(plan:Plan) {
   let runs=0
   try { runs=Number(localStorage.getItem('locopilot.runs')) } catch { /* optional */ }
-  return {...initialInput,auto:runs<3,camera:1}
+  return {...initialInput,auto:runs<3,camera:1,light:needsLight(plan,0)}
 }
 
 type TakeFiles=()=>ReturnType<typeof sceneryFiles>|undefined
 
-function dashboard(train:Train,frame:Frame) {
+function dashboard(train:Train,frame:Frame,plan:Plan,targets:HornTarget[],streaks=true) {
   const segment=train.route[frame.segment]
   return {
     speed:Math.round(frame.speed), distance:Math.max(0,Math.round(train.length-frame.x[0])),
-    grade:segment.grade, limit:segment.limit, wet:!!segment.wet, tunnel:!!segment.tunnel,
+    grade:segment.grade, limit:segment.limit, wet:!segment.tunnel&&weatherAt(plan,frame.seconds).rain>.25,
+    night:isNight(hourAt(plan,frame.seconds)), whistle:!!hornZone(targets,frame.x[0]), streaks, tunnel:!!segment.tunnel,
     pull:tokenCount(frame.pull), load:tokenCount(frame.weight*(.014+9.81*Math.max(segment.grade,0))),
     aspect:frame.aspect, slip:frame.slip, notch:frame.notch, warning:frame.warning,
   }
 }
 
-export default function Drive({train,exit,choose,takeFiles}:{
-  train:Train,exit:()=>void,choose:(config:Train['config'])=>void,takeFiles?:TakeFiles
+export default function Drive({train,exit,choose,takeFiles,sky=defaultSky}:{
+  train:Train,exit:()=>void,choose:(config:Train['config'])=>void,takeFiles?:TakeFiles,sky?:SkyChoice
 }) {
   const [trip,arrive]=useState<Trip>()
   if(trip) return <Replay config={train.config} actual={trip} exit={exit} choose={choose}/>
-  return <Journey train={train} exit={exit} arrive={arrive} takeFiles={takeFiles}/>
+  return <Journey train={train} exit={exit} arrive={arrive} takeFiles={takeFiles} sky={sky}/>
 }
 
-function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive:(trip:Trip)=>void,takeFiles?:TakeFiles}) {
+function Journey({train,exit,arrive,takeFiles,sky}:{
+  train:Train,exit:()=>void,arrive:(trip:Trip)=>void,takeFiles?:TakeFiles,sky:SkyChoice
+}) {
   const canvas=useRef<HTMLCanvasElement>(null)
   const worker=useRef<Worker|null>(null)
-  const [u,set]=useState(defaults)
+  const [plan]=useState(()=>makePlan(sky,
+    {coast:train.route.some(s=>s.wet),ghat:train.route.some(s=>s.summit)}))
+  const targets=useMemo(()=>hornTargets(train),[train])
+  const audio=useRef<ReturnType<typeof runningSound>>(undefined)
+  const position=useRef(0)
+  const praised=useRef<HornTarget>(undefined)
+  const blast=useRef(0)
+  const quiet=useRef(0)
+  const [sounding,sound]=useState(false)
+  const [cheer,pulse]=useState(0)
+  const [u,set]=useState(()=>defaults(plan))
   const current=useRef(u)
-  const [hud,show]=useState(()=>dashboard(train,new Run(train.config).frame()))
+  const [hud,show]=useState(()=>dashboard(train,new Run(train.config).frame(),plan,targets))
   const [notice,report]=useState('')
   const [progress,setProgress]=useState(0)
   const change=useCallback((delta:Partial<Input>)=>{
@@ -55,12 +81,29 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
     current.current=input
     set(input)
     worker.current?.postMessage({input})
-    if(delta.horn) cue('horn')
     if(delta.flag) cue('guard')
     if(delta.flag) speakMimo('Green flag! Let’s go!')
   },[])
   const camera=useCallback((value:number)=>change({camera:value}),[change])
-  const horn=useCallback(()=>change({horn:current.current.horn+1}),[change])
+  const hornDown=useCallback((pressed:number)=>{
+    if(blast.current) return
+    audio.current?.hornOn(pressed)
+    blast.current=performance.now()
+    clearTimeout(quiet.current)
+    sound(true)
+    change({horn:current.current.horn+1})
+    const target=hornZone(targets,position.current)
+    if(target&&target!==praised.current) {
+      praised.current=target
+      speakMimo('Good honk!')
+    }
+  },[change,targets])
+  const hornUp=useCallback(()=>{
+    if(!blast.current) return
+    audio.current?.hornOff()
+    quiet.current=window.setTimeout(()=>sound(false),Math.max(0,450-performance.now()+blast.current))
+    blast.current=0
+  },[])
   useEffect(()=>{
     const el=canvas.current!
     if(!el.getContext('webgl2')) {
@@ -72,10 +115,14 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
     let graphics:ReturnType<typeof pipeline>|undefined
     let world:ReturnType<typeof buildScene>|undefined
     const quality=new Quality(2)
-    const audio=runningSound(train.config.engine,train.length)
+    const speaker=audio.current=runningSound(train.config.engine,train.length)
+    const calm=readSettings().reducedMotion?{...effects(),blur:false,streaks:false,shake:false,fov:false}:undefined
+    const ghat=train.route.some(s=>s.summit)
+    const cheered=new Set<number>()
+    let dim=needsLight(plan,0),night=isNight(hourAt(plan,0)),weather=weatherName(plan,0)
     const w=new Worker(new URL('./drive.worker.ts',import.meta.url),{type:'module'})
     let a=new Run(train.config).frame(), b=a, last=performance.now(), lastHud=0
-    let displayed=dashboard(train,a)
+    let displayed=dashboard(train,a,plan,targets)
     let clunk=0, lastWarning=-10
     let playing=false, painted=false, running=false, closed=false
     let animation=0, launchTimer=0
@@ -104,7 +151,30 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
         speakMimo(b.warning)
         lastWarning=b.seconds
       }
-      audio?.update(b,current.current.brake)
+      position.current=b.x[0]
+      const segment=train.route[b.segment]
+      speaker?.update(b,current.current.brake,{rain:segment.tunnel?0:weatherAt(plan,b.seconds).rain,
+        echo:!!segment.tunnel||ghat&&segment.grade>.02})
+      if(b.speed>.4&&a.speed<=.4) speaker?.ripple(train.cars.length)
+      const mark=speedMark(a.speed,b.speed)
+      if(mark&&!cheered.has(mark)) {
+        cheered.add(mark)
+        pulse(mark)
+        speakMimo(feel.cheers[mark])
+      }
+      const dark=isNight(hourAt(plan,b.seconds)),next=weatherName(plan,b.seconds),lit=needsLight(plan,b.seconds)
+      if(lit!==dim) {
+        dim=lit
+        change({light:lit})
+      }
+      if(dark!==night) {
+        night=dark
+        speakMimo(dark?'It is getting dark, lights on!':'Good morning, sun!')
+      }
+      if(next!==weather) {
+        weather=next
+        speakMimo(weatherLines[next])
+      }
       last=performance.now()
       for(const event of b.events) {
         speakMimo(lines[event])
@@ -112,7 +182,7 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
       }
       if(last-lastHud>=100) {
         lastHud=last
-        const next=dashboard(train,b)
+        const next=dashboard(train,b,plan,targets,(calm??quality.effects).streaks)
         if((Object.keys(next) as (keyof typeof next)[]).some(key=>next[key]!==displayed[key])) {
           displayed=next
           show(next)
@@ -121,7 +191,7 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
       if(b.record) {
         const m=b.record.metrics
         arrive({seconds:m.seconds,topKmh:m.peakKmh,neededBanker:m.stalled,completed:true,
-          kWh:m.energy-m.regen,slipSeconds:m.slipSeconds,trace:data.trace})
+          kWh:m.energy-m.regen,slipSeconds:m.slipSeconds,boosted:feel.kidBoost>1,trace:data.trace})
         try {
           localStorage.setItem('locopilot.lastRun',JSON.stringify(b.record))
           localStorage.setItem('locopilot.runs',String(Number(localStorage.getItem('locopilot.runs'))+1))
@@ -130,7 +200,7 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
     }
     function draw(time:number) {
       const level=quality.sample(time)
-      world!.update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,0,level)
+      world!.update(a,b,T.MathUtils.clamp((time-last)*.03,0,1),current.current,time/1000,0,level,false,calm??quality.effects)
       if(graphics!.draw(width,height,level,time)&&!painted) {
         painted=true
         performance.mark('locopilot:first-frame')
@@ -142,7 +212,7 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
     }
     async function launch() {
       try {
-        world=buildScene(train,0,true)
+        world=buildScene(train,0,true,plan)
         const startTime=performance.now()/1000
         world.showChunks(b.x[0],quality.level,2)
         world.showValley(world.camera.position)
@@ -159,13 +229,19 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
       }
     }
     worker.current=w
-    w.postMessage({config:train.config,input:current.current})
+    w.postMessage({config:train.config,plan,input:current.current})
     // Allow the loading card to paint without waiting on two compositor frames.
     launchTimer=window.setTimeout(()=>void launch(),32)
+    function keyUp(e:KeyboardEvent) { if(e.key.toLowerCase()==='h') hornUp() }
     function key(e:KeyboardEvent) {
+      if(e.key.toLowerCase()==='h'&&!e.ctrlKey&&!e.altKey&&!e.metaKey) {
+        e.preventDefault()
+        if(!e.repeat) hornDown(e.timeStamp)
+        return
+      }
       const v=current.current
       const actions:Record<string,Partial<Input>>={
-        g:{flag:true},h:{horn:v.horn+1},l:{light:!v.light},s:{sand:!v.sand},c:{camera:(v.camera+1)%8},
+        g:{flag:true},l:{light:!v.light},s:{sand:!v.sand},c:{camera:(v.camera+1)%8},
         a:{auto:!v.auto},arrowup:{auto:false,notch:Math.min(8,v.notch+1)},
         arrowdown:{auto:false,notch:Math.max(0,v.notch-1)},
         ' ':v.auto?{stop:true}:{brake:v.brake?0:1},
@@ -175,20 +251,27 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
       if(action&&!e.repeat) { e.preventDefault(); change(action) }
     }
     window.addEventListener('keydown',key)
+    window.addEventListener('keyup',keyUp)
+    window.addEventListener('blur',hornUp)
     return ()=>{
       window.removeEventListener('keydown',key)
+      window.removeEventListener('keyup',keyUp)
+      window.removeEventListener('blur',hornUp)
       closed=true
       clearTimeout(clunk)
+      clearTimeout(quiet.current)
+      blast.current=0
       clearTimeout(launchTimer)
       resize.disconnect()
       w.terminate()
       worker.current=null
       cancelAnimationFrame(animation)
-      audio?.close()
+      speaker?.close()
+      audio.current=undefined
       graphics?.dispose()
       if(!graphics) world?.showValley.dispose()
     }
-  },[train,arrive,takeFiles,change])
+  },[train,arrive,takeFiles,change,hornDown,hornUp,plan,targets])
   const consist=useMemo(()=>{
     const {engine,second,coaches}=train.config
     const vehicles=train.engine.cars?Array.from({length:train.engine.cars},()=>engine):
@@ -203,7 +286,7 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
       Sentinel-2 cloudless 2016 by EOX IT Services GmbH · Modified Copernicus Sentinel data · CC BY 4.0
       {train.route.at(-1)?.station==='Igatpuri' && ' · © OpenStreetMap contributors · ODbL'}
     </small>
-    <div className="lp-rush" aria-hidden="true" style={{opacity:Math.min(.32,Math.max(0,(hud.speed-110)/600))}}/>
+    <div className="lp-rush" aria-hidden="true" style={{opacity:hud.streaks?Math.min(.3,Math.max(0,(hud.speed-feel.streaksFrom)/260)):0}}/>
     {progress<2&&!notice&&<div className="lp-loading" role="status">
       <div className="lp-loading-platform" aria-hidden="true"><span>🚂</span></div>
       <span>{progress?'Starting the train…':'Preparing the route…'}</span>
@@ -216,9 +299,9 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
       <Cameras selected={u.camera>2?1:u.camera} change={camera}/>
     </header>
     <Cab visible={cab} speed={cab?hud.speed:0} notch={cab?(u.auto?hud.notch:u.notch):0} brake={cab?u.brake:0}
-      wet={cab&&hud.wet} horn={horn}/>
+      wet={cab&&hud.wet} night={hud.night||hud.tunnel} cheer={cheer}/>
     <div className="lp-dashboard">
-      <div className="lp-speed">{hud.speed}<small>km/h</small></div>
+      <div key={cheer} className={cheer?'lp-speed lp-cheer':'lp-speed'}>{hud.speed}<small>km/h</small></div>
       <div className="lp-hill" style={{transform:`rotate(${Math.atan(hud.grade*6)}rad)`}} aria-hidden="true">
         {consist}
       </div>
@@ -228,7 +311,6 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
     </div>
     <footer>
       <button aria-pressed={u.flag} onClick={()=>change({flag:true})}>🟩 Guard · G</button>
-      <button onClick={horn}>📣 Horn · H</button>
       {u.auto?<button aria-pressed={u.stop} onClick={()=>change({stop:true})}>🛑 Station stop · Space</button>:<>
         <label>⚡ {u.notch} · ↑↓<input type="range" min="0" max="8" value={u.notch} onChange={e=>change({notch:+e.target.value})}/></label>
         <label>🛑 {Math.round(u.brake*100)}% · B<input type="range" min="0" max="1" step=".05" value={u.brake} onChange={e=>change({brake:+e.target.value})}/></label>
@@ -236,5 +318,15 @@ function Journey({train,exit,arrive,takeFiles}:{train:Train,exit:()=>void,arrive
       </>}
       <button aria-pressed={u.light} onClick={()=>change({light:!u.light})}>🔦 · L</button>
     </footer>
+    <button className="lp-horn" aria-label="Horn" aria-keyshortcuts="H" data-sounding={sounding} data-near={hud.whistle}
+      onPointerDown={e=>{
+        if(e.button) return
+        hornDown(e.timeStamp)
+        e.currentTarget.setPointerCapture?.(e.pointerId)
+      }}
+      onPointerUp={hornUp} onPointerCancel={hornUp} onLostPointerCapture={hornUp} onContextMenu={e=>e.preventDefault()}
+      onClick={e=>{ if(!e.detail) { hornDown(e.timeStamp); hornUp() } }}>
+      <i/><i/><i/><span aria-hidden="true">📣</span><kbd>H</kbd>
+    </button>
   </section>
 }

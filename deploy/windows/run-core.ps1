@@ -43,6 +43,20 @@ try {
     if (!(Test-Path -LiteralPath $python -PathType Leaf)) {
         throw "Core environment missing at $python. Complete Core setup before starting JAITRA Play."
     }
+    # Keep the previous run's output: Start-Process truncates the redirect targets.
+    $stamp = Get-Date -Format 'yyyyMMdd-HHmmss'
+    foreach ($name in 'core.log', 'core.err.log') {
+        $current = Join-Path $log $name
+        if ((Test-Path -LiteralPath $current) -and (Get-Item -LiteralPath $current).Length -gt 0) {
+            $base = [IO.Path]::GetFileNameWithoutExtension($name)
+            try { Move-Item -LiteralPath $current -Destination (Join-Path $log "$base.$stamp.log") -ErrorAction Stop }
+            catch { Write-LauncherLog "Could not keep previous ${name}: $($_.Exception.Message)" }
+            Get-ChildItem -LiteralPath $log -Filter "$base.*.log" |
+                Where-Object { $_.Name -match "^$([regex]::Escape($base))\.\d{8}-\d{6}\.log$" } |
+                Sort-Object Name -Descending | Select-Object -Skip 10 |
+                Remove-Item -Force -ErrorAction SilentlyContinue
+        }
+    }
     $core = Start-Process -FilePath $python -ArgumentList '-m jaitra_core.main' -PassThru -WindowStyle Hidden `
         -RedirectStandardOutput "$log\core.log" -RedirectStandardError "$log\core.err.log"
     $null = $core.Handle  # Keep the native handle available for ExitCode.

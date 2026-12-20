@@ -9,6 +9,7 @@ import { Depot } from './Depot'
 import { cue } from './sound'
 import { CameraPanel } from '../camera/CameraPanel'
 import { readSettings } from '../setup/settings'
+import { defaultSky, type SkyChoice } from './weather'
 import './pilot.css'
 
 const stock = {
@@ -29,6 +30,15 @@ const shed = {
   VB: ['🚄', 'Vande Bharat', 'Motors along the train share the work, so we accelerate faster! 160 service · 180 design.'],
   VBS: ['🌙', 'VB Sleeper', 'Vande Bharat Sleeper can reach 200 on the speed track!'],
   E5: ['🚅', 'Bullet train', 'Standard gauge only! 320 service · 350 design.'],
+}
+const times = { day: ['🌞', 'Day'], night: ['🌙', 'Night'], changing: ['🌗', 'Changing'] }
+const weathers = { clear: ['☀️', 'Sun'], cloudy: ['☁️', 'Clouds'], rain: ['🌧️', 'Rain'], fog: ['🌫️', 'Fog'], surprise: ['🎲', 'Surprise'] }
+function savedSky(): SkyChoice {
+  try {
+    const s = JSON.parse(localStorage.getItem('locopilot.sky') ?? 'null')
+    if (s && Object.hasOwn(times, s.time) && Object.hasOwn(weathers, s.weather)) return s
+  } catch { /* Storage is optional. */ }
+  return defaultSky
 }
 type Kind = keyof typeof stock
 type Build = Pick<Config, 'second' | 'middle' | 'trial'> & { engine: keyof typeof shed, cars: Kind[], place: keyof typeof places, banker?: Config['banker'] }
@@ -70,6 +80,7 @@ function PilotSetup() {
 export default function LocoPilot({ home }: { home: () => void }) {
   const [build, set] = useState(restore)
   const [driving, drive] = useState<Train | null>(null)
+  const [sky, chooseSky] = useState(savedSky)
   const [history, remember] = useState<Build[]>([])
   const [wave, signal] = useState(0)
   const [turn, rotate] = useState(0)
@@ -101,6 +112,12 @@ export default function LocoPilot({ home }: { home: () => void }) {
     caption(message)
     speakMimo(message)
   }
+  function nextSky(delta: Partial<SkyChoice>, message: string) {
+    const next = { ...sky, ...delta }
+    chooseSky(next)
+    say(message)
+    try { localStorage.setItem('locopilot.sky', JSON.stringify(next)) } catch { /* Play offline. */ }
+  }
   function change(next: Build, message: string, undo = false) {
     remember(undo ? history.slice(0, -1) : [...history.slice(-99), build])
     set(next)
@@ -112,7 +129,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
     change({ ...build, cars: [...cars, kind] }, stock[kind][1] + '! ' + (count + 1) + ' vehicles.')
   }
 
-  if (driving) return <Drive train={driving} takeFiles={takeFiles} exit={() => drive(null)} choose={config => {
+  if (driving) return <Drive train={driving} sky={sky} takeFiles={takeFiles} exit={() => drive(null)} choose={config => {
     drive(null)
     const legacy = !modular(config.engine) && engines[config.engine].cars
     change({ engine: legacy ? 'VB' : config.engine as Build['engine'], place, banker: config.banker,
@@ -162,6 +179,14 @@ export default function LocoPilot({ home }: { home: () => void }) {
             name + (diesel ? '! No wires here. Let’s take the WDP-4D diesel!' : '!'))}>
           {icon} <b>{name}</b></button>
       })}
+      <button className="lp-sky" aria-label={'Sky: ' + times[sky.time][1]} onClick={() => {
+        const all = keys(times), time = all[(all.indexOf(sky.time) + 1) % all.length]
+        nextSky({ time }, times[time][1] + '!')
+      }}>{times[sky.time][0]}</button>
+      <button className="lp-sky" aria-label={'Weather: ' + weathers[sky.weather][1]} onClick={() => {
+        const all = keys(weathers), weather = all[(all.indexOf(sky.weather) + 1) % all.length]
+        nextSky({ weather }, weathers[weather][1] + '!')
+      }}>{weathers[sky.weather][0]}</button>
     </div>
     <div className="lp-yard" ref={yard}>
       <strong>{count}</strong>

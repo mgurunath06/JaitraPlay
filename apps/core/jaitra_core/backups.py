@@ -36,6 +36,16 @@ def hashes(folder: Path) -> dict[str, str]:
     }
 
 
+def _usable(snapshot: Path) -> bool:
+    # A snapshot written by another account (e.g. an elevated run) may be unreadable here.
+    # Skip it instead of failing every backup and the core bootstrap.
+    try:
+        return (snapshot / "manifest.json").is_file()
+    except OSError as exc:
+        logging.warning("Skipping unreadable backup %s: %s", snapshot.name, exc)
+        return False
+
+
 class Backups:
     def __init__(self, state: Path):
         self.state = state.resolve()
@@ -46,11 +56,7 @@ class Backups:
     def dates(self) -> list[str]:
         with self.lock:
             return sorted(
-                (
-                    p.name
-                    for p in self.root.glob("*")
-                    if STAMP.fullmatch(p.name) and (p / "manifest.json").is_file()
-                ),
+                (p.name for p in self.root.glob("*") if STAMP.fullmatch(p.name) and _usable(p)),
                 reverse=True,
             )
 

@@ -1,3 +1,4 @@
+import { feel } from './feel'
 import { hz, type Train } from './physics'
 
 export const block = 500
@@ -34,9 +35,13 @@ export function traffic(place: string, seconds: number) {
   return trains
 }
 
+export function headStart(train: Train) {
+  return train.boost > 1 ? feel.boostTrafficSeconds : 0
+}
+
 export function authority(train: Train) {
   const { x, segment } = train.cars[0]
-  const rear = train.route.at(-1)?.station === 'Plains' ? occupied(train.ticks / hz) : Infinity
+  const rear = train.route.at(-1)?.station === 'Plains' ? occupied(train.ticks / hz + headStart(train)) : Infinity
   const post = (Math.floor(x / block) + 1) * block
   const red = Math.floor(rear / block) * block
   const distance = red < train.length ? red - x : Infinity

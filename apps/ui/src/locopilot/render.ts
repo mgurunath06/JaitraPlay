@@ -8,6 +8,7 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js'
 import { SMAAPass } from 'three/examples/jsm/postprocessing/SMAAPass.js'
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js'
 import { OutputShader } from 'three/examples/jsm/shaders/OutputShader.js'
+import { effectOrder, effects, feel } from './feel'
 import type { buildScene } from './scene'
 
 export function disposeScene(scene:T.Scene) {
@@ -29,6 +30,10 @@ export class Quality {
   private previous=0
   private frames=0
   private slow=0
+  private clean=0
+  private patience=10
+  private dropped=0
+  effects=effects()
   constructor(public level=0) {}
   sample(time:number) {
     if(!this.frames) this.start=time
@@ -36,7 +41,16 @@ export class Quality {
     this.previous=time
     if(++this.frames===46) {
       const ms=(time-this.start)/45
-      if(ms>17.8||this.slow>=2) this.level=Math.min(2,this.level+1)
+      const late=ms>17.8||this.slow>=2
+      this.clean=late?0:this.clean+1
+      // At the lowest resolution, shed one effect per slow window and retry after a calm spell.
+      if(late&&this.level===2&&this.dropped<effectOrder.length) this.effects=effects(++this.dropped)
+      else if(this.clean>=this.patience&&this.dropped) {
+        this.effects=effects(--this.dropped)
+        this.patience=Math.min(80,this.patience*2)
+        this.clean=0
+      }
+      if(late) this.level=Math.min(2,this.level+1)
       else if(ms<13&&!this.slow) this.level=Math.max(0,this.level-1)
       this.frames=0
       this.slow=0
@@ -45,8 +59,55 @@ export class Quality {
   }
 }
 
+const heightFog=`
+#ifdef USE_FOG
+  vFogDepth=-mvPosition.z*clamp(exp(-.018*(vec4(mvPosition.xyz,0.)*viewMatrix).y),.3,1.5);
+#endif
+`
+
+// Smear only what lies flat beside the rails. The train and the far view stay sharp.
+const blurShader=`
+uniform sampler2D tDepth;
+uniform mat4 toWorld,toPrevious;
+uniform vec3 railPoint,railUp,railRight,eye;
+uniform float shutter;
+vec4 place(vec2 uv){
+  vec4 p=toWorld*vec4(vec3(uv,texture2D(tDepth,uv).r)*2.-1.,1.);
+  return vec4(p.xyz/p.w,1.);
+}
+float flatGround(vec3 p){
+  vec3 d=p-railPoint;
+  float height=dot(d,railUp);
+  return (1.-smoothstep(.3,.6,height))*smoothstep(-2.6,-1.6,height)*
+    (1.-smoothstep(9.,16.,abs(dot(d,railRight))))*(1.-smoothstep(32.,60.,distance(p,eye)));
+}
+vec4 groundBlur(){
+  vec4 sharp=texture2D(tDiffuse,vUv);
+  if(shutter<=0.) return sharp;
+  vec4 p=place(vUv);
+  float amount=flatGround(p.xyz);
+  if(amount<.02) return sharp;
+  vec4 before=toPrevious*p;
+  if(before.w<=0.) return sharp;
+  vec2 smear=(vUv-(before.xy/before.w*.5+.5))*shutter*amount;
+  smear*=min(1.,.045/max(length(smear),1.e-5));
+  vec4 sum=sharp;
+  float total=1.;
+  for(int i=0;i<6;i++){
+    vec2 uv=clamp(vUv+smear*((float(i)+.5)/6.-.5)*2.,0.,1.);
+    float w=step(.02,flatGround(place(uv).xyz));
+    sum+=texture2D(tDiffuse,uv)*w;
+    total+=w;
+  }
+  return sum/total;
+}
+`
+
 export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildScene>,files?:ReturnType<typeof sceneryFiles>) {
-  const {scene,camera,materials,coast}=world
+  const {scene,camera,materials,mood,ground}=world
+  // Height fog: thick in hollows, thin above. Only programs built while driving use it.
+  const plainFog=T.ShaderChunk.fog_vertex
+  T.ShaderChunk.fog_vertex=heightFog
   // Link status is polled during warm-up. Keep synchronous shader logs in development.
   renderer.debug.checkShaderErrors=import.meta.env.DEV
   renderer.toneMapping=T.ACESFilmicToneMapping
@@ -54,20 +115,20 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
   renderer.shadowMap.type=T.PCFSoftShadowMap
   renderer.shadowMap.autoUpdate=false
   const csm=new CSM({camera,parent:scene,cascades:2,maxFar:180,shadowMapSize:512,
-    lightDirection:new T.Vector3(-48,-75,32).normalize(),lightIntensity:coast?1.65:3.1})
+    lightDirection:new T.Vector3(-48,-75,32).normalize(),lightIntensity:mood.sun})
   for(const light of csm.lights) {
     light.color.setHex(0xffedcc)
     light.shadow.normalBias=.028
   }
   world.onPaint(material=>csm.setupMaterial(material))
-  for(const material of world.stock.materials) csm.setupMaterial(material)
+  for(const material of [...world.stock.materials,world.life.material]) csm.setupMaterial(material)
 
   const sky=new Sky()
   sky.scale.setScalar(3200)
   sky.material.uniforms.sunPosition.value.set(48,75,-32)
-  sky.material.uniforms.turbidity.value=coast?14:6
+  sky.material.uniforms.turbidity.value=6
   scene.add(sky)
-  scene.environmentIntensity=coast?.44:.64
+  scene.environmentIntensity=mood.env
 
   const composer=new EffectComposer(renderer)
   composer.addPass(new RenderPass(scene,camera))
@@ -76,13 +137,43 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
   ao.minDistance=.0001
   ao.maxDistance=.003
   composer.addPass(ao)
+  // Keep the sky overlay and light beam out of the normal and depth buffers.
+  const masks=ao as unknown as {_overrideVisibility:()=>void,_visibilityCache:T.Object3D[]}
+  const hideLines=masks._overrideVisibility.bind(ao)
+  masks._overrideVisibility=()=>{
+    hideLines()
+    for(const object of world.overlays) if(object.visible) {
+      object.visible=false
+      masks._visibilityCache.push(object)
+    }
+  }
   const smaa=new SMAAPass() as SMAAPass&{
     _materialEdges:T.ShaderMaterial,_materialWeights:T.ShaderMaterial,_materialBlend:T.ShaderMaterial
   }
   composer.addPass(smaa)
+  const blur={tDepth:{value:ao.normalRenderTarget.depthTexture},toWorld:{value:new T.Matrix4()},
+    toPrevious:{value:new T.Matrix4()},railPoint:{value:ground.point},railUp:{value:ground.up},
+    railRight:{value:ground.right},eye:{value:new T.Vector3()},shutter:{value:0}}
+  const viewProjection=new T.Matrix4(),lastViewProjection=new T.Matrix4(),lastEye=new T.Vector3()
+  let cut=-1,lastFov=camera.fov
+  function trackMotion(time:number) {
+    viewProjection.multiplyMatrices(camera.projectionMatrix,camera.matrixWorldInverse)
+    const step=lastEye.distanceTo(camera.position)
+    const steady=cut===ground.cut&&step<6&&time>0
+    blur.shutter.value=steady?.55*T.MathUtils.smoothstep(ground.kmh,feel.blurFrom,feel.blurFrom+50):0
+    blur.toWorld.value.copy(viewProjection).invert()
+    blur.toPrevious.value.copy(lastViewProjection)
+    blur.eye.value.copy(camera.position)
+    lastViewProjection.copy(viewProjection)
+    lastEye.copy(camera.position)
+    cut=ground.cut
+  }
   const output=new ShaderPass(new T.RawShaderMaterial({
     ...OutputShader,
-    uniforms:T.UniformsUtils.clone(OutputShader.uniforms),
+    uniforms:{...T.UniformsUtils.clone(OutputShader.uniforms),...blur},
+    fragmentShader:OutputShader.fragmentShader
+      .replace('void main() {',blurShader+'void main() {')
+      .replace('texture2D( tDiffuse, vUv )','groundBlur()'),
     defines:{SRGB_TRANSFER:'',ACES_FILMIC_TONE_MAPPING:''},
   }))
   composer.addPass(output)
@@ -153,8 +244,20 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
     }
     sky.position.copy(camera.position)
     camera.updateMatrixWorld()
+    trackMotion(time)
+    if(Math.abs(camera.fov-lastFov)>.5) {
+      lastFov=camera.fov
+      csm.updateFrustums()
+    }
+    for(const light of csm.lights) {
+      light.color.copy(mood.color)
+      light.intensity=mood.sun
+    }
+    scene.environmentIntensity=mood.env
+    scene.backgroundIntensity=mood.sky
     if(time-lastShadow>=49) {
       lastShadow=time
+      csm.lightDirection.copy(mood.direction)
       csm.update()
       renderer.shadowMap.needsUpdate=true
     }
@@ -201,7 +304,6 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
         environment=texture
         scene.background=texture
         scene.backgroundBlurriness=.001
-        scene.backgroundIntensity=coast?.48:.76
         sky.visible=false
         performance.mark('locopilot:environment-ready')
       })
@@ -232,6 +334,7 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
   }
 
   function release() {
+    if(T.ShaderChunk.fog_vertex===heightFog) T.ShaderChunk.fog_vertex=plainFog
     for(const pass of composer.passes) pass.dispose()
     ao.ssaoMaterial.dispose()
     ao.noiseTexture.dispose()

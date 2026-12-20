@@ -48,3 +48,5 @@
 .lp dialog { border:0; border-radius:24px; color:#173a51; padding:2em }
 .lp dialog button { margin-left:2em }
 .lp dialog input { width:1em; height:1em; font:inherit }
+
+.lp:not(.lp-drive) .lp-options .lp-sky { flex:0 0 auto; width:4.6em; font-size:1.25em; background:linear-gradient(#bfe8ff,#eaf8ff) }

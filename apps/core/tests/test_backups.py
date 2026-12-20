@@ -31,6 +31,25 @@ def test_rotation(tmp_path):
     assert (b.root / "archive" / "2020-01-01_1200").exists()
 
 
+def test_unreadable_backup_is_skipped(tmp_path, monkeypatch, caplog):
+    b = Backups(tmp_path / "state")
+    for name in ("2020-01-01_1200", "2020-01-02_1200"):
+        (b.root / name).mkdir(parents=True)
+        (b.root / name / "manifest.json").write_text("{}")
+    blocked = b.root / "2020-01-02_1200" / "manifest.json"
+    real_is_file = Path.is_file
+
+    def is_file(self: Path) -> bool:
+        if self == blocked:
+            raise PermissionError(5, "Access is denied")
+        return real_is_file(self)
+
+    monkeypatch.setattr(Path, "is_file", is_file)
+    assert b.dates() == ["2020-01-01_1200"]
+    assert "Skipping unreadable backup 2020-01-02_1200" in caplog.text
+    assert b.snapshot().exists()
+
+
 def test_live_restore_and_wal(config, repository_root, tmp_path):
     assert Path(os.environ["LOCALAPPDATA"]).is_relative_to(tmp_path)
     r = CoreRuntime(config, repository_root=repository_root)

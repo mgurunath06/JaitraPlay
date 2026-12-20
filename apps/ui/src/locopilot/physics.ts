@@ -1,3 +1,4 @@
+import { feel } from './feel'
 import { banker, configError, engines, ratings, tare, type Config, type Segment } from './data'
 
 export const hz = 120
@@ -23,6 +24,9 @@ export class Train {
   private readonly pipe: Float64Array
   private slow = 0
   private next = 0
+  // Play settings. What-if leaves them at the real engine on the route's own rails.
+  boost = 1
+  rain = 0
   ticks = 0
   notch = 0
   brake = 0
@@ -105,11 +109,12 @@ export class Train {
       c.slip = false
       if (c.te && this.notch) {
         const s = this.route[c.segment]
-        const grip = (s.wet ? 0.18 : 0.30) + (input.sand ? 0.05 : 0)
-        const cap = grip * c.mass * 9.81
+        const boost = s.grade > feel.boostMaxGrade ? 1 : this.boost
+        const grip = (s.wet ? 0.18 : s.tunnel ? 0.30 : 0.30 - 0.12 * this.rain) + (input.sand ? 0.05 : 0)
+        const cap = boost * grip * c.mass * 9.81
         // EMU passenger comfort ramp limits acceleration even with spare motor torque.
-        const demand = this.notch / 8 * Math.min(c.te, c.power / Math.max(v, 0.01))
-        let drive = this.engine.cars && i < this.engine.cars ? Math.min(demand, 1.14 * c.mass) : demand
+        const demand = boost * this.notch / 8 * Math.min(c.te, c.power / Math.max(v, 0.01))
+        let drive = this.engine.cars && i < this.engine.cars ? Math.min(demand, 1.14 * boost * c.mass) : demand
         if (drive > cap) {
           c.slip = this.slip = true
           drive = 0.8 * cap

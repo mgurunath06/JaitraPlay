@@ -30,10 +30,10 @@ export const Cameras=memo(function Cameras({selected,change}:{selected:number,ch
   </nav>
 })
 
-function CabPart({x,y,radius,angle,wipe,children}:{
-  x:number,y:number,radius:number,angle?:number,wipe?:boolean,children:ReactNode
+function CabPart({x,y,radius,angle,wipe,cheer,children}:{
+  x:number,y:number,radius:number,angle?:number,wipe?:boolean,cheer?:number,children:ReactNode
 }) {
-  return <svg className={wipe?'lp-cab-part lp-wipe':'lp-cab-part'} aria-hidden="true"
+  return <svg className={'lp-cab-part'+(wipe?' lp-wipe':'')+(cheer?' lp-cheer':'')} aria-hidden="true"
     viewBox={`${-radius} ${-radius} ${2*radius} ${2*radius}`} preserveAspectRatio="none" style={{
       left:`${(x-radius)/16}%`,top:`${(y-radius)/9}%`,width:`${radius/8}%`,height:`${2*radius/9}%`,
       transform:angle===undefined?undefined:`rotate(${angle}deg)`,
@@ -60,17 +60,18 @@ const CabFace=memo(function CabFace() {
     </svg>
 })
 
-export const Cab=memo(function Cab({speed,notch,brake,wet,horn,visible=true}:{
-  speed:number,notch:number,brake:number,wet:boolean,horn:()=>void,visible?:boolean
+export const Cab=memo(function Cab({speed,notch,brake,wet,night=false,cheer=0,visible=true}:{
+  speed:number,notch:number,brake:number,wet:boolean,night?:boolean,cheer?:number,visible?:boolean
 }) {
   return <div className="lp-cab" style={{visibility:visible?'visible':'hidden'}}>
     <CabFace/>
+    <div className="lp-cab-night" aria-hidden="true" style={{opacity:night?1:0}}/>
     <div className="lp-windshield" aria-hidden="true">
       {[440,930].map(x=><CabPart key={x} x={x} y={590} radius={212} wipe={wet}>
         <path d="M0 0L-104 -110M-206 -171L-10 -56" stroke="#17232c" strokeWidth="9"/>
       </CabPart>)}
     </div>
-    <CabPart x={280} y={676} radius={92} angle={-126+speed*.72}>
+    <CabPart key={'needle'+cheer} cheer={cheer} x={280} y={676} radius={92} angle={-126+speed*.72}>
       <path d="M-5 16L0 -88L5 16Z" fill="#ff7545"/>
     </CabPart>
     {[notch/8,brake].map((amount,i)=><CabPart key={i} x={480+130*i} y={745} radius={134} angle={amount*46-23}>
@@ -78,7 +79,6 @@ export const Cab=memo(function Cab({speed,notch,brake,wet,horn,visible=true}:{
       <rect x="-36" y="-126" width="72" height="37" rx="14" fill={i?'#ff5340':'#ffbb25'} stroke="#13222b" strokeWidth="5"/>
       <circle r="17" fill="url(#shaft)"/>
     </CabPart>)}
-    <button aria-label="Cab horn" onClick={horn}>📣</button>
   </div>
 })
 

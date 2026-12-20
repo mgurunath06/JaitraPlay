@@ -5,6 +5,11 @@ import kasara from './kasara.json'
 import { aspect, block, occupied, trafficRear, traffic } from './corridor'
 import { Train } from './physics'
 import type { Frame, Input } from './run'
+import { atmosphere } from './atmosphere'
+import { effects, feel } from './feel'
+import { wildlife } from './life'
+import { crossings, hornTargets, whistleBoard } from './trackside'
+import { noon, type Plan } from './weather'
 
 // Integrate constant curvature exactly. Alternate bends to keep the ghat on the hillside.
 export function alignment(train: Train) {
@@ -74,7 +79,7 @@ export function grain(amount: number) {
   return map
 }
 
-export function buildScene(train: Train, replayTracks=0, streaming=false) {
+export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Plan=noon) {
   const scene = new T.Scene(), at = alignment(train)
   const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet)
   const sand = !train.route[0].electrified
@@ -82,10 +87,17 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
   const showValley=valley(scene,place)
   const elevated=!!train.route[0].standard
   const signals:{x:number,lights:T.Mesh[]}[]=[]
+  const roads=crossings(train)
+  const boards=new Set(hornTargets(train).map(whistleBoard))
+  const details:T.Object3D[]=[]
+  const unlit:T.MeshBasicMaterial[]=[]
   const haze = coast ? 0xadc1ca : sand ? 0xffe0ad : 0xc4e1ee
   scene.fog = new T.FogExp2(haze,ghat?.00085:coast?.0011:.00095)
   scene.background = new T.Color(haze)
-  scene.add(new T.HemisphereLight(0xdcefff,0x978467,1.45))
+  const ambient=new T.HemisphereLight(0xdcefff,0x978467,1.45)
+  scene.add(ambient)
+  const air=atmosphere(scene,haze,scene.fog.density,ambient)
+  const life=wildlife(scene,train,at)
   const steel = 0x52616a, black = 0x20252a, rust = 0x91492c, white = 0xeee8d6
   const dust = grain(45), gravel = grain(185), landscape = grain(81)
   landscape.repeat.set(22,3)
@@ -117,7 +129,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
   }
   blades.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
   blades.computeVertexNormals()
-  const grass=0x758336
+  const grass=0x758336, fence=0xd5cfbf, lampGlass=0xfff3cf, concrete=0xc7bba5
   paint(grass).side=T.DoubleSide
   const chunks = new Map<number,T.Group>()
   const platform=Math.round(train.length/5)*5
@@ -217,7 +229,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
         if(s.electrified) {
           put(black,x,lane,5.65,.035,.035,5.1)
           put(steel,x,lane,6.26,.03,.03,5.1)
-          if(x%40===0) put(black,x,lane,6,.06,.65,.06)
+          if(x%60===0) put(black,x,lane,6,.06,.65,.06)
         }
       }
       if(four && x>=160 && x<280) {
@@ -257,13 +269,17 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
           })
           signals.push({x,lights})
         }
+        if(x%1000!==0&&x%100===0&&!s.tunnel) {
+          put(white,x,2.75,.1,.2,1.1,.16)
+          put(black,x,2.75,.45,.21,.2,.17)
+        }
         if(x%1000===0) board(x,String(x/1000)+' km',.8)
         if(x%1000===40||at(x-5).s!==s) board(x,String(s.limit))
         if(x%1000===90||at(x-45).s!==at(x-40).s) board(x,s.grade?(s.grade>0?'+':'-')+'1/'+Math.round(1/Math.abs(s.grade)):'LEVEL')
-        if(x===65||x===platform-350) board(x,'W/L')
+        if(boards.has(x)) board(x,'W/L')
         if(at(x+300).s.limit<s.limit&&at(x+295).s===s) board(x,'CAUTION')
       }
-      if(s.electrified&&x%40===0&&!s.tunnel) {
+      if(s.electrified&&x%60===0&&!s.tunnel) {
         for(const lane of [left-2.6,2.6]) put(steel,x,lane,3,.18,7,.22)
         put(steel,x,left/2,6.4,5.4-left,.22,.22)
       }
@@ -276,12 +292,17 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
           if(coast&&side===1) put(0x368797,x,109,-1.5,204,1,8.5)
           const n = Math.abs(Math.sin(x*71.3+side*5.2)*9375)%1
           const edge=side<0?left:0
+          const road=roads.some(r=>Math.abs(r-x)<=5)
+          if(!s.tunnel&&!road&&!(coast&&side===1)&&x<train.length-300) {
+            put(fence,x,edge+side*4.7,-.3,.11,1.15,.11)
+            put(fence,x+2.5,edge+side*4.7,.05,.035,.05,5.1)
+          }
           if(x%20===0) {
             if(!ghat&&!sand&&!coast) put(x%60?0xbcb746:0x5b8736,x,side*46,-1,70,.3,19)
           }
           if(ghat && x<train.length-300)
             put(0x484748,x,edge+side*(s.tunnel?10:18+n*7),2,7,6+n*14,8,n*.32,true)
-          if(!sand&&!s.tunnel&&!(coast&&side===1)&&x<train.length-300) {
+          if(!sand&&!s.tunnel&&!road&&!(coast&&side===1)&&x<train.length-300) {
             for(let i=0;i<3;i++) put(grass,x+i*1.67,edge+side*(3+n*1.6),-.61,1+n,1+n,1)
             const {p,q}=at(x)
             temp.position.set(edge+side*(6+n*3),-.82,0).applyQuaternion(q).add(p)
@@ -333,6 +354,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
           if(x%10===0) {
             put(steel,x,6,3,.18,4.28,.18)
             put(steel,x,5.42,5,5.65,.19,.15)
+            if(x%20===0) put(lampGlass,x,4.2,4.82,.3,.1,1.5)
             put(steel,x,5.12,4.54,2.08,.1,.1,0,false,-.47)
           }
         }
@@ -345,12 +367,14 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
         put(0xffcd34,x,2.6,.97,.16,.03,5.1)
       }
     }
-    if(base===0&&!elevated) {
-      put(0x47464a,100,0,-.07,85,.24,7)
-      put(white,105,6,.6,.57,1.45,.42)
-      put(0x9d592e,105,6,1.55,.26,.29,.26,0,true)
-      put(0x209349,105,5.5,1.7,.6,.45,.05)
-      for(let i=0;i<10;i++) put(i%2?black:0xffc025,96+i*.8,5,1,.14,.16,.81)
+    for(const road of roads) if(road>=base&&road<base+200) {
+      put(0x47464a,road,0,-.07,85,.24,7)
+      const far=place==='Plains'||(ghat&&road<900)?-27:-11
+      for(const lane of [5,far]) {
+        for(let i=0;i<10;i++) put(i%2?black:0xffc025,road-4+i*.8,lane,1,.14,.16,.81)
+        put(steel,road+4.4,lane,1.7,.14,3.6,.14)
+        put(lampGlass,road+4.4,lane,3.5,.36,.2,.36)
+      }
     }
     if(base<=platform && platform<base+200) {
       put(0xf3be44,platform-8,6,2.2,3,2.6,4)
@@ -378,7 +402,8 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
       const mesh = new T.InstancedMesh(key===grass?blades:key<0?rock:cube,paint(Math.abs(key)),list.length)
       list.forEach((m,i)=>mesh.setMatrixAt(i,m))
       if([0x674632,-0x35622a,-0x568935,-0x284b28].includes(key)) fallback.push(mesh)
-      mesh.castShadow = key!==grass
+      if(key===fence) details.push(mesh)
+      mesh.castShadow = key!==grass&&key!==lampGlass
       mesh.receiveShadow = true
       group.add(mesh)
     }
@@ -414,8 +439,9 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
     light.scale.setScalar(2.9)
     head.add(light)
   }
+  head.add(air.beam)
   scene.add(head)
-  const camera = new T.PerspectiveCamera(57,1,.08,2900)
+  const camera = new T.PerspectiveCamera(feel.fov.outside[0],1,.08,2900)
   const sparks = new T.Group()
   const glow = new T.MeshBasicMaterial({color:0xffb729})
   for(let i=0;i<28;i++) {
@@ -424,15 +450,17 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
     sparks.add(spark)
   }
   scene.add(sparks)
-  const rainGeometry = new T.BufferGeometry()
-  const drops = new Float32Array(1800*6)
-  for(let i=0;i<drops.length;i+=6) {
-    const x=Math.random()*60-30,y=Math.random()*40-16,z=Math.random()*60-30
-    drops.set([x,y,z,x+.05,y-.56,z],i)
-  }
-  rainGeometry.setAttribute('position',new T.BufferAttribute(drops,3))
-  const rain=new T.LineSegments(rainGeometry,new T.LineBasicMaterial({color:0xe1f4ff,transparent:true,opacity:.36}))
-  scene.add(rain)
+  // Uniforms only: base values are taken once the textures have set them.
+  const wetted=[steel,0x817970,0xb5aa97,0x47464a].map(color=>({material:paint(color),metal:color===steel}))
+  let dry:{color:T.Color,roughness:number}[]|undefined
+  const platformLight=paint(concrete),lampLight=paint(lampGlass),windows=stock.materials[1]
+  platformLight.emissive.setHex(0xffc98a)
+  lampLight.emissive.setHex(0xffe2a6)
+  windows.emissive.setHex(0xffd38a)
+  // Track under the camera, for the blur of sleepers and ballast.
+  const ground={point:new T.Vector3(),up:new T.Vector3(0,1,0),right:new T.Vector3(1,0,0),kmh:0,cut:0}
+  const everything=effects()
+  let launched=-9, moving=false, honks=0
   let selected=-1, cutTime=0, post=0
   function showChunks(focus:number,quality:number,budget=0) {
     const range=850-quality*135
@@ -453,6 +481,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
   const lateral=new T.Vector3(),turn=new T.Quaternion(0,1,0,0)
   const roll=new T.Quaternion(),axis=new T.Vector3(0,0,1)
   let currentMid=0
+  const groundPose=at(0)
   const bogie=(offset:number)=>at(currentMid+offset,truckPose)
   function freezeChunk(group:T.Group) {
     group.updateMatrixWorld(true)
@@ -462,6 +491,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
     })
   }
   function prepare() {
+    dry=undefined
     for(const group of chunks.values()) freezeChunk(group)
     stock.prepare()
     for(const service of services) service.model.prepare()
@@ -470,7 +500,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
     stock.install(model)
     for(const service of services) service.model.install(model)
   }
-  function update(a:Frame,b:Frame,t:number,u:Input,time:number,lean:number,quality=0,preview=false) {
+  function update(a:Frame,b:Frame,t:number,u:Input,time:number,lean:number,quality=0,preview=false,fx=everything) {
     for(let i=0;i<b.x.length;i++) positions[i]=T.MathUtils.lerp(a.x[i]??b.x[i],b.x[i],t)
     const x=positions[0]
     if(b.x.length>count) {
@@ -483,13 +513,14 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
       selected=u.camera
       cutTime=time
       post=x+45
+      ground.cut++
     }
     const elapsed=time-cutTime
     const shot=selected===2?3+Math.floor(elapsed/9)%5:selected
     const phase=elapsed%9/9
     const length=x-positions[b.x.length-1]+23.54
     const center=x-length/2
-    let target=focus, eye=focus-24, side=8, height=8
+    let target=focus+6, eye=focus-19, side=6, height=3.3
     const cab=!!at(x,anchorPose).s.tunnel||shot===0
     if(cab) {
       eye=x+1
@@ -497,8 +528,10 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
       side=0
       height=3.5
     } else if(focus!==x) {
+      target=focus
       eye=focus-14
       side=11
+      height=8
     } else if(shot===3||shot===4) {
       target=x-length*(shot===3?1-phase:phase)
       eye=target+(shot===3?-9:9)
@@ -530,12 +563,49 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
     const aim=at(target,anchorPose).p
     aim.y+=cab?2.6:2
     camera.lookAt(aim)
-    const shake=Math.min(1,b.speed/300)
-    camera.rotateZ(.002*shake*Math.sin(time*23))
-    camera.position.y+=.024*shake*Math.sin(time*39)
+    const pace=Math.min(1,b.speed/160)
+    if(b.speed>.4&&!moving) launched=time
+    moving=b.speed>.2
+    if(fx.shake) {
+      // A bump at each 13 m rail joint, so the beat quickens with the train.
+      const joint=(x/13%1+1)%1,bump=Math.exp(-joint*7)*Math.sin(joint*26)
+      const amount=cab?1:.55
+      camera.position.y+=amount*pace*(.016*bump+.006*Math.sin(time*17))
+      camera.rotateZ(amount*pace*(.0026*Math.sin(x*.11+time*1.3)+.0009*bump))
+      camera.rotateX(amount*pace*.0012*bump)
+    }
+    const jolt=time-launched
+    if(cab&&jolt<2) camera.translateZ(-.16*Math.exp(-jolt*2.6)*Math.sin(jolt*8))
+    const [slowView,fastView]=feel.fov[cab?'cab':'outside']
+    const eased=fx.fov?T.MathUtils.smoothstep(b.speed,15,feel.fov.fullAt):0
+    const fov=slowView+(fastView-slowView)*eased
+    if(Math.abs(camera.fov-fov)>.01) {
+      camera.fov=fov
+      camera.updateProjectionMatrix()
+    }
+    at(focus,groundPose)
+    ground.point.copy(groundPose.p)
+    ground.up.set(0,1,0).applyQuaternion(groundPose.q)
+    ground.right.set(1,0,0).applyQuaternion(groundPose.q)
+    ground.kmh=fx.blur&&focus===x?b.speed:0
+    for(const item of details) item.visible=fx.details
     const seconds=T.MathUtils.lerp(a.seconds,b.seconds,t)
-    const rear=place==='Plains'?occupied(seconds):Infinity
+    const covered=!!at(x,groundPose).s.tunnel
+    air.update(plan,seconds,time,camera.position,u.light,cab,covered,quality)
+    light()
+    if(u.horn!==honks) {
+      if(u.horn>honks) life.horn(x,time)
+      honks=u.horn
+    }
+    life.update(focus,time)
+    const rear=place==='Plains'?occupied(seconds+b.headStart):Infinity
     for(const signal of signals) {
+      const size=1+.7*air.mood.dark+.5*air.mood.fog
+      for(const light of signal.lights) if(light.scale.x!==size) {
+        light.scale.setScalar(size)
+        light.updateMatrix()
+        light.updateMatrixWorld(true)
+      }
       const state=aspect(signal.x,rear)
       signal.lights[0].visible=state==='red'
       signal.lights[1].visible=state.includes('yellow')
@@ -543,7 +613,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
       signal.lights[3].visible=state==='double yellow'
     }
     for(const {kind,lane,rear:start,direction,model,size} of services) {
-      const rear=trafficRear(kind,start,seconds)
+      const rear=trafficRear(kind,start,kind==='local'?seconds+b.headStart:seconds)
       model.reset()
       for(let i=0;i<size;i++) {
         const mid=rear+direction*(size-i-.5)*23.54
@@ -573,20 +643,30 @@ export function buildScene(train: Train, replayTracks=0, streaming=false) {
       }
     }
     // Keep the light in the shader's light list when it is switched off.
-    lamp.intensity=u.light?2400:0
+    lamp.intensity=u.light?2400+5200*air.mood.dark:0
     for(const child of head.children) if(child instanceof T.Sprite) child.visible=u.light&&!cab
     sparks.visible=b.slip
     sparks.position.copy(at(x-3.77,anchorPose).p)
     sparks.quaternion.copy(head.quaternion)
     if(b.slip) for(let i=0;i<sparks.children.length;i++)
       sparks.children[i].position.set((i%2?1:-1)*(1+Math.random()),.2+Math.random()*.65,Math.random()*4)
-    rain.visible=coast
-    rain.position.copy(camera.position)
-    rain.position.y-=time*16%6
+  }
+  function light() {
+    const {rain,dark,bright}=air.mood
+    dry??=wetted.map(({material})=>({color:material.color.clone(),roughness:material.roughness}))
+    wetted.forEach(({material,metal},i)=>{
+      material.color.copy(dry![i].color).multiplyScalar(1-(metal?.42:.36)*rain)
+      material.roughness=T.MathUtils.lerp(dry![i].roughness,metal?.1:.42,rain)
+    })
+    platformLight.emissiveIntensity=.13*dark
+    lampLight.emissiveIntensity=2.6*dark
+    windows.emissiveIntensity=.55*dark
+    for(const material of unlit) material.color.setScalar(.05+.95*bright)
   }
   function onPaint(setup:(material:T.MeshStandardMaterial)=>void) {
     setupPaint=setup
     for(const material of materials.values()) setup(material)
   }
-  return {scene,camera,showValley,prepare,update,showChunks,at,plants,stock,paint,materials,coast,onPaint,installFleet}
+  return {scene,camera,showValley,prepare,update,showChunks,at,plants,stock,paint,materials,onPaint,installFleet,
+    mood:air.mood,overlays:air.overlays,life,ground,unlit}
 }

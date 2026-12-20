@@ -70,6 +70,21 @@ it('explains missing wires and keeps diesel on desert until undo', () => {
   expect(screen.getByRole('button', { name: /WAP-7$/ })).toHaveAttribute('aria-pressed', 'true')
 })
 
+it('cycles the two picture buttons and Mimo names the choice', () => {
+  yard()
+  const time = screen.getByRole('button', { name: 'Sky: Changing' })
+  expect(time.textContent).toBe('🌗')
+  fireEvent.click(time)
+  expect(speakMimo).toHaveBeenLastCalledWith('Day!')
+  fireEvent.click(screen.getByRole('button', { name: 'Weather: Surprise' }))
+  expect(speakMimo).toHaveBeenLastCalledWith('Sun!')
+  cleanup()
+  yard()
+  expect(screen.getByRole('button', { name: 'Sky: Day' })).toBeVisible()
+  expect(screen.getByRole('button', { name: 'Weather: Sun' })).toBeVisible()
+  localStorage.removeItem('locopilot.sky')
+})
+
 it('can start a freight-only consist and restore it', () => {
   yard()
   tap(/Last car/)

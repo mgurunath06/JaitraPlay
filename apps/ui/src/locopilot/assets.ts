@@ -252,6 +252,7 @@ export function scenery(world:ReturnType<typeof buildScene>,files=sceneryFiles()
     }
     const card=own(new T.PlaneGeometry(2,1).translate(0,.5,0))
     const leaves=own(new T.MeshBasicMaterial({map:portrait,side:T.DoubleSide,alphaTest:.36}))
+    world.unlit.push(leaves)
     const cross=new T.Matrix4().makeRotationY(Math.PI/2)
     const planted=new Set<T.Group>()
     function instances(list:T.Matrix4[]) {

@@ -84,7 +84,8 @@ export default function Replay({config, actual, exit, choose}: Props) {
   useEffect(() => {
     let active = true
     const pause = new Promise(resolve => setTimeout(resolve, 1800))
-    Promise.all([whatIf(config, actual), pause]).then(([comparison]) => {
+    // A boosted drive is re-run on the real engine, so every ghost follows the same physics.
+    Promise.all([whatIf(config, actual.boosted ? undefined : actual), pause]).then(([comparison]) => {
       if (active) set(comparison)
     }, () => { if (active) fail(true) })
     return () => { active = false }
@@ -113,7 +114,7 @@ export default function Replay({config, actual, exit, choose}: Props) {
       {data && <button onClick={()=>{seek(0); restart(round+1)}}>↻ Replay</button>}
     </header>
     {!data ? <h2>{failed ? 'Arrived! Replay unavailable.' : '🚂　Arrived!'}</h2> : <>
-      <div>{finished ? 'Mimo · '+data.lesson : '⏱ '+Math.floor(seconds)+' s　·　Watch the ghost trains!'}</div>
+      <div>{finished ? 'Mimo · '+data.lesson : '⏱ '+Math.floor(seconds)+' s　·　Watch the ghost trains!'}{actual.boosted&&<small>Real engine power, no kid boost</small>}</div>
       {finished?<div className="lp-podium">
         {order.slice(0,3).map((r,i)=><div key={r.label}>
           <Depot engine={r.config.engine} middle={r.config.middle}/>
