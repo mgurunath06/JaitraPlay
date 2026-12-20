@@ -38,6 +38,10 @@ export function Companion({ name }: { name: string }) {
         <span className="eye eye-left" /><span className="eye eye-right" />
         <span className="smile" />
       </div>
+      <button className="wave-mimo" aria-label="Wave to Mimo" onClick={() => {
+        setReaction(previous => ({ mood: "greeting", turn: previous.turn + 1 }));
+        speakMimo(messages.greeting);
+      }} />
       <span className="companion-name">{name}</span>
       <p className="mimo-bubble" aria-live="polite">{messages[reaction.mood]}</p>
       {answer && <AnswerDiscovery question={answer} />}

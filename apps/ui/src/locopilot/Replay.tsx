@@ -1,3 +1,4 @@
+import { completeRound } from "../states/island"
 import { useEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
 import { whatIf } from './client'
@@ -103,6 +104,13 @@ export default function Replay({config, actual, exit, choose}: Props) {
     return () => cancelAnimationFrame(id)
   }, [duration,round])
   const finished = seconds >= duration
+  const awarded = useRef(false)
+  useEffect(() => {
+    if (data && finished && actual.completed && !awarded.current) {
+      awarded.current = true
+      completeRound()
+    }
+  }, [data, finished, actual.completed])
   useEffect(() => {
     if (data && finished) speakMimo(data.lesson)
   }, [data,finished])

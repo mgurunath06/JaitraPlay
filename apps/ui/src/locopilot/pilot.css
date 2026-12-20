@@ -50,3 +50,14 @@
 .lp dialog input { width:1em; height:1em; font:inherit }
 
 .lp:not(.lp-drive) .lp-options .lp-sky { flex:0 0 auto; width:4.6em; font-size:1.25em; background:linear-gradient(#bfe8ff,#eaf8ff) }
+
+@media (min-aspect-ratio: 3/2) and (min-height: 900px) {
+  .lp:has(> .lp-shed) { padding: 1.2vh 2vw; gap: 1vh; font-size: 2.15vh; }
+  .lp:has(> .lp-shed) header button { min-height: 7vh; }
+  .lp .lp-shed, .lp .lp-yard { padding: .65vh 1vw; }
+  .lp .lp-shed .lp-options { width: 60%; gap: .7vh; }
+  .lp .lp-shed .lp-stage { width: 37%; height: 22vh; }
+  .lp .lp-yard .lp-lines { height: 12vh; }
+  .lp:has(> .lp-shed) > .lp-options { flex: 0 0 11vh; }
+  .lp:has(> .lp-shed) .lp-options button { min-height: 7vh; padding: .25vh .25vw; }
+}

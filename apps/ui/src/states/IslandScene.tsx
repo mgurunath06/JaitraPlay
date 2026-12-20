@@ -114,7 +114,7 @@ export function IslandScene({ paused, reduced, decorated }: { paused: boolean; r
     });
     let frame = 0, idle = true, still = false, low = false, start = 0, count = 0;
     function resize() {
-      renderer.setPixelRatio(low ? .7 : Math.min(1.25, devicePixelRatio));
+      renderer.setPixelRatio(low ? .7 : Math.min(1, devicePixelRatio));
       renderer.setSize(el.clientWidth, el.clientHeight, false);
     }
     function draw(now: number) {
@@ -140,7 +140,7 @@ export function IslandScene({ paused, reduced, decorated }: { paused: boolean; r
       if (now - start >= 2000) {
         const fps = count * 1000 / (now - start);
         el.dataset.fps = fps.toFixed(1);
-        if (fps < 50 && !low) {
+        if (fps < 57 && !low) {
           low = true;
           sun.shadow.mapSize.setScalar(512);
           sun.shadow.map?.dispose();

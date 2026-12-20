@@ -3,7 +3,8 @@ import { learning } from "./learning";
 import { places, playlist, stickers, type Sticker } from "./island";
 import { readSettings } from "../setup/settings";
 import "./island.css";
-import { clearMimoAnswer, quietMimo, speakMimo } from "../components/mimo";
+import { previewTone } from "../components/audio";
+import { reactMimo, clearMimoAnswer, quietMimo, speakMimo } from "../components/mimo";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { GrownUpGate } from "./GrownUpGate";
 import { readGrownUpSettings } from "./grownUpSettings";
@@ -47,6 +48,18 @@ interface Activity extends PlayableActivity {
 
 const LETTER_IDS = new Set(["air_writing", "body_letters", "sound_hunt", "co_reading", "two_letter_words", "letter_labels", "word_cards"]);
 const ABC_ACTIVITY: Activity = { activityId: "abc_play", title: "ABC Play", description: "Find letters, hear sounds and build words.", icon: "🔤", availability: "AVAILABLE" };
+const signs: Record<string, string> = {
+  letters: "🔤", numbers: "🔢", guessing: "🧩", stories: "📖", move: "⚽", studio: "🎨", rail: "🚂",
+};
+
+function Trail({ total }: { total: number }) {
+  const goal = total < 3 ? 3 : 6;
+  return <span className="sticker-trail" role="img" aria-label={total >= 6 ? "All prizes unlocked" : goal - total + (goal - total === 1 ? " sticker" : " stickers") + " to next prize"}>
+    {[goal - 2, goal - 1, goal].map(n => <span key={n}>{total >= n ? "⭐" : "☆"}</span>)}
+    {goal === 3 ? "🚩" : "🚙"}
+  </span>;
+}
+
 export function Hub({ activities, voiceAvailable = false, onPlayingChange, onStoryReadingChange, homeRequest }: { activities: Activity[]; voiceAvailable?: boolean; onPlayingChange: (playing: boolean) => void; onStoryReadingChange?: (reading: boolean) => void; homeRequest: number }) {
   const [selected, setSelected] = useState<Activity | null>(null);
   const playing = !!selected;
@@ -69,13 +82,12 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
   const lastSpoken = useRef({ id: "", time: 0 });
   const letterActivities = activities.filter(activity => LETTER_IDS.has(activity.activityId));
   const [place, visit] = useState("");
-  const [target, fly] = useState(-1);
+
   const landing = useRef<number | undefined>(undefined);
   useEffect(() => () => clearTimeout(landing.current), []);
   function travel(index: number) {
     clearTimeout(landing.current);
     const p = open[index];
-    fly(index);
     speakMimo(p.id === "rail" ? "Road and Rail Town! Drive, wash your car, build a track, or tap the moon for a night ride!" : p.title);
     if (setup.reducedMotion || !window.WebGL2RenderingContext) visit(p.id);
     else landing.current = window.setTimeout(() => visit(p.id), 550);
@@ -84,7 +96,9 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
   const [offline, setOffline] = useState(false);
   const [adventure, setAdventure] = useState(false);
   const [trip, setTrip] = useState<Activity[]>([]);
-  const [earned, setEarned] = useState(false);
+  const [earned, setEarned] = useState(0);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const retry = useRef<number | undefined>(undefined);
   const [setup, setSetup] = useState(readSettings);
   const [day, setDay] = useState(() => new Date().toLocaleDateString("sv-SE"));
   const version = useRef(0);
@@ -95,15 +109,31 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
     return () => { clearInterval(tick); window.removeEventListener("jaitra:settings-changed", refresh); };
   }, []);
   function sync(id?: string) {
+    clearTimeout(retry.current);
     const request = ++version.current;
+    if (id) setSaveFailed(false);
     void stickers(id).then(data => {
       if (request === version.current) { setBook(data); setOffline(false); }
-    }).catch(() => { if (request === version.current) setOffline(true); });
+    }).catch(() => {
+      if (request !== version.current) return;
+      setOffline(true);
+      // A timed-out POST may already have committed. Only replay reads.
+      if (id) setSaveFailed(true);
+      retry.current = window.setTimeout(() => sync(), 2500);
+    });
   }
-  useEffect(() => { sync(); }, [day]);
+  useEffect(() => {
+    sync();
+    return () => { version.current++; clearTimeout(retry.current); };
+  }, [day]);
   useEffect(() => {
     if (!selected) return;
-    const complete = () => { sync(selected.activityId); setEarned(true); };
+    const complete = () => {
+      sync(selected.activityId);
+      setEarned(count => count + 1);
+      reactMimo("correct");
+      if (window.AudioContext) previewTone();
+    };
     window.addEventListener("jaitra:round-complete", complete);
     return () => window.removeEventListener("jaitra:round-complete", complete);
   }, [selected]);
@@ -132,13 +162,13 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
     const now = Date.now();
     if (lastSpoken.current.id === activity.activityId && now - lastSpoken.current.time < 900) return;
     lastSpoken.current = { id: activity.activityId, time: now };
-    speakMimo(activity.title);
+    speakMimo(activity.activityId === "road_trip" ? "Road Trip" : activity.title);
   };
   function home() {
-    clearTimeout(landing.current); quietMimo(); clearMimoAnswer(); setSelected(null); setAdventure(false); setTrip([]); setEarned(false); visit(""); fly(-1);
+    clearTimeout(landing.current); quietMimo(); clearMimoAnswer(); setSelected(null); setAdventure(false); setTrip([]); setEarned(0); visit("");
   }
   function start(list: Activity[]) {
-    clearTimeout(landing.current); clearMimoAnswer(); announce(list[0]); setTrip(list.slice(1)); setSelected(list[0]); setEarned(false);
+    clearTimeout(landing.current); clearMimoAnswer(); announce(list[0]); setTrip(list.slice(1)); setSelected(list[0]); setEarned(0);
   }
   useEffect(() => { onPlayingChange(Boolean(selected || place)); return () => onPlayingChange(false); }, [selected, place, onPlayingChange]);
   useEffect(home, [homeRequest]);
@@ -163,44 +193,55 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
     if (a.activityId === "memory_cards") return <MemoryApp onBack={home} />;
     return <PlayApp key={a.activityId} voiceAvailable={voiceAvailable} activity={a} onBack={home} />;
   }
-  const point = open[target];
+  function openBook() {
+    home();
+    visit("book");
+    sync();
+  }
   const hidden = !!(place || selected);
   return <>
-    <section className="island" hidden={hidden} data-still={setup.reducedMotion}>
+    <section className="island" hidden={hidden} data-still={!!setup.reducedMotion}>
       <header><h1>Mimo’s Island</h1>
-        <button onClick={() => { clearTimeout(landing.current); visit("book"); }}>⭐ Sticker book · {total}</button>
+        <Trail total={total} />
+        <button className="book-entry" onClick={openBook}>📖 Sticker book</button>
         <GrownUpGate settings={grownUpSettings} onChange={setGrownUpSettings} sections={sections.filter(p => p.games.length).map(p => ({ id: p.id, title: p.title, activities: p.activities.map(a => ({ id: a.activityId, title: a.title })) }))} />
       </header>
       <div className="sea">
         <Suspense fallback={null}><IslandScene paused={hidden} reduced={!!setup.reducedMotion} decorated={total >= 3} /></Suspense>
+        <div className="island-friends" aria-hidden="true"><i>🐢</i><i>🐬</i><i>🦆</i></div>
         {open.map((p, index) => <button key={p.id} className="landmark" style={{ left: p.x + "%", top: p.y + "%" }}
-          onPointerEnter={() => fly(index)} onFocus={() => fly(index)} onClick={() => travel(index)}>
-          <span>{p.title}</span></button>)}
+          aria-label={p.title} onClick={() => travel(index)}>
+          <span><b>{signs[p.id]}</b>{p.title}</span></button>)}
       </div>
       <footer><div><strong>Today with Mimo</strong><br />{today.map(a => a.title).join(" · ")}</div>
         {!!today.length && <button onClick={() => { setAdventure(true); start(today); }}>▶ Play today’s adventure</button>}
       </footer>
     </section>
-    {!hidden && !setup.reducedMotion && point && <style>{`.stage-hub .companion-wrap { position:relative; z-index:3; pointer-events:none; transform:translate(${6 + point.x * .76}vw,${(point.y - 50) * .65 - 6}vh) scale(.46); }`}</style>}
-    {selected ? <Suspense fallback={<p role="status">Loading?</p>}>{game(selected)}</Suspense> : place && <section className="panel destination" data-still={setup.reducedMotion}>
+    {selected ? <Suspense fallback={<p role="status">Loading?</p>}>{game(selected)}</Suspense> : place && <section className="panel destination" data-place={place} data-still={!!setup.reducedMotion}>
       <button className="back-button game-back" onClick={home}>← Exit to home</button>
       <h1>{current?.title ?? "Sticker book"}</h1>
       {place === "book" ? <>
-        {offline && <p role="status">Sticker book offline. <button onClick={() => sync()}>Try again</button></p>}
-        <p>{total ? "You collected " + total + " stickers!" : "Finish a round to collect your first sticker!"}</p>
+        {offline && <p role="status">Reconnecting to your sticker book… <button onClick={() => sync()}>Try again</button></p>}
+        <Trail total={total} />
+        {!total && <p>🎮 → ⭐ Finish a round to collect your first sticker!</p>}
         {total >= 3 && <p>🚩 Island flags unlocked!</p>}
         {total >= 6 && <p>🚙 Ocean blue unlocked for Road & Rail Town!</p>}
-        <div className="island-cards">{book.map(item => {
+        <div className="sticker-pages">{book.map(item => {
           const a = catalog.find(a => a.activityId === item.activity);
-          return <div className="stamp" key={item.activity}><b>{a?.icon ?? "⭐"}</b>{a?.title} × {item.amount}</div>;
+          return Array.from({ length: item.amount }, (_, i) =>
+            <span className="stamp" key={item.activity + i} title={a?.title}>{a?.icon ?? "⭐"}</span>);
         })}</div>
       </> : !current?.activities.length ? <p className="soon-island">
         A grown-up can turn on more games in settings.
       </p> : <div className="island-cards">{current.activities.map(a => {
         const available = a.availability === "AVAILABLE";
-        if (a.activityId === "jaitra_express") return <button className="road-go" aria-label="Jaitra Express GO!" key={a.activityId} onClick={() => start([a])}>🚂 GO!</button>;
-        if (["wash","builder","night"].includes(a.activityId)) return <button className="road-go" aria-label={a.title} onFocus={() => announce(a)} onPointerEnter={() => announce(a)} key={a.activityId} onClick={() => start([a])}>{a.icon}</button>;
-        if (a.activityId === "road_trip") return <button className="road-go" key={a.activityId} onClick={() => start([a])}>🚙 GO!</button>;
+        if (place === "rail") {
+          const title = a.activityId === "road_trip" ? "Road Trip" : a.title;
+          return <button className="travel-card" key={a.activityId} disabled={!available}
+            onFocus={() => announce(a)} onPointerEnter={() => announce(a)} onClick={() => start([a])}>
+            <b>{a.icon}</b>{title}
+          </button>;
+        }
         const mic = !detailGames.some(g => g.activityId === a.activityId) && !moveGames.some(g => g.activityId === a.activityId) && !deskGames.some(g => g.activityId === a.activityId) && !studioGames.some(g => g.activityId === a.activityId) && voiceAvailable && !miniGames.some(g => g.activityId === a.activityId) && !["locopilot", "memory_cards", "air_writing", "body_letters", "word_cards", "letter_labels", "abc_play"].includes(a.activityId);
         return <button key={a.activityId} className="activity-card" disabled={!available}
           aria-label={a.title + (available ? ", available" : ", coming soon")}
@@ -210,8 +251,12 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
         </button>;
       })}</div>}
     </section>}
-    {selected && earned && <aside className="island-reward" aria-live="polite">
-      {offline ? "Sticker book offline" : "⭐ Sticker!"}
+    {selected && earned > 0 && <aside className="island-reward" data-still={!!setup.reducedMotion} aria-live="polite">
+      <button aria-label="Sticker book" onClick={openBook}>📖
+        <span className="prize" key={earned} aria-hidden="true">{selected.icon || "⭐"}</span>
+      </button>
+      <Trail total={total} />
+      {saveFailed && <small>Sticker save unconfirmed</small>}
       {adventure && !trip.length && <button onClick={home}>Adventure complete! Back to Mimo’s Island</button>}
       {!!trip.length && <button onClick={() => start(trip)}>Next stop · {trip[0].title} →</button>}
     </aside>}

@@ -5,7 +5,7 @@ import { speakMimo } from "../components/mimo";
 
 vi.mock("../components/mimo", () => ({ quietMimo: vi.fn(), reactMimo: vi.fn(), speakMimo: vi.fn(), clearMimoAnswer: vi.fn(), showMimoAnswer: vi.fn() }));
 
-it.each([/Express GO!/, /^(?!Jaitra).*GO!$/])("pauses questions before starting %s", async name => {
+it.each([/Jaitra Express/, /Road Trip/])("pauses questions before starting %s", async name => {
   const previous = window.jaitra;
   let release!: () => void;
   const paused = new Promise<void>(resolve => { release = resolve; });
@@ -91,4 +91,27 @@ it("shows all six new local games in their shelf sections and opens a quiz", asy
   for (const game of [newGames[0], newGames[1], newGames[5]]) expect(screen.getByRole("button", { name: game.title + ", available" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Count It!, available" }));
   expect(await screen.findByText("Count It!")).toBeVisible();
+});
+
+it("recovers the book after startup and a second outage without posting stickers", async () => {
+  vi.useFakeTimers();
+  const previous = window.jaitra;
+  const stickers = vi.fn().mockRejectedValueOnce(Error("starting")).mockRejectedValueOnce(Error("restarting"))
+    .mockResolvedValue([{ activity: "picture_guess", amount: 2 }]);
+  window.jaitra = { stickers, gameFocus: async () => {} } as unknown as Window["jaitra"];
+  const view = render(<Hub activities={activities} onPlayingChange={vi.fn()} homeRequest={0} />);
+  try {
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    fireEvent.click(screen.getByRole("button", { name: /Sticker book/ }));
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    expect(screen.getByRole("status")).toHaveTextContent("Reconnecting");
+    await act(async () => { await vi.advanceTimersByTimeAsync(2500); });
+    expect(screen.queryByRole("status")).toBeNull();
+    expect(screen.getAllByTitle("Look & Guess")).toHaveLength(2);
+    expect(screen.getByRole("img", { name: "1 sticker to next prize" })).toBeVisible();
+    expect(stickers.mock.calls).toEqual([[undefined], [undefined], [undefined]]);
+  } finally {
+    view.unmount();
+    window.jaitra = previous;
+  }
 });

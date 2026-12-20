@@ -111,7 +111,10 @@ def test_learning_api_backup_and_paused_delivery(config: AppConfig, repository_r
             await client.post("game-focus?active=true")
             q = (await client.post("activities/thumbs_quiz/question", json={"fresh": True})).json()
             assert q["visit"] and len(q["choices"]) == 2
-            assert (await client.post("stickers/thumbs_quiz")).status_code == 200
+            for game in ("thumbs_quiz", "spot_difference", "odd_one", "build_story", "locopilot"):
+                earned = await client.post(f"stickers/{game}")
+                assert earned.status_code == 200
+                assert any(item["activity"] == game for item in earned.json())
             await client.post(
                 "learning",
                 json=dict(token=q["visit"], game="thumbs_quiz", signature="", correct=False),

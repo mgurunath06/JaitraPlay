@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { execFileSync } from "node:child_process";
 import { EventEmitter } from "node:events";
-import { cpSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { readFileSync, cpSync, copyFileSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
@@ -56,3 +56,16 @@ it("flips a real pointer, rolls back, and recovers an unresponsive renderer", as
   win.emit("closed");
 }, 12000);
 
+it("keeps home, summary and destination breaks distinct during rewards", () => {
+  const preload = readFileSync(new URL("../../electron/preload.cts", import.meta.url), "utf8");
+  const body = preload.split("const screen = () => {")[1].split("};")[0];
+  const detect = new Function("document", body.replace("selector: string", "selector"));
+  const screen = (selector: string) => detect({
+    querySelector: (s: string) => s.startsWith("main.stage") || s.split(",").includes(selector),
+  });
+  expect(screen(".island:not([hidden])")).toBe("home");
+  expect(screen(".destination")).toBe("menu");
+  expect(screen(".park")).toBe("summary");
+  expect(screen("[data-update-break]")).toBe("summary");
+  expect(screen(".island-reward")).toBe("busy");
+});
