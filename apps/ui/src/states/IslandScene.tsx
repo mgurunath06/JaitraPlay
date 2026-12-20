@@ -34,6 +34,8 @@ export function IslandScene({ paused, reduced, decorated }: { paused: boolean; r
       const part = new T.Mesh(geometry, paints.get(color));
       part.scale.set(w, h, d);
       part.position.set(x, y, z);
+      // Local transforms are fixed even on the moving train, clouds and birds.
+      part.matrixAutoUpdate = false;
       part.castShadow = part.receiveShadow = true;
       parent.add(part);
       return part;
@@ -41,8 +43,12 @@ export function IslandScene({ paused, reduced, decorated }: { paused: boolean; r
     const cream = 0xfff2ce, red = 0xf25c48, ink = 0x324260, gold = 0xffb328;
     const water = shape(scene, box, 0x37bbd3, 0, -.65, 0, 32, .1, 24);
     water.castShadow = false;
-    shape(scene, drum, 0xffd28a, 0, -.4, 0, 18.5, .55, 13.8);
-    shape(scene, drum, 0x89cb61, 0, -.2, 0, 17.6, .4, 13);
+    // Draw broad opaque surfaces last so depth testing skips covered pixels.
+    water.renderOrder = 3;
+    const sand = shape(scene, drum, 0xffd28a, 0, -.4, 0, 18.5, .55, 13.8);
+    const grass = shape(scene, drum, 0x89cb61, 0, -.2, 0, 17.6, .4, 13);
+    sand.renderOrder = 2;
+    grass.renderOrder = 1;
     const ripple = new T.RingGeometry(.491, .5, 64);
     const waves: T.Mesh[] = [];
     for (const size of [19.1, 20.2, 16.8, 16.4]) {
@@ -50,7 +56,10 @@ export function IslandScene({ paused, reduced, decorated }: { paused: boolean; r
       const ring = shape(scene, ripple, rail ? ink : 0x9ce9ef, 0, rail ? .025 : -.58, 0, size, size * .74);
       ring.rotation.x = -Math.PI / 2;
       ring.castShadow = false;
-      if (!rail) waves.push(ring);
+      if (!rail) {
+        ring.matrixAutoUpdate = true;
+        waves.push(ring);
+      }
     }
     const flags = new T.Group();
     scene.add(flags);
@@ -112,10 +121,17 @@ export function IslandScene({ paused, reduced, decorated }: { paused: boolean; r
       bird.position.set(side * 7, 2, 6);
       return bird;
     });
+    scene.traverse(part => part.updateMatrix());
+    scene.matrixAutoUpdate = false;
     let frame = 0, idle = true, still = false, low = false, start = 0, count = 0;
+    const size = new T.Vector2();
     function resize() {
-      renderer.setPixelRatio(low ? .7 : Math.min(1, devicePixelRatio));
-      renderer.setSize(el.clientWidth, el.clientHeight, false);
+      const ratio = low ? .7 : Math.min(1, devicePixelRatio);
+      const width = el.clientWidth, height = el.clientHeight;
+      renderer.getSize(size);
+      if (size.x !== width || size.y !== height || renderer.getPixelRatio() !== ratio) {
+        renderer.setDrawingBufferSize(width, height, ratio);
+      }
     }
     function draw(now: number) {
       const t = still ? 0 : now / 1000;
