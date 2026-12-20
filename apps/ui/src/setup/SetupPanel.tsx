@@ -156,6 +156,8 @@ export function SetupPanel({ onClose, onRemember }: { onRemember?: () => void; o
           <h2 id="camera-setup-title">2. Test the camera</h2>
           <label>Camera <select value={settings.cameraId} onChange={event => update({ ...settings, cameraId: event.target.value, zones: [] })}><option value="">System default</option>{devices.filter(d => d.kind === "videoinput" && d.deviceId).map((device, i) => <option key={device.deviceId} value={device.deviceId}>{device.label || `Camera ${i + 1}`}</option>)}</select></label>
           <label><input type="checkbox" checked={!!settings.roomMode} onChange={event => update({...settings, roomMode:event.target.checked})} /> Default to room mode (large controls and 1280 px camera). Leave off for desk mode.</label>
+          <label><input type="checkbox" checked={settings.activePlay !== false} onChange={event => update({...settings, activePlay:event.target.checked})} /> Active play — smiles and movement earn bonus stickers</label>
+          <label><input type="checkbox" disabled={settings.activePlay === false} checked={!!settings.extraPlayCamera} onChange={event => update({...settings, extraPlayCamera:event.target.checked})} /> Start the camera in other games too (including Loco Pilot)</label>
           <label><input type="checkbox" checked={!!settings.cameraHud} onChange={event => update({...settings, cameraHud:event.target.checked})} /> Camera debug HUD</label>
           {onRemember && <button onClick={onRemember}>Remember people</button>}
           <CameraCheck id={settings.cameraId} />

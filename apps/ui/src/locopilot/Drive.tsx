@@ -89,6 +89,11 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
     if(delta.flag) cue('guard')
     if(delta.flag) speakMimo('Green flag! Let’s go!')
   },[])
+  useEffect(()=>{
+    const coast=(event:Event)=>change({coast:(event as CustomEvent<boolean>).detail})
+    window.addEventListener('jaitra:coast',coast)
+    return ()=>window.removeEventListener('jaitra:coast',coast)
+  },[change])
   const camera=useCallback((value:number)=>change({camera:value}),[change])
   const views=useMemo(()=>cameraCycle(train),[train])
   const cycle=useCallback(()=>{

@@ -5,7 +5,7 @@ import { Train, hz } from './physics'
 import { weatherAt, type Plan } from './weather'
 
 export const initialInput = { flag: false, auto: true, stop: false, notch: 0, brake: 0,
-  sand: false, light: true, horn: 0, camera: 0 }
+  coast: false, sand: false, light: true, horn: 0, camera: 0 }
 export type Input = typeof initialInput
 export class Run {
   train: Train
@@ -45,6 +45,8 @@ export class Run {
       controls.brake = Math.max(.42, controls.brake)
       controls.notch = 0
     }
+    // Ease off traction above 18 km/h, retaining starts and braking authority.
+    if (u.coast && lead.v > 5) controls.notch *= Math.max(0, (10 - lead.v) / 5)
     t.step(distance <= -.5 ? { notch: 0, brake: 1 } : controls)
     this.events.push(...t.events)
     this.peak = Math.max(this.peak, lead.v * 3.6)

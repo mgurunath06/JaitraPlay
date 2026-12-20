@@ -3,6 +3,7 @@ import { RoomContext } from "./roomContext";
 import { log } from "./tuning";
 import { GestureGate, owner } from "./gestures";
 import { FaceOverlay } from "./FaceOverlay";
+import { motionCue, reserveCamera } from "./engagement";
 import { learnDuringPlay, type FaceBox } from "./facePipeline";
 import { diagnostic } from "../app/diagnostics";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -38,7 +39,10 @@ export function CameraPanel({ tuningGame, settings, identity = false, adult, nam
   const [zoneName, setZoneName] = useState("");
   const [drawing, setDrawing] = useState(false);
   const [corner, setCorner] = useState<{ x: number; y: number } | null>(null);
+  const release = useRef<(() => void) | undefined>(undefined);
   const cleanup = useCallback(() => {
+    release.current?.();
+    release.current = undefined;
     generation.current++;
     visibleFaces.current = {faces:[], time:0};
     setPoseLabel("");
@@ -59,7 +63,9 @@ export function CameraPanel({ tuningGame, settings, identity = false, adult, nam
   useEffect(() => { stop(); }, [settings.cameraId, settings.roomMode, stop]);
 
   const start = async () => {
-    cleanup(); const token = generation.current;
+    cleanup();
+    if (simple) release.current = reserveCamera();
+    const token = generation.current;
     setState("starting"); setError(""); setObservation(empty);
     const gate = new GestureGate();
     const history: WristSample[] = [];
@@ -116,6 +122,7 @@ export function CameraPanel({ tuningGame, settings, identity = false, adult, nam
           const observation = observe(data.landmarks, settingsRef.current.zones, history, data.time);
           const hand = observation.hand;
           const pose = data.landmarks[0];
+          if (simple) motionCue(pose, undefined, observation.gesture === "Waving");
           const {faces,time} = visibleFaces.current;
           const nose = pose?.[0];
           const width = settings.roomMode ? 1280 : 640;

@@ -1,3 +1,4 @@
+import { motionCue, reserveCamera } from "../camera/engagement";
 import { learnDuringPlay, startFaces, type FaceBox } from "../camera/facePipeline";
 import type { Sample } from "./drive";
 
@@ -9,13 +10,16 @@ export function camera(
   onFrame?: (presented: number, time: number) => void,
   model?: "hands" | "face" | "pose",
   onFaces?: (faces:FaceBox[])=>void,
+  activeOnly = false,
 ) {
+  const release = activeOnly ? undefined : reserveCamera();
   const video = document.createElement("video");
   let stream: MediaStream | undefined,
     worker: Worker | undefined,
     closed = false;
   let stopLearning: (()=>void) | undefined;
   function stop() {
+    if (!closed) release?.();
     stopLearning?.();
     window.removeEventListener("jaitra:pause-camera", stop);
     closed = true;
@@ -42,7 +46,8 @@ export function camera(
     video.srcObject = stream;
     await video.play();
     if (closed) return;
-    if (!onFrame) stopLearning=learnDuringPlay(video,room);
+    if (activeOnly) stopLearning=startFaces(video,room,()=>{},()=>{},false,false,true);
+    else if (!onFrame) stopLearning=learnDuringPlay(video,room);
     if (onFaces) stopLearning=startFaces(video,room,onFaces,()=>{});
     if (onFrame) {
       const count: VideoFrameRequestCallback = (time, frame) => {
@@ -54,10 +59,19 @@ export function camera(
     }
     worker = new Worker(new URL("camera/face-worker.js", new URL(import.meta.env.BASE_URL, location.href)));
     worker.onerror = stop;
+    let sampled = -Infinity;
     worker.onmessage = ({ data }) => {
       if (data.type === "error") return stop();
+      if (closed) return;
+      if (data.drive && !onFrame) motionCue(data.drive.pose, data.drive.hands?.[0]);
       if (data.drive) onSample(data.drive, data.time);
-      video.requestVideoFrameCallback(async (time) => {
+      const sample: VideoFrameRequestCallback = async (time) => {
+        if (closed) return;
+        if (activeOnly && time - sampled < 125) {
+          video.requestVideoFrameCallback(sample);
+          return;
+        }
+        sampled = time;
         try {
           // Models look at ~200 px inputs; a 640 px frame is plenty and much cheaper to move.
           const w = video.videoWidth || 640,
@@ -71,7 +85,8 @@ export function camera(
         } catch {
           stop();
         }
-      });
+      };
+      video.requestVideoFrameCallback(sample);
     };
     worker.postMessage({ type: "init", model, warmHands: !room && model !== "face" });
   }

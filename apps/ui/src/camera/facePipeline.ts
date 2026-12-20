@@ -1,3 +1,4 @@
+import { faceCue } from "./engagement";
 import { coreFetch } from "../app/coreFetch";
 import { candidates, GestureGate } from "./gestures";
 import type { GestureRecognizerResult } from "@mediapipe/tasks-vision";
@@ -172,7 +173,13 @@ export function startFaces(video: HTMLVideoElement, room: boolean,
           lastReaction=data.time;
         }
       }
-      if (play) { publishExpression(label); schedule(); return; }
+      if (play) {
+        publishExpression(label);
+        const expression = gameExpression();
+        if (expression) faceCue(expression === "happy");
+        schedule();
+        return;
+      }
       const jitter = Math.max(0,...data.faces.map(f => f.jitter));
       const gesture = gate.update(data.result ? candidates(data.result, data.faces, width, height) : [], data.time);
       const hands = room ? "" : ` hands ${data.handBackend} ${data.handMs?.toFixed(1)} ms`;

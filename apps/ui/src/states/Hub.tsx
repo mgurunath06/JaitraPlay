@@ -1,3 +1,4 @@
+import { ActivePlay } from "../camera/ActivePlay";
 import { coreFetch } from "../app/coreFetch";
 import { learning } from "./learning";
 import { places, playlist, stickers, type Sticker } from "./island";
@@ -96,6 +97,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
   const [offline, setOffline] = useState(false);
   const [adventure, setAdventure] = useState(false);
   const [trip, setTrip] = useState<Activity[]>([]);
+  const [bonuses, setBonuses] = useState(0);
   const [earned, setEarned] = useState(0);
   const [saveFailed, setSaveFailed] = useState(false);
   const retry = useRef<number | undefined>(undefined);
@@ -128,14 +130,19 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
   }, [day]);
   useEffect(() => {
     if (!selected) return;
-    const complete = () => {
+    const complete = (event: Event) => {
       sync(selected.activityId);
-      setEarned(count => count + 1);
+      if (event.type === "jaitra:active-bonus") setBonuses(count => count + 1);
+      else setEarned(count => count + 1);
       reactMimo("correct");
       if (window.AudioContext) previewTone();
     };
     window.addEventListener("jaitra:round-complete", complete);
-    return () => window.removeEventListener("jaitra:round-complete", complete);
+    window.addEventListener("jaitra:active-bonus", complete);
+    return () => {
+      window.removeEventListener("jaitra:round-complete", complete);
+      window.removeEventListener("jaitra:active-bonus", complete);
+    };
   }, [selected]);
   const total = book.reduce((n, item) => n + item.amount, 0);
   const catalog: Activity[] = letterActivities.length ? [...activities, ABC_ACTIVITY] : [...activities];
@@ -165,10 +172,10 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
     speakMimo(activity.activityId === "road_trip" ? "Road Trip" : activity.title);
   };
   function home() {
-    clearTimeout(landing.current); quietMimo(); clearMimoAnswer(); setSelected(null); setAdventure(false); setTrip([]); setEarned(0); visit("");
+    clearTimeout(landing.current); quietMimo(); clearMimoAnswer(); setSelected(null); setAdventure(false); setTrip([]); setEarned(0); setBonuses(0); visit("");
   }
   function start(list: Activity[]) {
-    clearTimeout(landing.current); clearMimoAnswer(); announce(list[0]); setTrip(list.slice(1)); setSelected(list[0]); setEarned(0);
+    clearTimeout(landing.current); clearMimoAnswer(); announce(list[0]); setTrip(list.slice(1)); setSelected(list[0]); setEarned(0); setBonuses(0);
   }
   useEffect(() => { onPlayingChange(Boolean(selected || place)); return () => onPlayingChange(false); }, [selected, place, onPlayingChange]);
   useEffect(home, [homeRequest]);
@@ -217,6 +224,7 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
         {!!today.length && <button onClick={() => { setAdventure(true); start(today); }}>▶ Play today’s adventure</button>}
       </footer>
     </section>
+    {selected && gameReady && setup.activePlay !== false && <ActivePlay key={selected.activityId} settings={setup} />}
     {selected ? <Suspense fallback={<p role="status">Loading?</p>}>{game(selected)}</Suspense> : place && <section className="panel destination" data-place={place} data-still={!!setup.reducedMotion}>
       <button className="back-button game-back" onClick={home}>← Exit to home</button>
       <h1>{current?.title ?? "Sticker book"}</h1>
@@ -251,14 +259,14 @@ export function Hub({ activities, voiceAvailable = false, onPlayingChange, onSto
         </button>;
       })}</div>}
     </section>}
-    {selected && earned > 0 && <aside className="island-reward" data-still={!!setup.reducedMotion} aria-live="polite">
+    {selected && earned + bonuses > 0 && <aside className="island-reward" data-still={!!setup.reducedMotion} aria-live="polite">
       <button aria-label="Sticker book" onClick={openBook}>📖
-        <span className="prize" key={earned} aria-hidden="true">{selected.icon || "⭐"}</span>
+        <span className="prize" key={earned + bonuses} aria-hidden="true">{selected.icon || "⭐"}</span>
       </button>
       <Trail total={total} />
       {saveFailed && <small>Sticker save unconfirmed</small>}
-      {adventure && !trip.length && <button onClick={home}>Adventure complete! Back to Mimo’s Island</button>}
-      {!!trip.length && <button onClick={() => start(trip)}>Next stop · {trip[0].title} →</button>}
+      {earned > 0 && adventure && !trip.length && <button onClick={home}>Adventure complete! Back to Mimo’s Island</button>}
+      {earned > 0 && !!trip.length && <button onClick={() => start(trip)}>Next stop · {trip[0].title} →</button>}
     </aside>}
   </>;
 }
