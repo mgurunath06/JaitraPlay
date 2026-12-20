@@ -177,3 +177,10 @@ A synthesized two-tone horn in `sound.ts` plays only until the recording has dec
 
 ### ROUTE-01 maglev corridors
 Mumbai–Delhi and Chennai–Bangalore reuse the LP-21 guideway and stations. Terrain, skylines, Gateway of India and India Gate silhouettes are original procedural geometry in locopilot/scene.ts. No external assets.
+
+## COACH-01 rolling stock
+
+The coach signs, liveries, faceted coal loads and vehicle fittings in
+`apps/ui/src/locopilot/stock.ts` are original procedural work. Contact shading
+is baked into vertex colours. The shared fleet material reuses the existing
+CC0 rust_coarse_01 normal texture. No external artwork or logos were added.
