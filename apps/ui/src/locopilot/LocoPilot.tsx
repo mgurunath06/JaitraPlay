@@ -22,6 +22,7 @@ const places = {
   hsrReturn: ['🚅', 'Ahmedabad–Mumbai HSR'],
   pamban: ['🌉', 'Chennai → Rameswaram'], cape: ['🌅', 'Rameswaram → Kanyakumari'],
   island: ['🛕', 'Kanyakumari → Rameswaram'], chennai: ['🌴', 'Rameswaram → Chennai'],
+  nilgiri: ['🍃', 'Nilgiri hills'], araku: ['🌄', 'Araku valley'],
   plains: ['🌾', 'Plains'], kasara: ['⛰️', 'Kasara Ghat'],
   speed: ['🏁', 'Speed track'], hsr: ['🚅', 'Mumbai–Ahmedabad HSR'],
   konkan: ['🌴', 'Konkan'], desert: ['🐪', 'Desert'],
@@ -126,7 +127,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
   const unit = modular(engine)
   const middle = build.middle ?? (engine === 'L0' ? 5 : 0)
   const train = new Train({ engine, middle, trial: build.trial, second: build.second,
-    coaches: unit ? [] : [...cars, 'slr'], banker: engine === 'Freight' && place === 'kasara' ? 'paired' : build.banker, route: routes[place] })
+    coaches: unit ? [] : [...cars, 'slr'], banker: engine === 'Freight' && (place === 'kasara' || place === 'araku') ? 'paired' : build.banker, route: routes[place] })
   const count = train.engine.cars || 2 + cars.length + Number(!!build.second)
 
   function say(message: string) {
@@ -195,8 +196,8 @@ export default function LocoPilot({ home }: { home: () => void }) {
         const [icon, name] = places[id]
         return <button key={id} className={'lp-card ' + id} aria-pressed={place === id}
           onClick={() => change({ ...build, place: id,
-            second: id === 'desert' ? undefined : build.second,
-            banker: id === 'desert' ? undefined : build.banker }, name + '!')}>
+            second: id === 'desert' || id === 'nilgiri' ? undefined : build.second,
+            banker: id === 'desert' || id === 'nilgiri' ? undefined : build.banker }, name + '!')}>
           {icon} <b>{name}</b></button>
       })}
       <button className="lp-sky" aria-label={'Sky: ' + times[sky.time][1]} onClick={() => {

@@ -85,6 +85,8 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet||s.guideway)
   const sand = !train.route[0].electrified&&!train.route[0].guideway
   const place=train.route.at(-1)?.station ?? ''
+  const tea=place==='Coonoor', coffee=place==='Araku'
+  const mountain=tea||coffee
   const showValley=valley(scene,place)
   const origin=train.route[0].guideway
   const elevated=!!origin||!!train.route[0].standard
@@ -94,7 +96,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   const details:T.Object3D[]=[]
   const unlit:T.MeshBasicMaterial[]=[]
   const haze = coast ? 0xadc1ca : sand ? 0xffe0ad : 0xc4e1ee
-  scene.fog = new T.FogExp2(haze,ghat?.00085:coast?.0011:.00095)
+  scene.fog = new T.FogExp2(haze,tea?.00165:ghat?.00085:coast?.0011:.00095)
   scene.background = new T.Color(haze)
   const ambient=new T.HemisphereLight(0xdcefff,0x978467,1.45)
   scene.add(ambient)
@@ -150,10 +152,10 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       const terrain=new T.PlaneGeometry(1,1,2,40)
       const pos=terrain.attributes.position
       for(let row=0;row<=40;row++) {
-        const {p,q}=at(base+row*5-2.5)
+        const {p,q,s}=at(base+row*5-2.5)
         const yaw=new T.Euler().setFromQuaternion(q,'YXZ').y
         for(const [col,d] of [5,40,95].entries()) {
-          const h=(elevated?-10:coast&&side>0?-16:-.82)-(col===2?12:0)
+          const h=mountain&&s.bridge?-16:(elevated?-10:coast&&side>0?-16:-.82)-(col===2?12:0)
           pos.setXYZ(row*3+col,p.x+Math.cos(yaw)*side*d,p.y+h,p.z-Math.sin(yaw)*side*d)
         }
       }
@@ -405,6 +407,14 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       }
       if(s.bridge) {
         put(0x388292,x,0,-15,500,.5,6)
+        if(coffee&&x%200===0) {
+          // Split ribbons of water over a stepped basalt face.
+          for(let j=0;j<3;j++) {
+            put(0x484748,x,-59+j*4,8-j*9,30,46-j*18,34)
+            for(const d of [-4,0,3]) put(d?0xa7dbe4:0xe7faff,x+d,-43+j*4,22-j*18,2,18,3)
+            put(0xa7dbe4,x,-41+j*4,13-j*18,6,1,12)
+          }
+        }
 
       } else if(!elevated) {
         put(sand?0xe8ad5d:0x79883e,x,left/2,-1.1,16-left,1,5.24)
@@ -420,7 +430,13 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
           if(x%20===0) {
             if(!ghat&&!sand&&!coast) put(x%60?0xbcb746:0x5b8736,x,side*46,-1,70,.3,19)
           }
-          if(ghat && x<train.length-300)
+          if(mountain&&!s.tunnel&&!road&&x<train.length-300&&side===1&&x%10===0) {
+            for(let row=0;row<5;row++) {
+              const height=tea?1.4:2.6+n
+              put(tea?0x76a434:0x345b27,x,15+row*4,height/2-.8,2.7,height,tea?9.6:6,0,true)
+            }
+          }
+          if(ghat && (!mountain||side<0||s.tunnel) && x<train.length-300)
             put(0x484748,x,edge+side*(s.tunnel?10:18+n*7),2,7,6+n*14,8,n*.32,true)
           if(!sand&&!s.tunnel&&!road&&!(coast&&side===1)&&x<train.length-300) {
             for(let i=0;i<3;i++) put(grass,x+i*1.67,edge+side*(3+n*1.6),-.61,1+n,1+n,1)
@@ -487,6 +503,14 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         put(0xffcd34,x,2.6,.97,.16,.03,5.1)
       }
     }
+    if(tea) train.route.forEach((segment,i)=>{
+      const stop=train.ends[i]
+      if(!segment.station||stop===platform||stop<base||stop>=base+200) return
+      put(0xc7bba5,stop-35,5.4,0,6,1.9,110)
+      put(0xf3be44,stop-15,8,2.6,6,3.4,14)
+      put(0xc44125,stop-15,8,4.5,8,.5,16)
+      board(stop+8,segment.station,2.6,5)
+    })
     for(const road of roads) if(road>=base&&road<base+200) {
       put(0x47464a,road,0,-.07,85,.24,7)
       const far=place==='Plains'||(ghat&&road<900)?-27:-11

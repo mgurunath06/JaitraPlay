@@ -1,9 +1,29 @@
 ﻿// @vitest-environment node
 import { expect, it, vi } from 'vitest'
-import { guideways, yardRoutes, routes } from './data'
+import { mountainRoutes, guideways, yardRoutes, routes } from './data'
 import { initialInput, Run } from './run'
 import { hz } from './physics'
 import { alignment, buildScene } from './scene'
+
+for (const [id,engine] of [['nilgiri','Steam'],['araku','WDP4D'],['araku','Freight']] as const) {
+  it('loads and auto-drives '+id+' with '+engine,()=>{
+    const freight=engine==='Freight'
+    const run=new Run({engine,route:mountainRoutes[id],banker:freight?'paired':'off',
+      coaches:freight?[...Array(40).fill('coal'),'slr']:['chair','slr']})
+    const world=buildScene(run.train)
+    run.change({...initialInput,flag:true})
+    for(let i=0;i<hz*1800&&!run.done;i++) {
+      run.step()
+      if(i%(hz*10)===0) {
+        const frame=run.frame()
+        world.update(frame,frame,1,run.input,1,0)
+      }
+    }
+    expect(run.done).toBe(true)
+    expect(Math.abs(run.frame().record!.metrics.stopError)).toBeLessThan(2)
+    if(freight) expect(run.train.banker).toBe('detached')
+  })
+}
 
 for (const [place,route] of Object.entries(routes)) {
   it('builds and drives '+place,()=>{

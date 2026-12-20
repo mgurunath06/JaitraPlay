@@ -4,6 +4,26 @@ import { dirname, resolve } from 'node:path'
 import { BufferGeometry, Float32BufferAttribute } from 'three'
 
 const source = JSON.parse(readFileSync(new URL('../apps/ui/src/locopilot/terrain.json', import.meta.url)))
+// Original 50 m height fields. Keep the central bends clear of distant terrain.
+for (const tea of [true, false]) {
+  const rows = []
+  const sections = tea ? 3 : 5
+  const radius = tea ? 320 : 480
+  const stride = 550 + 4 * radius * Math.sin(200 / radius)
+  for (let z = -4000; z <= 4600 + sections * stride; z += 50) {
+    const row = []
+    const climb = Math.min(sections, Math.max(0, (z - 600) / stride))
+    const base = climb * 1050 / (tea ? 32 : 45)
+    for (let x = -3200; x <= 3200; x += 50) {
+      const ridge = Math.sin(z / 187 + x / 290) + .5 * Math.cos(x / 87 - z / 133)
+      const slope = Math.min(1, Math.max(0, (Math.abs(x) - 200) / (x < 0 ? 430 : 960)))
+      const height = base - 29 + slope * (310 + ridge * 140 + 25 * Math.sin(x / 33 + z / 41))
+      row.push(Math.round(height), tea ? (ridge > 0 ? 0x709746 : 0x537b46) : (ridge > 0 ? 0x416939 : 0x305643))
+    }
+    rows.push(row)
+  }
+  source[tea ? 'Coonoor' : 'Araku'] = rows
+}
 const side = 17
 const vertices = side ** 2
 const indices = []

@@ -118,13 +118,35 @@ export const guideways = {
   chennai: coast('Rameswaram', 'Chennai', true),
 }
 
-export const allRoutes = { ...yardRoutes, ...guideways }
+// Equal, opposite S-bends bring each climbing section back to the valley axis.
+function mountain(tea: boolean) {
+  const limit = tea ? 36 : 55
+  const leg = (length: number, options: Partial<Segment> = {}) =>
+    track(length, limit, { electrified: !tea, ...options })
+  const route = [leg(600)]
+  const grade = tea ? 1/32 : 1/45
+  const bend = { grade, radius: tea ? 320 : 480 }
+  const sections = tea ? 3 : 5
+  for (let i = 0; i < sections; i++) {
+    const last = i === sections - 1
+    route.push(
+      leg(200, bend), leg(200, { ...bend, tunnel: true }),
+      leg(250, { grade, bridge: true }),
+      leg(200, { ...bend, tunnel: !tea }), leg(200, { ...bend, summit: last }),
+      leg(300, { station: last ? (tea ? 'Coonoor' : 'Araku') : tea ? ['Kallar', 'Hillgrove'][i] : undefined }),
+    )
+  }
+  return route
+}
+
+export const mountainRoutes = { nilgiri: mountain(true), araku: mountain(false) }
+export const allRoutes = { ...yardRoutes, ...mountainRoutes, ...guideways }
 export type RouteId = keyof typeof allRoutes
 const hills: RouteId[] = ['kasara', 'konkan']
 const wired: RouteId[] = ['plains', 'speed', ...hills]
 export const routesByEngine: Record<Config['engine'], RouteId[]> = {
-  Steam: hills, Freight: hills,
-  WAP7: wired, WAP7HS: wired, WAG9: wired, WDP4D: [...wired, 'desert'],
+  Steam: [...hills, 'nilgiri'], Freight: [...hills, 'araku'],
+  WAP7: wired, WAP7HS: wired, WAG9: wired, WDP4D: [...wired, 'desert', 'araku'],
   VB: wired, VBS: wired, VB8: wired, VB16: wired, VB20: wired,
   E5: ['hsr', 'hsrReturn'],
   L0: ['pamban', 'cape', 'island', 'chennai', 'delhi', 'bangalore'],

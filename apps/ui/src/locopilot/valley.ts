@@ -24,7 +24,7 @@ export function valley(scene:T.Scene,place:string) {
   const request=new AbortController()
   let data:DataView|undefined
   let started=false
-  const station=['Plains','Igatpuri','Konkan','Desert','Speed track','Ahmedabad'].includes(place)?place:'Plains'
+  const station=['Plains','Igatpuri','Konkan','Desert','Speed track','Ahmedabad','Coonoor','Araku'].includes(place)?place:'Plains'
   function start() {
     if(started || typeof document==='undefined') return
     started=true

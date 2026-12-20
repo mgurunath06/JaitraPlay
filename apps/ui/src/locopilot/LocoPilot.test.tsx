@@ -89,6 +89,15 @@ it('restores steam to its first permitted route and filters by engine', () => {
   expect(screen.getByRole('button', { name: /Plains/ })).toHaveAttribute('aria-pressed', 'true')
 })
 
+it('offers the mountain routes only to their assigned engines', () => {
+  yard()
+  for (const name of ['Heritage Steam','Coal Freight','WDP-4D','WAP-7','Vande Bharat']) {
+    tap(new RegExp(name + '$'))
+    expect(!!screen.queryByText('Nilgiri hills')).toBe(name === 'Heritage Steam')
+    expect(!!screen.queryByText('Araku valley')).toBe(name === 'Coal Freight' || name === 'WDP-4D')
+  }
+})
+
 it('cycles the two picture buttons and Mimo names the choice', () => {
   yard()
   const time = screen.getByRole('button', { name: 'Sky: Changing' })
