@@ -28,6 +28,11 @@
 .lp .kasara { --land: #96b1b8 }
 .lp .pamban, .lp .cape, .lp .island, .lp .chennai { --land: #66d9e7 }
 .lp .konkan { --land: #51d7d7 }
+.lp .lp-options:has(.kerala, .sakleshpur, .vizagGoods) { gap: .45vw; max-height: none }
+.lp .lp-options .lp-card:is(.kerala,.sakleshpur,.ghatGoods,.mysuru,.andhra,.vizagGoods,.desert,.araku) {
+  flex-grow: 1.6; overflow-wrap: anywhere; font-size: clamp(20px,1.4vw,34px);
+}
+.lp :is(.kerala,.andhra,.vizagGoods) { --land: #55d8ce }
 .lp .desert { --land: #ffce7a }
 .lp-yard { display: grid; grid-template-columns: auto 1fr auto; gap: 2vw; align-items: center; background: #204960; padding: 1vw; border-radius: 24px }
 .lp-yard strong { font-size: 2em; color: #ffdb66 }

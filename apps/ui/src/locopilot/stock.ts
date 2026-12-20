@@ -26,7 +26,7 @@ function coalLoad(length:number,segments:number) {
 }
 
 // Bake each prototype once. Separate glass preserves the sharp sky reflection.
-export function prototypeFor(kind:string,level:number,winter=false) {
+export function prototypeFor(kind:string,level:number,winter=false,royal=false) {
   const pieces:T.BufferGeometry[][]=[[],[]]
   function part(color:number,x:number,y:number,z:number,w:number,h:number,d:number,
     rx=0,ry=0,rz=0,shape:T.BufferGeometry=box) {
@@ -48,7 +48,7 @@ export function prototypeFor(kind:string,level:number,winter=false) {
   const diesel=kind==='WDP4D'||kind==='WDG4', electric=high||kind.startsWith('WAP7')||kind==='WAG9'
   const bullet=kind.startsWith('E5')
   const motor=diesel||electric, nose=kind==='cab'||kind==='E5cab', vb=nose||kind==='VB'||kind==='VBS'||bullet, van=kind==='slr'
-  const paint=twin?0x136776:kind==='WDG4'?0xcd7629:kind.startsWith('WAG9')?0x187045:diesel?blue:electric||vb?ivory:red
+  const paint=royal?0x782046:twin?0x136776:kind==='WDG4'?0xcd7629:kind.startsWith('WAG9')?0x187045:diesel?blue:electric||vb?ivory:red
   const stripe=high?yellow:bullet?0xe13a82:kind==='VBS'?0xed8c26:kind==='WAG9'?yellow:diesel?ivory:electric?red:vb?blue:silver
   const band=kind==='general'?0x177052:kind==='sleeper'?0x234986:kind==='ac3'?0x582559:0x992422
   if(kind==='stack'||kind==='coils') {
@@ -73,12 +73,12 @@ export function prototypeFor(kind:string,level:number,winter=false) {
   }
   if(far&&!kind.startsWith('truck')&&!bullet) {
     const freight=kind==='BOXN'||kind==='brakeVan'
-    part(freight?0x984935:kind==='Steam'?0x164b41:kind.startsWith('L0')?ivory:paint,
+    part(freight?0x984935:kind==='Steam'?(royal?0x782046:0x164b41):kind.startsWith('L0')?ivory:paint,
       0,freight?2.1:2.5,0,3.2,freight?2.3:3.4,23)
     return [mergeGeometries(pieces[0]),null]
   }
   if(kind==='Steam') {
-    const brass=0xdaaa52, green=0x164b41
+    const brass=royal?0xffce58:0xdaaa52, green=royal?0x782046:0x164b41
     part(red,0,1.12,-4.2,3,.32,14.4)
     part(green,0,2.61,-5.62,2.32,10.8,2.32,Math.PI/2,0,0,cylinder)
     part(black,0,2.61,-10,2.36,2.44,2.36,Math.PI/2,0,0,cylinder)
@@ -412,12 +412,13 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
   const materials=[new T.MeshStandardMaterial({vertexColors:true,map:grime,bumpMap:grime,
     bumpScale:.014,metalness:.36,roughness:wet?.19:.41}),
     new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.07})]
+  const royal=train.config.engine==='Steam'&&train.route.at(-1)?.station==='Jaisalmer'
   const winterRoute=train.route.at(-1)?.station==='Srinagar'
   const baked=new Map<string,T.BufferGeometry>()
   function install(model:T.Group) {
     model.traverse(node=>{
       // The legacy GLB predates the detailed stock. Only reuse its distant meshes.
-      if(winterRoute&&/^(cab|VB)2/.test(node.name)) return
+      if(royal||winterRoute&&/^(cab|VB)2/.test(node.name)) return
       if(node instanceof T.Mesh&&/2(Body|Glass)$/.test(node.name)) baked.set(node.name,node.geometry)
     })
     for(const [key,group] of batches) group.forEach((mesh,i)=>{
@@ -438,7 +439,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       const key=kind+level
       group=[]
       const winter=winterRoute && (kind==='VB'||kind==='cab')
-      const parts=!winter&&baked.has(key+'Body')?[baked.get(key+'Body'),baked.get(key+'Glass')]:prototypeFor(kind,level,winter)
+      const parts=!winter&&baked.has(key+'Body')?[baked.get(key+'Body'),baked.get(key+'Glass')]:prototypeFor(kind,level,winter,royal)
       parts.forEach((geometry,i)=>{
         if(!geometry) return
         const mesh=new T.InstancedMesh(geometry,materials[i],size*2)

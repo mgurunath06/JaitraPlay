@@ -18,6 +18,12 @@ const stock = {
   general: ['👪', 'General'], pantry: ['🍲', 'Pantry'],
 }
 const places = {
+  kerala: ['🛶','Kerala · Thiruvananthapuram → Kochi → Kasaragod'],
+  sakleshpur: ['🌳','Karnataka · Sakleshpur → Subrahmanya'],
+  ghatGoods: ['🌳','Karnataka · Sakleshpur → Subrahmanya goods'],
+  mysuru: ['🏰','Karnataka · Bengaluru → Mysuru'],
+  andhra: ['🌉','Andhra Pradesh · Vijayawada → Rajahmundry → Visakhapatnam'],
+  vizagGoods: ['⚓','Andhra Pradesh · Visakhapatnam port goods'],
   assam: ['🍃','Guwahati → New Jalpaiguri'],
   barak: ['🌿','Lumding → Silchar · Barak valley'],
   barakGoods: ['🌿','Lumding → Silchar · Short mixed goods'],
@@ -28,10 +34,10 @@ const places = {
   hsrReturn: ['🚅', 'Ahmedabad–Mumbai HSR'],
   pamban: ['🌉', 'Chennai → Rameswaram'], cape: ['🌅', 'Rameswaram → Kanyakumari'],
   island: ['🛕', 'Kanyakumari → Rameswaram'], chennai: ['🌴', 'Rameswaram → Chennai'],
-  nilgiri: ['🍃', 'Nilgiri hills'], araku: ['🌄', 'Araku valley'],
+  nilgiri: ['🍃', 'Nilgiri hills'], araku: ['🌄', 'Andhra Pradesh · Araku valley'],
   plains: ['🌾', 'Plains'], kasara: ['⛰️', 'Kasara Ghat'],
   speed: ['🏁', 'Speed track'], hsr: ['🚅', 'Mumbai–Ahmedabad HSR'],
-  konkan: ['🌴', 'Konkan'], desert: ['🐪', 'Desert'],
+  konkan: ['🌴', 'Konkan'], desert: ['🐪', 'Rajasthan · Jaipur → Jodhpur → Jaisalmer'],
 }
 const shed = {
   L0: ['🇮🇳', 'Bharat Maglev', 'Our dream line! At speed magnets lift us clear of the wheels on a special guideway. L0 service 500, design 550, record 603 km/h!'],
@@ -47,9 +53,9 @@ const shed = {
   VBS: ['🌙', 'VB Sleeper', 'Vande Bharat Sleeper can reach 200 on the speed track!'],
   E5: ['🚅', 'Bullet train', 'Standard gauge only! 320 service · 350 design.'],
 }
-const passengerOnly = (place: string) => ['kashmir','assam','barak'].includes(place)
+const passengerOnly = (place: string, engine: string) => (place==='sakleshpur' && engine!=='Freight') || ['kashmir','assam','barak','kerala','mysuru','andhra','desert'].includes(place)
 const times = { day: ['🌞', 'Day'], night: ['🌙', 'Night'], changing: ['🌗', 'Changing'] }
-const weathers = { clear: ['☀️', 'Sun'], cloudy: ['☁️', 'Clouds'], rain: ['🌧️', 'Rain'], snow: ['❄️', 'Snow'], fog: ['🌫️', 'Fog'], surprise: ['🎲', 'Surprise'] }
+const weathers = { clear: ['☀️', 'Sun'], cloudy: ['☁️', 'Clouds'], rain: ['🌧️', 'Rain'], sandstorm: ['🌪️','Sandstorm'], snow: ['❄️', 'Snow'], fog: ['🌫️', 'Fog'], surprise: ['🎲', 'Surprise'] }
 function savedSky(): SkyChoice {
   try {
     const s = JSON.parse(localStorage.getItem('locopilot.sky') ?? 'null')
@@ -75,7 +81,7 @@ function restore(): Build {
         ? [10,20,40].includes(b.cars.length) && b.cars.every((c: Kind) => c === 'coal')
         : routes[b.place as Build['place']][0].goods || b.cars.length <= 24)
       && b.cars.every((c: Kind) => keys(stock).includes(c))
-      && !configError({ ...b, route: routes[b.place as Build['place']], coaches: (passengerOnly(b.place) || routes[b.place as Build['place']][0].goods) ? [...b.cars,'slr'] : [] })) return b
+      && !configError({ ...b, route: routes[b.place as Build['place']], coaches: (passengerOnly(b.place,b.engine) || routes[b.place as Build['place']][0].goods) ? [...b.cars,'slr'] : [] })) return b
   } catch { /* Storage is optional. */ }
   return initial
 }
@@ -133,10 +139,11 @@ export default function LocoPilot({ home }: { home: () => void }) {
     files.current = undefined
   }, [])
   const { engine, cars, place } = build
-  const sky: SkyChoice = place !== 'kashmir' && savedChoice.weather === 'snow'
+  const sky: SkyChoice = (place !== 'kashmir' && savedChoice.weather === 'snow') || (place !== 'desert' && savedChoice.weather === 'sandstorm')
     ? { ...savedChoice, weather:'clear' } : savedChoice
   const unit = modular(engine)
   const middle = build.middle ?? (engine === 'L0' ? 5 : 0)
+  const weatherLabel = (w:SkyChoice['weather']) => place==='kerala' && w==='rain' ? 'Monsoon' : weathers[w][1]
   const train = new Train({ engine, middle, trial: build.trial, second: build.second,
     coaches: unit ? [] : [...cars, 'slr'], banker: engine === 'Freight' && (place === 'kasara' || place === 'araku') ? 'paired' : build.banker, route: routes[place] })
   const goods = !!train.route[0].goods
@@ -162,7 +169,8 @@ export default function LocoPilot({ home }: { home: () => void }) {
     } else if (goods && next.cars === cars) next = { ...next, cars:initial.cars }
     else if (build.engine === 'Freight' && next.engine !== 'Freight' && next.cars === build.cars)
       next = { ...next, cars: initial.cars }
-    if (passengerOnly(next.place)) next = { ...next, second:undefined, banker:undefined,
+    if (next.place === 'sakleshpur') next = { ...next, second:undefined, banker:undefined }
+    if (passengerOnly(next.place,next.engine)) next = { ...next, second:undefined, banker:undefined,
       cars:next.cars.every(passengerCoach) ? next.cars : initial.cars }
     remember(undo ? history.slice(0, -1) : [...history.slice(-99), build])
     set(next)
@@ -225,9 +233,9 @@ export default function LocoPilot({ home }: { home: () => void }) {
         const all = keys(times), time = all[(all.indexOf(sky.time) + 1) % all.length]
         nextSky({ time }, times[time][1] + '!')
       }}>{times[sky.time][0]}</button>
-      <button className="lp-sky" aria-label={'Weather: ' + weathers[sky.weather][1]} onClick={() => {
-        const all = keys(weathers).filter(w => w !== 'snow' || place === 'kashmir'), weather = all[(all.indexOf(sky.weather) + 1) % all.length]
-        nextSky({ weather }, weathers[weather][1] + '!')
+      <button className="lp-sky" aria-label={'Weather: ' + weatherLabel(sky.weather)} onClick={() => {
+        const all = keys(weathers).filter(w => (w !== 'snow' || place === 'kashmir') && (w !== 'sandstorm' || place === 'desert')), weather = all[(all.indexOf(sky.weather) + 1) % all.length]
+        nextSky({ weather }, weatherLabel(weather) + '!')
       }}>{weathers[sky.weather][0]}</button>
     </div>
     <div className="lp-yard" ref={yard}>
@@ -280,7 +288,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
       <button onClick={() => cars.length
         ? change({ ...build, cars: cars.slice(0, -1) }, 'Removed ' + stock[cars[cars.length-1]][1])
         : say('Only the engine and guard van remain!')}>− Last car</button>
-      {!passengerOnly(place) && <><span>🚂 + 🚂 Double-header</span>
+      {!passengerOnly(place,engine) && <><span>🚂 + 🚂 Double-header</span>
       {keys(shed).filter((id): id is Loco => !modular(id) && id !== 'Steam' && id !== 'Freight' && id !== 'WAG12B' && id !== 'WDG4').map(id =>
         <button key={id} aria-label={'Second ' + id} aria-pressed={build.second === id} onClick={() => {
           const second = build.second === id ? undefined : id
@@ -291,7 +299,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
       <button onClick={() => say('The guard rides last. I keep the van there for you!')}><VehiclePicture id="slr"/>🔒 SLR last</button>
     </div>
     <div className="lp-options">
-      {keys(stock).filter(kind => !passengerOnly(place) || passengerCoach(kind)).map(kind => <button key={kind} style={{ touchAction: 'none' }}
+      {keys(stock).filter(kind => (!passengerOnly(place,engine)) || passengerCoach(kind)).map(kind => <button key={kind} style={{ touchAction: 'none' }}
           onPointerDown={e => {
             if (!e.currentTarget.setPointerCapture) return
             e.currentTarget.setPointerCapture(e.pointerId)

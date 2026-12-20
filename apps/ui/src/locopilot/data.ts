@@ -84,7 +84,11 @@ export const routes = {
     track(1500, 100, { grade: 1 / 150 }), track(1500, 80, { grade: -1 / 150, wet: true, bridge: true }),
     track(1500, 90, { grade: 1 / 150, wet: true }), track(1500, 100, { grade: -1 / 150, bridge: true, station: 'Konkan' }),
   ],
-  desert: [track(8000, 120, { electrified: false, station: 'Desert' })],
+  desert: [
+    track(1600,120,{region:'Jaipur'}), track(1800,120,{region:'Hill forts',radius:4200}),
+    track(1000,100,{region:'Jodhpur',station:'Jodhpur'}),
+    track(2400,120,{region:'Thar',radius:5100}), track(1200,100,{region:'Golden fort',station:'Jaisalmer'}),
+  ],
 }
 
 export type Loco = 'WAP7' | 'WAP7HS' | 'WDP4D' | 'WAG9'
@@ -211,15 +215,37 @@ const barak = [
   track(800,70,{station:'Silchar'}),
 ].map(s=>({...s,electrified:false}))
 const barakGoods = barak.map(s=>({...s,goods:true}))
-export const allRoutes = { assam, barak, barakGoods, kashmir, ...goodsRoutes, ...yardRoutes, ...mountainRoutes, ...guideways }
+const kerala = [
+  track(1200,120,{region:'Thiruvananthapuram',wet:true}),
+  track(1600,110,{region:'Backwaters',radius:3600,wet:true}),
+  track(800,100,{station:'Kochi'}), track(2000,130,{region:'Arabian Sea',wet:true}),
+  track(1400,110,{station:'Kasaragod'}),
+]
+const sakleshpur = [
+  track(600,70,{region:'Sakleshpur'}),
+  ...Array.from({length:5},(_,i)=>[
+    track(200,65,{radius:850,grade:-.01}), track(400,65,{tunnel:true,grade:-.012}),
+    track(200,65,{bridge:true}), track(200,65,{tunnel:i%2===0}),
+  ]).flat(),
+  track(800,70,{station:'Subrahmanya'}),
+]
+const mysuru = [track(1600,110,{region:'Bengaluru'}),track(1400,110,{radius:4000}),track(1000,100,{station:'Mysuru'})]
+const port = [track(1200,90,{region:'Port'}),track(1200,90,{region:'Bay of Bengal',station:'Visakhapatnam'})]
+const andhra = [
+  track(1800,130,{region:'Vijayawada'}), track(2000,100,{region:'Godavari',bridge:true}),
+  track(800,100,{station:'Rajahmundry'}), track(1400,120,{radius:3500}), ...port,
+]
+const vizagGoods = port.map(s=>({...s,goods:true}))
+const ghatGoods = sakleshpur.map(s=>({...s,goods:true}))
+export const allRoutes = { kerala, sakleshpur, mysuru, andhra, vizagGoods, ghatGoods, assam, barak, barakGoods, kashmir, ...goodsRoutes, ...yardRoutes, ...mountainRoutes, ...guideways }
 export type RouteId = keyof typeof allRoutes
 const hills: RouteId[] = ['kasara', 'konkan']
 const wired: RouteId[] = ['plains', 'speed', ...hills]
-const valleyRoutes: RouteId[] = [...wired, 'kashmir', 'assam']
+const valleyRoutes: RouteId[] = [...wired, 'kashmir', 'assam', 'kerala', 'andhra', 'desert']
 export const routesByEngine: Record<Config['engine'], RouteId[]> = {
-  Steam: [...hills, 'nilgiri'], Freight: [...hills, 'araku'],
-  WAP7: [...wired, 'assam'], WAP7HS: wired, WAG9: [...wired,'western','eastern'],
-  WAG12B: ['western','eastern'], WDG4: ['western','eastern','barakGoods'], WDP4D: [...wired, 'kashmir', 'barak', 'desert', 'araku'],
+  Steam: [...hills, 'nilgiri','sakleshpur','desert'], Freight: [...hills, 'araku','sakleshpur'],
+  WAP7: [...wired, 'assam','kerala','andhra'], WAP7HS: wired, WAG9: [...wired,'western','eastern','vizagGoods','ghatGoods'],
+  WAG12B: ['western','eastern','vizagGoods','ghatGoods'], WDG4: ['western','eastern','barakGoods','vizagGoods','ghatGoods'], WDP4D: [...wired, 'kashmir', 'barak', 'desert', 'araku','sakleshpur','mysuru'],
   VB: valleyRoutes, VBS: wired, VB8: valleyRoutes, VB16: valleyRoutes, VB20: valleyRoutes,
   E5: ['hsr', 'hsrReturn'],
   L0: ['pamban', 'cape', 'island', 'chennai', 'delhi', 'bangalore'],
@@ -263,6 +289,12 @@ export function configError(c: Config) {
       c.second || c.banker === 'paired' || !c.coaches.every(passengerCoach)))
     return 'Choose Vande Bharat or a WDP-4D passenger train for Kashmir.'
   const end = c.route.at(-1)?.station
+  if (['Kasaragod','Subrahmanya','Mysuru','Visakhapatnam','Jaisalmer'].includes(end ?? '')) {
+    const id=routeId(c.route)
+    if (!id || !routesByEngine[c.engine].includes(id) || c.second || c.banker === 'paired' ||
+        (!c.route[0].goods && !c.coaches.every(k=>c.engine==='Freight' ? k==='coal'||k==='slr' : passengerCoach(k))))
+      return 'Choose a matching train for this route.'
+  }
   if (end === 'Silchar' && c.route[0].goods) {
     if (c.engine !== 'WDG4' || c.coaches.length !== 21 || c.coaches[0] !== 'covered')
       return 'Choose a WDG-4 with 20 mixed wagons for the Barak valley.'

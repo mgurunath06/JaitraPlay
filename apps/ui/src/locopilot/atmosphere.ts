@@ -61,17 +61,17 @@ export function atmosphere(scene:T.Scene,haze:number,density:number,ambient:T.He
   streaks.setAttribute('position',new T.BufferAttribute(new Float32Array([0,0,0,0,1,0]),3))
   streaks.setAttribute('offset',new T.InstancedBufferAttribute(offsets,3))
   streaks.instanceCount=drops
-  const rainUniforms={snow:{value:false},time:{value:0},travel:{value:new T.Vector3()},strength:{value:0}}
+  const rainUniforms={sand:{value:false},snow:{value:false},time:{value:0},travel:{value:new T.Vector3()},strength:{value:0}}
   const rain=new T.LineSegments(streaks,new T.ShaderMaterial({
     uniforms:rainUniforms,transparent:true,depthWrite:false,toneMapped:false,fog:false,
     vertexShader:`attribute vec3 offset;
-      uniform bool snow;
+      uniform bool snow,sand;
       uniform float time;
       uniform vec3 travel;
       varying float fade;
       const vec3 box=vec3(38.,24.,38.);
       void main(){
-        vec3 fall=snow?vec3(.6,-1.6,.25):vec3(.8,-11.5,0.);
+        vec3 fall=sand?vec3(14.,-.5,1.):snow?vec3(.6,-1.6,.25):vec3(.8,-11.5,0.);
         vec3 p=mod(offset*box+fall*time-cameraPosition,box)-box*.5;
         if(snow) {
           p.x+=sin(time+offset.y*30.);
@@ -80,9 +80,9 @@ export function atmosphere(scene:T.Scene,haze:number,density:number,ambient:T.He
         fade=smoothstep(1.2,3.,length(p))*(.5+.5*position.y);
         gl_Position=projectionMatrix*vec4(mat3(viewMatrix)*p,1.);
       }`,
-    fragmentShader:`uniform float strength;
+    fragmentShader:`uniform float strength; uniform bool sand;
       varying float fade;
-      void main(){gl_FragColor=vec4(vec3(.74,.83,.9),strength*fade);}`,
+      void main(){gl_FragColor=vec4(sand?vec3(.96,.69,.32):vec3(.74,.83,.9),strength*fade);}`,
   }))
   rain.frustumCulled=false
   rain.visible=false
@@ -101,7 +101,7 @@ export function atmosphere(scene:T.Scene,haze:number,density:number,ambient:T.He
           n=normalMatrix*normal; eye=mv.xyz;
           gl_Position=projectionMatrix*mv;
         }`,
-      fragmentShader:`uniform float strength;
+      fragmentShader:`uniform float strength; uniform bool sand;
         varying float along;
         varying vec3 n,eye;
         void main(){
@@ -146,6 +146,9 @@ export function atmosphere(scene:T.Scene,haze:number,density:number,ambient:T.He
     function mix(value:number,cloudy:number,foggy:number) {
       return T.MathUtils.lerp(T.MathUtils.lerp(value,cloudy*bright,mood.cloud*.7),foggy*bright*.82,mood.fog)
     }
+    const sand=plan.steps[0].weather==='sandstorm'
+    rainUniforms.sand.value=sand
+    if(sand) fog.color.setHex(0xe2a254).multiplyScalar(.3+.7*bright)
     fog.density=density*(1+mood.rain*1.1)+mood.fog*.0068
     uniforms.overlay.value=mood.overlay
     uniforms.cloud.value=mood.cloud
@@ -160,9 +163,9 @@ export function atmosphere(scene:T.Scene,haze:number,density:number,ambient:T.He
     last=time
     const snow=plan.steps[0].weather==='snow'
     rainUniforms.snow.value=snow
-    rain.visible=mood.rain>.02&&!covered
+    rain.visible=(sand||mood.rain>.02)&&!covered
     rainUniforms.time.value=time%1000
-    rainUniforms.strength.value=mood.rain*(snow?.95:.1+.42*bright)
+    rainUniforms.strength.value=sand?.55:mood.rain*(snow?.95:.1+.42*bright)
     streaks.instanceCount=quality>=2?1200:drops
     beamStrength.value=light?(mood.dark*.1+mood.fog*.3+mood.rain*.1)*(cab?.35:1):0
     beam.visible=beamStrength.value>.004

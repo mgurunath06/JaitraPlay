@@ -49,7 +49,7 @@ test('level acceleration', () => {
 })
 
 test('brake holds, deterministic replay, OHE and guardian', () => {
-  expect(() => new Train(config('VB8', 0, routes.desert))).toThrow()
+  expect(() => new Train(config('VB8', 0, routes.desert))).not.toThrow()
   expect(() => new Train(config('WAP7', 0, routes.desert))).toThrow()
   const a = new Train(config('WAP7'))
   const b = new Train(config('WAP7'))
@@ -150,7 +150,8 @@ test('pairings cover every route and respect gauge and wires', () => {
   expect(new Set(Object.values(routesByEngine).flat())).toEqual(new Set(Object.keys(allRoutes)))
   for (const engine of Object.keys(routesByEngine) as Config['engine'][]) {
     const ids = routesByEngine[engine]
-    expect(new Set(ids).size).toBeGreaterThanOrEqual(2)
+    expect(new Set(ids).size).toBe(ids.length)
+    expect(ids.length).toBeGreaterThanOrEqual(2)
     for (const id of ids) {
       const route = allRoutes[id]
       expect(routeId(structuredClone(route))).toBe(id)

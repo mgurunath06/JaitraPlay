@@ -21,6 +21,7 @@ const lines = {
   coupled:'Two helpers are here!', detached:'Goodbye, helpers!', stalled:'This hill is steep!'
 }
 const weatherLines:Record<Weather,string>={
+  sandstorm:'Sandstorm! Lights on, go slowly.',
   snow:'Snow! Take care on slippery rails.',
   rain:'Rain! Careful, the rails are slippery.',fog:'Fog is here. Lights on, go gently!',
   cloudy:'Clouds are coming.',clear:'The sky is clear again!',
