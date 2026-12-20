@@ -131,6 +131,25 @@ it('uses pictures instead of charts in the yard and every driving view',()=>{
   } finally { context.mockRestore() }
 })
 
+it('shares one camera cycle between the picture and C',()=>{
+  const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null)
+  try {
+    yard()
+    tap(/Bharat Maglev/)
+    tap(/^7 cars$/)
+    tap(/^Drive$/)
+    tap(/Cycle camera/)
+    expect(speakMimo).toHaveBeenLastCalledWith('Coach 3!')
+    fireEvent.keyDown(window,{key:'C'})
+    expect(speakMimo).toHaveBeenLastCalledWith('Coach 5!')
+    tap(/Cycle camera/)
+    fireEvent.keyDown(window,{key:'c'})
+    expect(screen.getByRole('button',{name:'Cockpit'})).toHaveAttribute('aria-pressed','true')
+    tap(/Cycle camera/)
+    expect(speakMimo).toHaveBeenLastCalledWith('Behind the engine!')
+  } finally { context.mockRestore() }
+})
+
 it('keeps the camera test off Drive even when the Setup beta is enabled',()=>{
   localStorage.setItem('locopilot.lean','on')
   const context=vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null)

@@ -10,8 +10,25 @@ export const Tokens=memo(function Tokens({pull,load}:{pull:number,load:number}) 
   </div>
 })
 
-export const Cameras=memo(function Cameras({selected,change}:{selected:number,change:(n:number)=>void}) {
+export const Cameras=memo(function Cameras({selected,change,cycle}:{cycle:()=>void,selected:number,change:(n:number)=>void}) {
+  useEffect(()=>{
+    function key(e:KeyboardEvent) {
+      if(e.key.toLowerCase()!=='c'||e.ctrlKey||e.altKey||e.metaKey) return
+      e.preventDefault()
+      if(!e.repeat) cycle()
+    }
+    window.addEventListener('keydown',key)
+    return ()=>window.removeEventListener('keydown',key)
+  },[cycle])
   return <nav className="lp-cameras" aria-label="Views">
+    <button aria-label="Cycle camera" aria-keyshortcuts="C" onClick={cycle}>
+      <svg aria-hidden="true" viewBox="0 0 90 60">
+        <path fill="#ffcf52" d="M10 14H27L33 5H57L63 14H80V55H10Z"/>
+        <circle cx="45" cy="33" r="19" fill="#143457"/>
+        <path stroke="white" strokeWidth="4" fill="none" d="M56 34A11 11 0 1 1 49 23"/>
+        <path fill="white" d="M44 27L55 30L52 18Z"/>
+      </svg>
+    </button>
     {['Cockpit','Outside','Movie'].map((name,i)=>
       <button key={name} aria-pressed={i===selected} onClick={()=>change(i)}>
         <svg aria-hidden="true" viewBox="0 0 90 44">

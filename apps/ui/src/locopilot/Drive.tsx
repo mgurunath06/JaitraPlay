@@ -3,6 +3,7 @@ import * as T from 'three'
 import { pipeline, Quality } from './render'
 import type { sceneryFiles } from './assets'
 import { cue, runningSound } from './sound'
+import { cameraCycle } from './cameras'
 import { speakMimo } from '../components/mimo'
 import { Train } from './physics'
 import { initialInput, Run, type Frame, type Input } from './run'
@@ -89,6 +90,13 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
     if(delta.flag) speakMimo('Green flag! Let’s go!')
   },[])
   const camera=useCallback((value:number)=>change({camera:value}),[change])
+  const views=useMemo(()=>cameraCycle(train),[train])
+  const cycle=useCallback(()=>{
+    const index=views.findIndex(view=>view.camera===current.current.camera)
+    const next=views[index<0?1:(index+1)%views.length]
+    camera(next.camera)
+    speakMimo(next.line)
+  },[views,camera])
   const hornDown=useCallback((pressed:number)=>{
     if(blast.current) return
     audio.current?.hornOn(pressed)
@@ -258,7 +266,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
       }
       const v=current.current
       const actions:Record<string,Partial<Input>>={
-        g:{flag:true},l:{light:!v.light},s:{sand:!v.sand},c:{camera:(v.camera+1)%8},
+        g:{flag:true},l:{light:!v.light},s:{sand:!v.sand},
         a:{auto:!v.auto},arrowup:{auto:false,notch:Math.min(8,v.notch+1)},
         arrowdown:{auto:false,notch:Math.max(0,v.notch-1)},
         ' ':v.auto?{stop:true}:{brake:v.brake?0:1},
@@ -297,7 +305,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
       [engine,...(second?[second]:[]),...coaches]
     return vehicles.map((id,i)=><VehiclePicture id={id} key={i}/>)
   },[train])
-  const cab=u.camera===0||hud.tunnel
+  const cab=u.camera===0||(u.camera>=2&&hud.tunnel)
   const signal=hud.aspect==='green'?'🟢':hud.aspect==='red'?'🔴':hud.aspect==='yellow'?'🟡':'🟡🟡'
   return <section className="lp lp-drive" ref={container}>
     <small style={{alignSelf:'flex-end',fontSize:'.55em',background:'#081e31df'}}>
@@ -314,7 +322,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
       <button onClick={exit}>← Yard</button>
       <button aria-pressed={u.auto} onClick={()=>change({auto:!u.auto})}>{u.auto?'Auto':'Levers'} · A</button>
       <strong>{hud.warning||notice||(!u.flag?'Wave the green flag!':hud.distance+' m · '+train.route.at(-1)?.station)}</strong>
-      <Cameras selected={u.camera>2?1:u.camera} change={camera}/>
+      <Cameras cycle={cycle} selected={u.camera<0||u.camera>2?1:u.camera} change={camera}/>
     </header>
     <Cab maglev={train.config.engine==='L0'} visible={cab} speed={cab?hud.speed:0} notch={cab?(u.auto?hud.notch:u.notch):0} brake={cab?u.brake:0}
       wipers={cab?hud.wipers:0} night={hud.night||hud.tunnel} cheer={cheer}/>

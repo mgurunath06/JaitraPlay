@@ -8,6 +8,7 @@ import type { Frame, Input } from './run'
 import { atmosphere } from './atmosphere'
 import { effects, feel } from './feel'
 import { wildlife } from './life'
+import { clipGuard } from './cameras'
 import { crossings, hornTargets, whistleBoard } from './trackside'
 import { noon, type Plan } from './weather'
 
@@ -563,7 +564,11 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   const ground={point:new T.Vector3(),up:new T.Vector3(0,1,0),right:new T.Vector3(1,0,0),kmh:0,cut:0}
   const everything=effects()
   let launched=-9, moving=false, honks=0
-  let selected=-1, cutTime=0, post=0
+  const clearance=clipGuard(train)
+  const previous={eye:0,target:0,side:0,height:0}
+  const from={...previous}
+  let tracking=false, easing=false, opening=true
+  let selected=NaN, cutTime=0, post=0
   const candidates:number[]=[]
   function preloadChunk(base:number) {
     if(!streaming||base>=train.length+600||chunks.has(base)) return
@@ -622,6 +627,9 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     const joining=paired && !detached && time-paired<3
     const focus=joining|| (detached && time-detached<3) ? tail : x
     if(selected!==u.camera) {
+      if(tracking) opening=false
+      easing=tracking&&selected<=1&&u.camera<=1&&!preview
+      if(easing) Object.assign(from,previous)
       selected=u.camera
       cutTime=time
       post=x+45
@@ -633,23 +641,32 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     const length=x-positions[b.x.length-1]+23.54
     const center=x-length/2
     let target=focus+6, eye=focus-19, side=6, height=origin?4.6:3.3
-    const cab=!!at(x,anchorPose).s.tunnel||shot===0
+    const outside=shot===1||shot<0
+    const cab=shot===0||(!outside&&!!at(x,anchorPose).s.tunnel)
     if(cab) {
       eye=x+1
       target=x+55
       side=0
       height=3.5
-    } else if(origin==='Kanyakumari'&&shot===1&&x<90) {
+    } else if(shot<0) {
+      target=positions[-shot]-11.77
+      eye=target-6
+      height=4.4
+    } else if(opening&&origin==='Kanyakumari'&&shot===1&&x<90) {
       const pan=1-T.MathUtils.smoothstep(x,10,90)
-      eye-=23*pan
-      target+=36*pan
-      side-=31*pan
-      height+=13.4*pan
+      eye=x-28-14*pan
+      target=x-11.77+53.77*pan
+      side=T.MathUtils.lerp(clearance(eye),-25,pan)
+      height=4.4+13.6*pan
     } else if(focus!==x) {
       target=focus
       eye=focus-14
       side=11
       height=8
+    } else if(shot===1) {
+      eye=x-28
+      target=x-11.77
+      height=4.4
     } else if(shot===3||shot===4) {
       target=x-length*(shot===3?1-phase:phase)
       eye=target+(shot===3?-9:9)
@@ -674,6 +691,30 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       side=62
       height=Math.max(85,length*.65)
     }
+    // Ease along the track, keeping both endpoints relative to the moving train.
+    const panorama=opening&&origin==='Kanyakumari'&&shot===1&&x<90
+    if(outside&&!panorama) {
+      side=clearance(eye)
+      height=Math.min(height,4.6)
+    }
+    tracking=!preview
+    if(easing&&elapsed<.6) {
+      const mix=T.MathUtils.smoothstep(elapsed,0,.6)
+      // Slide sideways in front of the nose for the cab leg.
+      const travel=cab?T.MathUtils.smoothstep(elapsed,0,.48):
+        from.side===0?T.MathUtils.smoothstep(elapsed,.12,.6):mix
+      eye=T.MathUtils.lerp(x+from.eye,eye,travel)
+      target=T.MathUtils.lerp(x+from.target,target,mix)
+      const slide=cab?T.MathUtils.smoothstep(elapsed,.48,.6):
+        from.side===0?T.MathUtils.smoothstep(elapsed,0,.12):mix
+      side=T.MathUtils.lerp(from.side,side,slide)
+      height=T.MathUtils.lerp(from.height,height,mix)
+    } else easing=false
+    if(easing) side=Math.min(side,clearance(eye))
+    previous.eye=eye-x
+    previous.target=target-x
+    previous.side=side
+    previous.height=height
     showChunks((eye+target)/2,quality,preview&&chunks.size===0?2:1)
     const anchor=at(eye,anchorPose)
     camera.position.set(side+lean*(cab?.65:2),height,0).applyQuaternion(anchor.q).add(anchor.p)
@@ -708,7 +749,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     ground.kmh=fx.blur&&focus===x?b.speed:0
     for(const item of details) item.visible=fx.details
     const seconds=T.MathUtils.lerp(a.seconds,b.seconds,t)
-    const covered=!!at(x,groundPose).s.tunnel
+    const covered=!!at(outside?eye:x,groundPose).s.tunnel
     air.update(plan,seconds,time,camera.position,u.light,cab,covered,quality)
     light()
     if(u.horn!==honks) {
