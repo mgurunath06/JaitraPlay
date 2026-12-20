@@ -48,6 +48,9 @@ export function weatherAt(plan:Plan,seconds:number,out={cloud:0,rain:0,fog:0}) {
   return out
 }
 
+// Wiper playback rate: parked when nearly dry, then quicker with the rain. Quarter steps keep the HUD still.
+export const wiperRate=(rain:number)=>rain>.25?.5+Math.round(rain*4)/4:0
+
 // Weather as Mimo would name it, once the change is easy to see.
 export function weatherName(plan:Plan,seconds:number) {
   const i=current(plan,seconds),step=plan.steps[i]

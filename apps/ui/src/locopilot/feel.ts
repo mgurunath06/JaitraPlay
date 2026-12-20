@@ -1,7 +1,9 @@
 // Tuning for how driving feels. What-if never reads the boost.
 export const feel={
   // Multiplies tractive effort, power, adhesion and the EMU comfort ramp. 1 = real engine.
-  kidBoost:6.4,
+  // Lowest tenth that takes WAP-7 + 12 LHB + SLR to 60 in 7 s and 100 in 13 s on Plains. Reaching 100 with
+  // that train needs about 23 MW on average; the real engine has 4.7, so the guide value of 2 to 3 cannot do it.
+  kidBoost:6.3,
   // Steep climbs keep the real engine so heavy trains still call the helpers.
   boostMaxGrade:1/100,
   // The local ahead is further along, otherwise its red signal hides the boost.

@@ -1,4 +1,4 @@
-﻿.lp.lp-drive { padding: 2vh 2vw; justify-content: space-between; font-size: clamp(14px,1.35vw,28px) }
+.lp.lp-drive { padding: 2vh 2vw; justify-content: space-between; font-size: clamp(14px,1.35vw,28px) }
 .lp.lp-drive { background:#082638 }
 .lp-drive > canvas { position:absolute; inset:0; width:100%; height:100%; z-index:-1 }
 .lp-drive header,.lp-drive footer,.lp-dashboard {
@@ -47,8 +47,8 @@
 .lp-cab-night { position:absolute; inset:0; transition:opacity 4s linear; will-change:opacity;
   background:radial-gradient(circle at 17.5% 75%,#ffcf8a38 0 9%,transparent 15%),
     radial-gradient(circle at 34% 79%,#ffcf8a30 0 8%,transparent 14%),linear-gradient(#020711b8,#020711a0);
-  clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,12.5% 10.2%,70% 10.2%,72.5% 64.9%,9.56% 64.9%,12.5% 10.2%,
-    0 0,72.8% 10.2%,93.75% 10.2%,98.75% 64.9%,75.3% 64.9%,72.8% 10.2%,0 0,0 10.6%,9.44% 10.6%,6.44% 64.9%,0 64.9%,0 10.6%,0 0) }
+  clip-path:polygon(evenodd,0 0,100% 0,100% 100%,0 100%,0 0,12.5% 10.2%,70% 10.2%,72.35% 61.5%,14.4% 61.5%,9.7% 63.5%,12.5% 10.2%,
+    0 0,72.8% 10.2%,93.75% 10.2%,98.75% 64.9%,93.6% 64.9%,85.6% 61.5%,75.16% 61.5%,72.8% 10.2%,0 0,0 10.6%,9.44% 10.6%,6.44% 64.9%,0 64.9%,0 10.6%,0 0) }
 .lp-drive > footer,.lp-drive > .lp-dashboard { margin-right:9.6em }
 .lp.lp-drive .lp-horn { position:absolute; z-index:2; right:2vw; bottom:2vh; width:8.2em; height:8.2em; min-height:0; padding:0;
   border-radius:50%; background:#ffb127; border:.35em solid #fff3cf; touch-action:none; will-change:transform }

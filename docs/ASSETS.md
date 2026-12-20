@@ -52,7 +52,7 @@ recordings or texture files were imported.
 `scene.ts` generates terrain heights, surface grain, rain, track and vegetation.
 `render.ts` uses the installed Three.js Sky, CSM and SMAA examples.
 `sound.ts` synthesizes the motor, rail, brake, coupling, horn, guard and
-station sounds with Web Audio.
+station sounds with Web Audio. Since LP-18 the horn is a recording, see below.
 
 The eight `docs/screens/locopilot/lp04-*.jpg` files are 2560 × 1440 geometry
 previews rendered with standalone OpenGL on the RTX 3050. Each pair uses the
@@ -164,3 +164,13 @@ Public photo references include the
 and [E5 at Tokyo Station](https://commons.wikimedia.org/wiki/File:E5_Series_Shinkansen.JPG).
 The Western Ghats dark basalt and reddish-brown laterite palette follows descriptions
 from the [International Union of Geological Sciences](https://iugs-geoheritage.org/geoheritage_sites/deccan-traps/).
+
+## LP-18 Loco Pilot horn
+
+| Source | Use | Licence |
+| --- | --- | --- |
+| [Train Horn](https://freesound.org/s/248229) by CouleurCasquette, recorded in Haridwar, India | `apps/ui/public/locopilot/horn.wav` | [CC BY 3.0](https://creativecommons.org/licenses/by/3.0/) |
+
+Changes: the Freesound preview MP3 was mixed to mono at 32 kHz, cut to 3.2 s starting at 1.6 s, crossfaded
+over 0.4 s so that it loops, and normalised. The licence was checked on the Freesound page on 20 Dec 2026.
+A synthesized two-tone horn in `sound.ts` plays only until the recording has decoded.

@@ -1,4 +1,5 @@
 // @vitest-environment node
+import * as T from 'three'
 import { expect, it } from 'vitest'
 import { routes, yardRoutes, type Config } from './data'
 import { feel, effects, speedMark } from './feel'
@@ -8,11 +9,12 @@ import { initialInput, Run } from './run'
 import { buildScene } from './scene'
 import { renderLoop, voices } from './sound'
 import { crossings, hornTargets, hornZone, whistleBoard } from './trackside'
-import { hourAt, makePlan, weatherAt, weatherName } from './weather'
+import { hourAt, makePlan, weatherAt, weatherName, wiperRate, type Plan } from './weather'
 import { run as whatIf } from './whatif'
 
 const express:Config={engine:'WAP7',coaches:[...Array(12).fill('ac3'),'slr'],route:routes.plains}
 const vande:Config={engine:'VB16',coaches:[],route:routes.plains}
+const diesel:Config={...express,engine:'WDP4D'}
 
 function times(config:Config,boost:number,auto=true) {
   const run=new Run(config,boost)
@@ -29,8 +31,9 @@ function times(config:Config,boost:number,auto=true) {
 
 it('reaches the kid boost targets on Plains in Auto and with the levers',()=>{
   const wap=times(express,feel.kidBoost),vb=times(vande,feel.kidBoost),levers=times(express,feel.kidBoost,false)
-  console.log({wap,vb,levers,wapRealPlains:times(express,1),vbRealPlains:times(vande,1)})
-  for(const config of [express,vande]) {
+  console.log({wap,vb,levers,diesel:times(diesel,feel.kidBoost),
+    wapRealPlains:times(express,1),vbRealPlains:times(vande,1),dieselRealPlains:times(diesel,1)})
+  for(const config of [express,vande,diesel]) {
     // Full notch with no signal ahead.
     const train=new Train({...config,route:[{...routes.plains[0],length:20000}]})
     let sixty=0
@@ -45,6 +48,8 @@ it('reaches the kid boost targets on Plains in Auto and with the levers',()=>{
     expect(result.hundred).toBeLessThanOrEqual(13)
   }
   expect(vb.hundred).toBeLessThan(wap.hundred*.9)
+  // A tenth less boost misses the target, so the value stays the smallest that works.
+  expect(times(express,feel.kidBoost-.1).hundred).toBeGreaterThan(13)
 })
 
 it('applies full notch on the first physics step',()=>{
@@ -146,4 +151,46 @@ it('drops effects one at a time and marks each speed once',()=>{
   expect(quality.effects).toMatchObject({blur:false,fov:true})
   for(let i=0;i<30;i++) windowOf(16.7)
   expect(quality.effects.blur).toBe(true)
+})
+
+it('lurches the cab forward at the start and settles again',()=>{
+  const world=buildScene(new Train(express)),still=new Run(express).frame(),off={...still,speed:1}
+  const u={...initialInput,camera:0}
+  const along=(time:number,frame=off)=>{
+    world.update(frame,frame,0,u,time,0)
+    return -world.camera.position.z
+  }
+  const rest=along(10,still)
+  along(10.1)
+  const lurch=along(10.3)-rest
+  expect(lurch).toBeGreaterThan(.05)
+  expect(lurch).toBeLessThan(.2)
+  expect(Math.abs(along(14)-rest)).toBeLessThan(.01)
+})
+
+it('lights the headlight, cab, signals and station as the sun goes down',()=>{
+  function lights(hour:number) {
+    const plan:Plan={hour,moving:false,steps:[{at:0,over:0,weather:'clear'}]}
+    const world=buildScene(new Train(express),0,false,plan),frame=new Run(express).frame()
+    world.update(frame,frame,0,{...initialInput,camera:1},1,0)
+    let headlight=0,signal=0
+    world.scene.traverse(o=>{
+      if(o instanceof T.SpotLight) headlight=o.intensity
+      if(o instanceof T.Mesh&&o.geometry instanceof T.SphereGeometry) signal=Math.max(signal,o.scale.x)
+    })
+    return {headlight,signal,platform:world.materials.get(0xc7bba5)!.emissiveIntensity,
+      lamps:world.materials.get(0xfff3cf)!.emissiveIntensity,
+      cab:(world.stock.materials[1] as T.MeshStandardMaterial).emissiveIntensity}
+  }
+  const day=lights(12),dusk=lights(18.6),night=lights(22)
+  for(const key of ['headlight','signal','platform','lamps','cab'] as const) {
+    expect(dusk[key],key).toBeGreaterThan(day[key])
+    expect(night[key],key).toBeGreaterThan(dusk[key])
+  }
+  expect([day.platform,day.lamps,day.cab]).toEqual([0,0,0])
+})
+
+it('parks the wipers in the dry and speeds them up with the rain',()=>{
+  expect([0,.2,.25].map(wiperRate)).toEqual([0,0,0])
+  expect([.3,.5,.75,1].map(wiperRate)).toEqual([.75,1,1.25,1.5])
 })

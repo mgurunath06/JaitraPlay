@@ -1,4 +1,4 @@
-import { memo, type ReactNode } from 'react'
+import { memo, useEffect, useRef, type ReactNode } from 'react'
 import { engines, type Coach, type Config } from './data'
 
 export const tokenCount=(value:number)=>Math.min(5,Math.ceil(value/100))
@@ -30,10 +30,15 @@ export const Cameras=memo(function Cameras({selected,change}:{selected:number,ch
   </nav>
 })
 
-function CabPart({x,y,radius,angle,wipe,cheer,children}:{
-  x:number,y:number,radius:number,angle?:number,wipe?:boolean,cheer?:number,children:ReactNode
+function CabPart({x,y,radius,angle,wipe=0,cheer,children}:{
+  x:number,y:number,radius:number,angle?:number,wipe?:number,cheer?:number,children:ReactNode
 }) {
-  return <svg className={'lp-cab-part'+(wipe?' lp-wipe':'')+(cheer?' lp-cheer':'')} aria-hidden="true"
+  const svg=useRef<SVGSVGElement>(null)
+  // Changing the rate keeps the blade where it is; a new duration would make it jump.
+  useEffect(()=>{
+    if(wipe) for(const sweep of svg.current?.getAnimations?.()??[]) sweep.updatePlaybackRate(wipe)
+  },[wipe])
+  return <svg ref={svg} className={'lp-cab-part'+(wipe?' lp-wipe':'')+(cheer?' lp-cheer':'')} aria-hidden="true"
     viewBox={`${-radius} ${-radius} ${2*radius} ${2*radius}`} preserveAspectRatio="none" style={{
       left:`${(x-radius)/16}%`,top:`${(y-radius)/9}%`,width:`${radius/8}%`,height:`${2*radius/9}%`,
       transform:angle===undefined?undefined:`rotate(${angle}deg)`,
@@ -60,14 +65,14 @@ const CabFace=memo(function CabFace() {
     </svg>
 })
 
-export const Cab=memo(function Cab({speed,notch,brake,wet,night=false,cheer=0,visible=true}:{
-  speed:number,notch:number,brake:number,wet:boolean,night?:boolean,cheer?:number,visible?:boolean
+export const Cab=memo(function Cab({speed,notch,brake,wipers,night=false,cheer=0,visible=true}:{
+  speed:number,notch:number,brake:number,wipers:number,night?:boolean,cheer?:number,visible?:boolean
 }) {
   return <div className="lp-cab" style={{visibility:visible?'visible':'hidden'}}>
     <CabFace/>
     <div className="lp-cab-night" aria-hidden="true" style={{opacity:night?1:0}}/>
     <div className="lp-windshield" aria-hidden="true">
-      {[440,930].map(x=><CabPart key={x} x={x} y={590} radius={212} wipe={wet}>
+      {[440,930].map(x=><CabPart key={x} x={x} y={590} radius={212} wipe={wipers}>
         <path d="M0 0L-104 -110M-206 -171L-10 -56" stroke="#17232c" strokeWidth="9"/>
       </CabPart>)}
     </div>

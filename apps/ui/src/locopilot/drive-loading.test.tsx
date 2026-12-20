@@ -77,3 +77,11 @@ it.each(Object.entries(yardRoutes))('renders %s and accepts driving input within
   fireEvent.click(button)
   expect(inputs.at(-1)!.horn).toBe(honks+2)
 })
+
+it.each([['day',false],['night',true]] as const)('starts a %s run with the headlight set for the light outside',(time,on)=>{
+  vi.stubGlobal('Worker',class {postMessage(){} terminate(){}})
+  vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue(null)
+  const train=new Train({engine:'WAP7',route:yardRoutes.plains,coaches:['chair','slr']})
+  render(<Drive train={train} exit={vi.fn()} choose={vi.fn()} sky={{time,weather:'clear'}}/>)
+  expect(screen.getByRole('button',{name:/🔦/})).toHaveAttribute('aria-pressed',String(on))
+})

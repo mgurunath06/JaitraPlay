@@ -11,7 +11,7 @@ import Replay from './Replay'
 import type { Trip } from './whatif'
 import { feel, effects, speedMark } from './feel'
 import { hornTargets, hornZone, type HornTarget } from './trackside'
-import { defaultSky, hourAt, isNight, makePlan, weatherAt, weatherName, type Plan, type SkyChoice, type Weather } from './weather'
+import { defaultSky, hourAt, isNight, makePlan, weatherAt, weatherName, wiperRate, type Plan, type SkyChoice, type Weather } from './weather'
 import { readSettings } from '../setup/settings'
 import './drive.css'
 
@@ -41,7 +41,7 @@ function dashboard(train:Train,frame:Frame,plan:Plan,targets:HornTarget[],streak
   const segment=train.route[frame.segment]
   return {
     speed:Math.round(frame.speed), distance:Math.max(0,Math.round(train.length-frame.x[0])),
-    grade:segment.grade, limit:segment.limit, wet:!segment.tunnel&&weatherAt(plan,frame.seconds).rain>.25,
+    grade:segment.grade, limit:segment.limit, wipers:segment.tunnel?0:wiperRate(weatherAt(plan,frame.seconds).rain),
     night:isNight(hourAt(plan,frame.seconds)), whistle:!!hornZone(targets,frame.x[0]), streaks, tunnel:!!segment.tunnel,
     pull:tokenCount(frame.pull), load:tokenCount(frame.weight*(.014+9.81*Math.max(segment.grade,0))),
     aspect:frame.aspect, slip:frame.slip, notch:frame.notch, warning:frame.warning,
@@ -299,7 +299,7 @@ function Journey({train,exit,arrive,takeFiles,sky}:{
       <Cameras selected={u.camera>2?1:u.camera} change={camera}/>
     </header>
     <Cab visible={cab} speed={cab?hud.speed:0} notch={cab?(u.auto?hud.notch:u.notch):0} brake={cab?u.brake:0}
-      wet={cab&&hud.wet} night={hud.night||hud.tunnel} cheer={cheer}/>
+      wipers={cab?hud.wipers:0} night={hud.night||hud.tunnel} cheer={cheer}/>
     <div className="lp-dashboard">
       <div key={cheer} className={cheer?'lp-speed lp-cheer':'lp-speed'}>{hud.speed}<small>km/h</small></div>
       <div className="lp-hill" style={{transform:`rotate(${Math.atan(hud.grade*6)}rad)`}} aria-hidden="true">
