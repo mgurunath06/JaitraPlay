@@ -149,7 +149,7 @@ export function DeskGame({id, home}: {id:string; home:()=>void}) {
   return <section className="panel desk-game">
     <div className="game-toolbar"><button className="back-button" onClick={home}>← 🏝️ Home</button>
       <strong>{deskGames.find(g => g.activityId===id)?.title}</strong><span>⭐ {index + Number(won || done)}</span></div>
-    {done ? <button className="desk-cue" onClick={() => {
+    {done ? <button data-update-break className="desk-cue" onClick={() => {
       locked.current=false; restart(Date.now()); next(i=>i+1); finish(false);
     }}>🌟 Play again ↻</button> :
     <div key={index} className={won ? "desk-win" : ""} inert={won}>

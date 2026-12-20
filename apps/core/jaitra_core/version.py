@@ -1,6 +1,21 @@
+import hashlib
 import re
 import subprocess
 from pathlib import Path
+
+
+def core_version() -> str:
+    folder = Path(__file__).parent
+    digest = hashlib.sha256()
+    for source in sorted(folder.rglob("*.py")):
+        digest.update(source.relative_to(folder).as_posix().encode())
+        digest.update(source.read_bytes())
+    return digest.hexdigest()[:16]
+
+
+if __name__ == "__main__":
+    print(core_version())
+
 
 SHA = re.compile(r"[0-9a-f]{40}")
 

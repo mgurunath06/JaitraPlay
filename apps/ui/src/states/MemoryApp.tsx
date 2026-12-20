@@ -99,6 +99,6 @@ export function MemoryApp({ onBack }: { onBack: () => void }) {
         return <button key={`${card.pair}-${index}`} type="button" className={`memory-card ${visible ? "visible" : ""}`} onClick={() => turn(index)} aria-label={visible ? card.label : `Hidden card ${index + 1}`}><span aria-hidden="true">{visible ? card.label : "?"}</span></button>;
       })}
     </div>
-    {complete && <div className="game-feedback success" role="status"><strong>You found every pair! ⭐</strong><button type="button" className="next-button" onClick={() => reset()}>New matching game →</button></div>}
+    {complete && <div data-update-break className="game-feedback success" role="status"><strong>You found every pair! ⭐</strong><button type="button" className="next-button" onClick={() => reset()}>New matching game →</button></div>}
   </section>;
 }

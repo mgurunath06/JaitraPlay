@@ -4,6 +4,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import type { StateSnapshot } from "../../../../packages/contracts/src";
 import { reactMimo } from "../components/mimo";
 import { Companion } from "../components/Companion";
+import { flushLearning } from "../states/learning";
 import { Hub } from "../states/Hub";
 import { Recovery } from "../states/Recovery";
 import { SetupPanel } from "../setup/SetupPanel";
@@ -28,12 +29,13 @@ function CoreWakeStatus() {
 }
 
 export function App() {
+  useEffect(() => window.jaitra?.beforeUpdate?.(flushLearning), []);
   useEffect(() => {
     if (!window.requestIdleCallback) return;
     const id = window.requestIdleCallback(() => warmFaces(!readSettings().roomMode), {timeout: 3000});
     return () => window.cancelIdleCallback(id);
   }, []);
-  const [splashVisible, setSplashVisible] = useState(true);
+  const [splashVisible, setSplashVisible] = useState(location.hash !== "#updated");
   const [playing, setPlaying] = useState(false);
   const [homeRequest, setHomeRequest] = useState(0);
   const [confirmExit, setConfirmExit] = useState(false);
@@ -159,6 +161,9 @@ function ChildApp({ onPlayingChange, homeRequest }: { onPlayingChange: (playing:
         const state = previous?.payload.appState;
         const incoming = next.payload.appState;
         // Core starts at IDLE after a restart. Keep the renderer's navigation and game state.
+        if (!state && location.hash === "#updated" && (incoming === "IDLE" || incoming === "WELCOME")) {
+          return { ...next, payload: { ...next.payload, appState: "HUB" } };
+        }
         if (state === "HUB" || (state === "WELCOME" && incoming !== "HUB")) {
           return { ...next, payload: { ...next.payload, appState: state } };
         }

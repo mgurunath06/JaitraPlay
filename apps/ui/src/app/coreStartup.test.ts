@@ -66,6 +66,21 @@ it("uses the packaged Core version when Git metadata is absent", async () => {
   expect(await expectedVersion(root)).toBe(commit);
 });
 
+it("leaves a matching Core running across UI commits", async () => {
+  const source = join(root, "apps/core/jaitra_core");
+  await mkdir(source, { recursive: true });
+  await writeFile(join(source, "version.py"), "");
+  execFile.mockImplementation((_file, _args, _options, callback) => {
+    callback(null, { stdout: "abc123" });
+  });
+  vi.stubGlobal("fetch", async () => new Response(JSON.stringify({
+    gitVersion: otherCommit, coreVersion: "abc123", ready: true,
+  })));
+  await ensureCurrentCore(root, vi.fn());
+  expect(execFile).toHaveBeenCalledTimes(1);
+  expect(spawn).not.toHaveBeenCalled();
+});
+
 async function restartFixture(taskInstalled: boolean, runsUntilReady: number, orphan = false) {
   const dist = join(root, "dist-electron");
   await mkdir(dist);

@@ -4,6 +4,7 @@ import type { GeneratedQuestion, QuestionRequest, StateSnapshot, StorybookLibrar
 declare global {
   interface Window {
     jaitra?: {
+      beforeUpdate?(flush: () => Promise<void>): () => void;
       diagnostic?(event: string, data: Record<string, string | number | boolean>): void;
       faces?(crops: string[], enroll: boolean | {id:string; name:string; relationship?:string; nickname?:string|null; append?:boolean; angles?:number[]} | {verify:string} | {observation:unknown}): Promise<unknown>;
       people?(action: "get" | "save" | "rename" | "delete" | "family" | "album" | "backups" | "restore" | "export", payload?: unknown): Promise<unknown>;

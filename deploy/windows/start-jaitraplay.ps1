@@ -1,12 +1,3 @@
-function Test-UiBuildRequired {
-    if (!(Test-Path dist/ui/index.html) -or !(Test-Path dist-electron/main.js) -or
-        !(Test-Path dist-electron/preload.cjs)) { return $true }
-    if (Test-Path deploy/windows/uv.exe) { return $false }
-    $built = (Get-Item dist/ui/index.html).LastWriteTimeUtc
-    return [bool](Get-ChildItem apps/ui/src, apps/ui/electron, apps/ui/public/camera -Recurse -File |
-        Where-Object { $_.LastWriteTimeUtc -gt $built } | Select-Object -First 1)
-}
-
 function Update-ProcessPath {
     # Pick up tools installed since Explorer started (Node.js, uv)
     $machine = [Environment]::GetEnvironmentVariable('Path', 'Machine')
@@ -70,13 +61,6 @@ function Start-JaitraPlay {
             } catch {
                 Set-Content "$log\core-task.err.log" $_.Exception.Message
             }
-        }
-        if (Test-UiBuildRequired) {
-            $build = Start-Process npm.cmd 'run build' -WindowStyle Hidden -PassThru `
-                -RedirectStandardOutput "$log\build.log" -RedirectStandardError "$log\build.err.log"
-            $null = $build.Handle  # cache the handle so ExitCode is reported (PowerShell quirk)
-            while (!$build.WaitForExit(100)) { [Windows.Forms.Application]::DoEvents() }
-            if ($build.ExitCode -ne 0) { throw 'UI build failed. Check build.err.log.' }
         }
         $env:ELECTRON_RUN_AS_NODE = $null
         $env:JAITRA_UI_DEV_URL = $null

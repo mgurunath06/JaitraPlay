@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import asyncio
+import json
 import logging
 import re
 import sqlite3
@@ -42,7 +43,7 @@ from jaitra_core.observability.logging import log_event, request_id
 from jaitra_core.providers import QuestionGenerationError, StorybookNotFound
 from jaitra_core.providers.short_story import StoryChoices, write_story
 from jaitra_core.runtime import APP_CATALOG, CoreRuntime
-from jaitra_core.version import git_version
+from jaitra_core.version import core_version, git_version
 from jaitra_core.voice import VoiceUnavailable
 
 
@@ -60,6 +61,25 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
 
     app = FastAPI(title="JAITRA Core", version="1.0", lifespan=lifespan)
     version = git_version(runtime.repository_root)
+    running_core = core_version()
+
+    def updates() -> dict[str, object]:
+        status = dict.fromkeys(
+            ("runningUi", "pending", "lastSwitch", "result", "midActivity"), None
+        )
+        try:
+            path = runtime.repository_root / "releases" / "status.json"
+            data = json.loads(path.read_text(encoding="utf8"))
+            if isinstance(data, dict):
+                status.update({key: data.get(key) for key in status})
+        except (OSError, ValueError):
+            pass
+        return {**status, "coreVersion": running_core}
+
+    @app.get("/api/v1/updates")
+    async def update_status() -> dict[str, object]:
+        return updates()
+
 
     app.include_router(recognition_router(runtime))
 
@@ -236,6 +256,7 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
     async def version_info() -> dict[str, object]:
         return {
             "gitVersion": version,
+            "coreVersion": running_core,
             "pid": runtime.process.pid,
             "ready": runtime.health.ready,
             **runtime.health.model_dump(mode="json"),
@@ -245,6 +266,7 @@ def create_app(runtime: CoreRuntime, *, manage_lifecycle: bool = True) -> FastAP
     async def health() -> dict[str, object]:
         return {
             "apiVersion": "1.0",
+            "updates": updates(),
             "gitVersion": version,
             "ready": runtime.health.ready,
             **runtime.resources(),

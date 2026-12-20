@@ -191,6 +191,7 @@ VIEWS.home = async () => {
     let d;
     try { d = await api("/api/health"); } catch (e) { return; }
     const pill = $("#status-pill");
+    const updates = d.core?.updates || {};
     const good = d.core && d.core.up;
     pill.className = "pill " + (good ? "ok" : "bad");
     pill.textContent = good ? "All good" : "Core down";
@@ -207,6 +208,10 @@ VIEWS.home = async () => {
       card("Graphics", g.name ? [h("div", {}, `${g.name}`), h("div", {}, `Load ${g.util}% · ${g.temp} °C · ${g.power_w ?? "?"} W`), bar(g.util),
         h("div", {}, `VRAM ${Math.round(g.mem_used)} / ${Math.round(g.mem_total)} MiB`), bar(100 * g.mem_used / g.mem_total)] : h("p", { class: "muted" }, "No NVIDIA data")),
       card("Disks", (d.disks || []).map((x) => [h("div", {}, `${x.mount} ${fmtBytes(x.free)} free of ${fmtBytes(x.total)}`), bar(100 - x.pct_free, 90)])),
+      card("Live updates", kv([
+        ["Running UI", updates.runningUi || "—"], ["Pending", updates.pending || "—"],
+        ["Core version", updates.coreVersion || "—"], ["Last switch", updates.lastSwitch || "—"],
+        ["Result", updates.result || "—"], ["Mid-activity", updates.midActivity == null ? "—" : updates.midActivity ? "yes" : "no"]])),
       card("JaitraPlay", kv([["Core", h("span", {}, h("span", { class: "dot " + (good ? "ok" : "bad") }), good ? "running" : "DOWN")],
       ["Game window", d.game_running ? "open" : "closed"], ["Session limit", d.session_limit ? `${d.session_limit} min` : "none"]]),
         h("div", { class: "row" },

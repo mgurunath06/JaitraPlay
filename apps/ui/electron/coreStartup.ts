@@ -12,6 +12,7 @@ const taskStartWait = 15000;
 type Log = (event: string, data: Record<string, unknown>) => void;
 
 interface Version {
+  coreVersion?: string;
   gitVersion: string | null;
   pid: number;
   ready: boolean;
@@ -128,8 +129,16 @@ async function launchCore(root: string, script: string[], log: Log) {
 }
 
 export async function ensureCurrentCore(root: string, log: Log) {
-  const expected = await expectedVersion(root);
-  const ready = (health: Version | null) => !!health?.ready && (!expected || health.gitVersion === expected);
+  // Compare only Core sources. Legacy installations still use T-037's commit check.
+  const source = join(root, "apps", "core", "jaitra_core", "version.py");
+  const digest = await access(source).then(async () => {
+    const { stdout } = await run(join(root, ".venv", "Scripts", "python.exe"), [source],
+      { windowsHide: true, timeout: 10000 });
+    return stdout.trim();
+  }, () => "");
+  const expected = digest || await expectedVersion(root);
+  const running = (info: Version | null) => digest ? info?.coreVersion : info?.gitVersion;
+  const ready = (health: Version | null) => !!health?.ready && (!expected || running(health) === expected);
   if (!expected) {
     log("core.startup.version_unknown", {});
     if (!ready(await waitForVersion(60000, ready))) throw new Error("Core did not become ready");
@@ -138,11 +147,11 @@ export async function ensureCurrentCore(root: string, log: Log) {
 
   const script = [...powershell, "-File", join(root, "deploy", "windows", "run-core.ps1")];
   let health = await version();
-  if (health?.gitVersion !== expected) {
+  if (running(health) !== expected) {
     const hasTask = await scheduledTask("/Query", log);
     const pid = await listenerPid();
     if (pid !== undefined) await verifyCore(root, health, pid);
-    if (pid !== undefined) log("core.startup.restart", { pid, running: health?.gitVersion ?? null, expected });
+    if (pid !== undefined) log("core.startup.restart", { pid, running: running(health) ?? null, expected });
     if (hasTask) await scheduledTask("/End", log);
     if (pid !== undefined) {
       await stopCore(root, script, pid, log).catch((error: unknown) => {
@@ -163,10 +172,10 @@ export async function ensureCurrentCore(root: string, log: Log) {
   }
 
   if (!ready(health)) health = await waitForVersion(60000, ready);
-  if (health?.gitVersion !== expected) throw new Error(`Core build ${expected} did not become ready`);
+  if (!health || running(health) !== expected) throw new Error(`Core build ${expected} did not become ready`);
   if (!health.ready) {
     const issues = [health.core, health.storage, health.content].map(part => part?.reason_code).filter(Boolean);
     throw new Error(`Core build ${expected} failed readiness (${issues.join(", ") || "see core.err.log"})`);
   }
-  log("core.startup.ready", { gitVersion: expected });
+  log("core.startup.ready", digest ? { coreVersion: expected } : { gitVersion: expected });
 }

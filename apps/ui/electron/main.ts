@@ -1,3 +1,4 @@
+import { liveUpdates } from "./liveUpdates.js";
 import { gallery } from "./gallery.js";
 import { restoreBounds } from "./bounds.js";
 import { ensureCurrentCore, managedCoreUrl } from "./coreStartup.js";
@@ -62,7 +63,18 @@ function coreEndpoint(path: string): string {
   return url.toString();
 }
 
-async function coreRequest(
+const progressWrites = new Set<Promise<unknown>>();
+function coreRequest(path: string, init?: RequestInit, timeout?: number, faceRequest?: boolean) {
+  const request = performRequest(path, init, timeout, faceRequest);
+  if (init?.method === "POST" && /^\/api\/v1\/(stickers|learning|tuning)/.test(path)) {
+    progressWrites.add(request);
+    const done = () => progressWrites.delete(request);
+    void request.then(done, done);
+  }
+  return request;
+}
+
+async function performRequest(
   path: string,
   init?: RequestInit,
   timeoutMilliseconds = 2000,
@@ -382,7 +394,18 @@ function createWindow(): BrowserWindow {
   });
 
   if (developmentUrl) void window.loadURL(developmentUrl);
-  else void window.loadFile(join(directory, "../dist/ui/index.html"));
+  else {
+    const root = join(directory, "..");
+    void Promise.resolve(coreStartup).then(() => {
+      if (!window.isDestroyed()) liveUpdates(window, root, async () => {
+        await Promise.allSettled(progressWrites);
+        if (!coreStartup) return;
+        const check = ensureCurrentCore(root, trace);
+        coreStartup = check.catch(() => undefined);
+        await check;
+      }, trace);
+    });
+  }
 
   if (developmentUrl) {
     window.show();

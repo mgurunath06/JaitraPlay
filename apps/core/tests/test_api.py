@@ -24,6 +24,10 @@ def test_animal_sounds_offline_with_unknown_fields(
         async with AsyncClient(transport=transport, base_url="http://test") as client:
             version = (await client.get("/api/v1/version")).json()
             health = (await client.get("/api/v1/health")).json()
+            updates = (await client.get("/api/v1/updates")).json()
+            assert updates == health["updates"]
+            assert updates["coreVersion"] == version["coreVersion"]
+            assert "pending" in updates and "midActivity" in updates
             assert version["ready"] is True
             assert version["gitVersion"] == health["gitVersion"]
             assert health["localProvider"]["status"] == "missing"

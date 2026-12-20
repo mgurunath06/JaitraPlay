@@ -14,6 +14,10 @@ export interface Visit {
 let history: Summary["history"] = {};
 let writes = Promise.resolve();
 
+export function flushLearning() {
+  return writes;
+}
+
 function save(visit:Visit) {
   // Keep the first attempt and flush pending visits before reload or reset.
   const snapshot = {...visit};

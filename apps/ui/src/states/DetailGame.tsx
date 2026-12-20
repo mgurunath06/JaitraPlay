@@ -144,7 +144,7 @@ export function DetailGame({ id, home }: { id: string; home: () => void }) {
       {detailGames.find(g => g.activityId === id)?.title}
       <span className="detail-demo">👆</span></header>
     {id === "build_story" ? <BuildStory /> : done ?
-      <button aria-label="Again" onClick={() => advance(0)}>🌟 🔄</button> :
+      <button data-update-break aria-label="Again" onClick={() => advance(0)}>🌟 🔄</button> :
       <Game key={odd ? index : id} index={index} next={next} />}
   </section>;
 }

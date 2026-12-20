@@ -83,7 +83,7 @@ export function GardenGame({ id, home }: { id: string; home: () => void }) {
         <span>{done ? "🏆" : won ? rewards[round % rewards.length] : "🌱"}</span>
       </header>
       {done ? (
-        <div className="garden-big">🎉 ⭐ 🎉</div>
+        <div data-update-break className="garden-big">🎉 ⭐ 🎉</div>
       ) : id === "letter_trace" ? (
         <Trace {...props} letter={item.kind} />
       ) : id === "count_drop" ? (

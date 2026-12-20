@@ -74,7 +74,7 @@ export function BuildStory() {
     const timer = setTimeout(() => turn(page + 1), Math.max(17000, line.split(" ").length * 750));
     return () => clearTimeout(timer);
   }, [line, page, pages, repeat]);
-  if (page === 6) return <button aria-label="Again" onClick={() => {
+  if (page === 6) return <button data-update-break aria-label="Again" onClick={() => {
     turn(0); open([]); choose([]); illustrate(undefined);
   }}>🌟 🔄</button>;
   if (!pages.length) return <>
