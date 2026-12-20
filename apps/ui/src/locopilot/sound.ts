@@ -21,6 +21,10 @@ export const voices:Record<Config['engine'],Voice>={
     idleRate:()=>1,driveRate:v=>.9+v/250,levels:[.07,.08,.44]},
   Freight:{idle:{...hum,hz:75,hiss:.3},drive:{...whine,hz:125,beat:[5,.3]},
     idleRate:n=>.9+n*.012,driveRate:v=>.6+v/65,levels:[.12,.07,.24]},
+  WAG12B:{idle:{...hum,hz:82},drive:{...whine,hz:144,beat:[4,.2]},
+    idleRate:n=>.95+n*.01,driveRate:v=>.6+v/60,levels:[.12,.06,.25]},
+  WDG4:{idle:{...hum,hz:34,beat:[6,.5]},drive:{...hum,hz:48,beat:[9,.55],hiss:.25},
+    idleRate:n=>.8+n*.14,driveRate:(_,n)=>.8+n*.16,levels:[.14,.08,.3]},
   WAG9:{idle:{...hum,hiss:.24},drive:{...whine,hz:180,tones:[[1,.9],[2,.8],[3,.4],[4,.2]]},
     idleRate:n=>.96+n*.01,driveRate:(v,n)=>.5+v/55+n*.015,levels:[.11,.04,.22]},
   // A sixteen-cylinder two-stroke: deep firing pulses with an uneven crank beat.

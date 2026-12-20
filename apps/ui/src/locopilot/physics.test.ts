@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { climb } from './ghatFixture'
 import { expect, test } from 'vitest'
-import { allRoutes, configError, routeId, routesByEngine, guideways, yardRoutes, routes, track, type Config } from './data'
+import { goodsRake, allRoutes, configError, routeId, routesByEngine, guideways, yardRoutes, routes, track, type Config } from './data'
 import { Train, hz } from './physics'
 import { run, compare } from './whatif'
 
@@ -154,7 +154,8 @@ test('pairings cover every route and respect gauge and wires', () => {
     for (const id of ids) {
       const route = allRoutes[id]
       expect(routeId(structuredClone(route))).toBe(id)
-      expect(configError({ engine, route, coaches: [] })).toBeUndefined()
+      const coaches: Config['coaches'] = route[0].goods ? [...goodsRake(20,false),'slr'] : []
+      expect(configError({ engine, route, coaches })).toBeUndefined()
     }
   }
 })

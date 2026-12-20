@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
-import { configError, engines, modular, allRoutes as routes, preferredRoute, routesByEngine, type Loco, type Config } from './data'
+import { goodsCounts, goodsRake, goodsRoutes, configError, engines, modular, allRoutes as routes, preferredRoute, routesByEngine, type Loco, type Config } from './data'
 import { Train } from './physics'
 import { tokenCount, Tokens, VehiclePicture } from './Cab'
 import Drive from './Drive'
@@ -18,6 +18,8 @@ const stock = {
   general: ['👪', 'General'], pantry: ['🍲', 'Pantry'],
 }
 const places = {
+  western: ['🏗️','Mumbai JNPT → Ahmedabad'],
+  eastern: ['🌉','Dankuni → Delhi'],
   delhi: ['🏙️', 'Mumbai → Delhi'], bangalore: ['⛰️', 'Chennai → Bangalore'],
   hsrReturn: ['🚅', 'Ahmedabad–Mumbai HSR'],
   pamban: ['🌉', 'Chennai → Rameswaram'], cape: ['🌅', 'Rameswaram → Kanyakumari'],
@@ -34,6 +36,8 @@ const shed = {
   WAP7HS: ['⚡', 'WAP-7HS', 'High-speed gearing lets me reach 160 km/h.'],
   Steam: ['🚂', 'Heritage Steam', 'My coal fire makes steam. Hold the horn to blow my whistle!'],
   Freight: ['🪨', 'Coal Freight', 'My heavy coal wagons need a long stop. Brake early!'],
+  WAG12B: ['📦','Goods · WAG-12B','Twin sections, 12,000 hp! Brake early with a long rake.'],
+  WDG4: ['⛽','Goods · WDG-4','Diesel freight power!'],
   WAG9: ['🚂', 'WAG-9', 'Strong freight engine!'],
   VB: ['🚄', 'Vande Bharat', 'Motors along the train share the work, so we accelerate faster! 160 service · 180 design.'],
   VBS: ['🌙', 'VB Sleeper', 'Vande Bharat Sleeper can reach 200 on the speed track!'],
@@ -64,9 +68,9 @@ function restore(): Build {
     if (b && keys(shed).includes(b.engine)
       && Array.isArray(b.cars) && (b.engine === 'Freight'
         ? [10,20,40].includes(b.cars.length) && b.cars.every((c: Kind) => c === 'coal')
-        : b.cars.length <= 24)
+        : Object.hasOwn(goodsRoutes,b.place) || b.cars.length <= 24)
       && b.cars.every((c: Kind) => keys(stock).includes(c))
-      && !configError({ ...b, route: routes[b.place as Build['place']], coaches: [] })) return b
+      && !configError({ ...b, route: routes[b.place as Build['place']], coaches: Object.hasOwn(goodsRoutes,b.place) ? [...b.cars,'slr'] : [] })) return b
   } catch { /* Storage is optional. */ }
   return initial
 }
@@ -128,7 +132,9 @@ export default function LocoPilot({ home }: { home: () => void }) {
   const middle = build.middle ?? (engine === 'L0' ? 5 : 0)
   const train = new Train({ engine, middle, trial: build.trial, second: build.second,
     coaches: unit ? [] : [...cars, 'slr'], banker: engine === 'Freight' && (place === 'kasara' || place === 'araku') ? 'paired' : build.banker, route: routes[place] })
-  const count = train.engine.cars || 2 + cars.length + Number(!!build.second)
+  const goods = !!train.route[0].goods
+  const mixed = cars[0] === 'covered'
+  const count = train.cars.length - (train.banker === 'paired' ? 2 : 0)
 
   function say(message: string) {
     caption(message)
@@ -141,7 +147,11 @@ export default function LocoPilot({ home }: { home: () => void }) {
     try { localStorage.setItem('locopilot.sky', JSON.stringify(next)) } catch { /* Play offline. */ }
   }
   function change(next: Build, message: string, undo = false) {
-    if (build.engine === 'Freight' && next.engine !== 'Freight' && next.cars === build.cars)
+    if (Object.hasOwn(goodsRoutes,next.place)) {
+      next = { ...next, second:undefined, banker:undefined,
+        cars: !goods && !undo && next.cars === cars ? goodsRake(20,false) : next.cars }
+    } else if (goods && next.cars === cars) next = { ...next, cars:initial.cars }
+    else if (build.engine === 'Freight' && next.engine !== 'Freight' && next.cars === build.cars)
       next = { ...next, cars: initial.cars }
     remember(undo ? history.slice(0, -1) : [...history.slice(-99), build])
     set(next)
@@ -178,7 +188,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
         {keys(shed).map(id => {
           const [icon, name, fact] = shed[id]
           const nextPlace = preferredRoute(id, place)
-          const reason = configError({ engine: id, coaches: [], route: routes[nextPlace] })
+          const reason = configError({ engine: id, coaches: Object.hasOwn(goodsRoutes,nextPlace) ? [...goodsRake(20,false),'slr'] : [], route: routes[nextPlace] })
           return <button key={id} aria-pressed={id === engine} aria-disabled={!!reason}
             onClick={() => {
               if (reason) return say(name + '. ' + reason)
@@ -212,10 +222,10 @@ export default function LocoPilot({ home }: { home: () => void }) {
     <div className="lp-yard" ref={yard}>
       <strong>{count}</strong>
       <div><div className="lp-dots" aria-hidden="true">{'●'.repeat(count)}</div>
-        <Depot engine={engine} cars={cars} second={build.second} middle={middle}/>
+        <Depot engine={engine} goods={goods} cars={cars} second={build.second} middle={middle}/>
         <div className="lp-track"  aria-label="Train">
           {unit ? Array.from({ length: count }, (_, i) => <span key={i}>{!i || i === count-1 ? shed[engine][0] : '🚃'}</span>) : <>
-            <span>🚂</span>{build.second && <span>🚂</span>}{cars.map((c, i) => <span key={i} aria-label={stock[c][1]}>{stock[c][0]}</span>)}
+            <span>🚂</span>{(build.second || engine === 'WAG12B') && <span>🚂</span>}{cars.map((c, i) => <span key={i} aria-label={goods && mixed && c === 'flat' ? 'Steel coils' : stock[c][1]}>{stock[c][0]}</span>)}
             <span aria-label="SLR">🔒</span>
           </>}
         </div>
@@ -224,7 +234,15 @@ export default function LocoPilot({ home }: { home: () => void }) {
         👮<em key={wave} className={wave ? 'lp-wave' : ''}>⚑</em>
       </button>
     </div>
-    {engine === 'Freight' ? <div className="lp-options">
+    {goods ? <div className="lp-options">
+      <button aria-pressed={!mixed} onClick={() => change({...build,cars:goodsRake(cars.length,false)},'Double-stack containers!')}>
+        <VehiclePicture id="stack"/>Double-stack containers</button>
+      <button aria-pressed={mixed} onClick={() => change({...build,cars:goodsRake(cars.length,true)},'Covered wagons, tanks and steel coils!')}>
+        <VehiclePicture id="mixed"/>Mixed goods</button>
+      {goodsCounts.map(n => <button key={n} aria-pressed={cars.length === n}
+        onClick={() => change({...build,cars:goodsRake(n,mixed)},n+' wagons!')}>{n} wagons</button>)}
+      <span>🔒 Brake van last</span>
+    </div> : engine === 'Freight' ? <div className="lp-options">
       {[10,20,40].map(n => <button key={n} aria-pressed={cars.length === n}
         onClick={() => change({ ...build, cars: Array(n).fill('coal') }, n + ' coal wagons and a brake van!')}>
         <VehiclePicture id="coal"/>{n} coal wagons</button>)}
@@ -250,7 +268,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
         ? change({ ...build, cars: cars.slice(0, -1) }, 'Removed ' + stock[cars[cars.length-1]][1])
         : say('Only the engine and guard van remain!')}>− Last car</button>
       <span>🚂 + 🚂 Double-header</span>
-      {keys(shed).filter((id): id is Loco => !modular(id) && id !== 'Steam' && id !== 'Freight').map(id =>
+      {keys(shed).filter((id): id is Loco => !modular(id) && id !== 'Steam' && id !== 'Freight' && id !== 'WAG12B' && id !== 'WDG4').map(id =>
         <button key={id} aria-label={'Second ' + id} aria-pressed={build.second === id} onClick={() => {
           const second = build.second === id ? undefined : id
           const error = configError({ ...train.config, second })

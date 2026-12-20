@@ -1,4 +1,4 @@
-import { configError, routeId, routesByEngine, ratings, engines, type Config } from './data'
+import { goodsEngines, configError, routeId, routesByEngine, ratings, engines, type Config } from './data'
 import { Driver } from './driver'
 import { Train, hz } from './physics'
 import { newTrace, sample, type Trace } from './trace'
@@ -39,6 +39,11 @@ export function compare(config: Config, actual?: Trip, progress?:(value:Comparis
     }
   }
   const cars = config.coaches.filter(c => c !== 'slr')
+  if (config.route[0].goods) {
+    for (const engine of goodsEngines)
+      if (engine !== config.engine) add(engine.replace(/(WAG|WDG)/,'$1-'), { engine })
+    return rank()
+  }
   if (config.engine === 'L0') {
     for (const middle of [5, 10, 14])
       if (middle !== (config.middle ?? 5)) add((middle + 2) + ' cars', { middle })

@@ -44,12 +44,33 @@ export function prototypeFor(kind:string,level:number) {
     pieces[+(color===glass)].push(g)
   }
   const near=level===0, far=level===2
-  const diesel=kind==='WDP4D', electric=kind.startsWith('WAP7')||kind==='WAG9'
+  const twin=kind==='WAG12B', high=twin||kind==='WAG9High'
+  const diesel=kind==='WDP4D'||kind==='WDG4', electric=high||kind.startsWith('WAP7')||kind==='WAG9'
   const bullet=kind.startsWith('E5')
   const motor=diesel||electric, nose=kind==='cab'||kind==='E5cab', vb=nose||kind==='VB'||kind==='VBS'||bullet, van=kind==='slr'
-  const paint=kind==='WAG9'?0x187045:diesel?blue:electric||vb?ivory:red
-  const stripe=bullet?0xe13a82:kind==='VBS'?0xed8c26:kind==='WAG9'?yellow:diesel?ivory:electric?red:vb?blue:silver
+  const paint=twin?0x136776:kind==='WDG4'?0xcd7629:kind.startsWith('WAG9')?0x187045:diesel?blue:electric||vb?ivory:red
+  const stripe=high?yellow:bullet?0xe13a82:kind==='VBS'?0xed8c26:kind==='WAG9'?yellow:diesel?ivory:electric?red:vb?blue:silver
   const band=kind==='general'?0x177052:kind==='sleeper'?0x234986:kind==='ac3'?0x582559:0x992422
+  if(kind==='stack'||kind==='coils') {
+    part(black,0,1.04,0,3,.31,22.9)
+    if(kind==='stack') {
+      const colors=[0xb44030,0x226697,0x108779,0xe79b28]
+      colors.forEach((color,i)=>{
+        const y=2.48+Math.floor(i/2)*2.57, z=i%2?5.55:-5.55
+        part(color,0,y,z,2.56,2.53,11)
+        if(!far) for(const side of [-1,1]) for(let j=-5;j<=5;j++)
+          part(color,side*1.29,y,z+j,.08,2.5,.12)
+      })
+    } else for(const z of [-8,-4,0,4,8]) {
+      part(0x75472d,0,1.36,z,2.7,.35,2.4)
+      part(silver,0,2.61,z,2.24,2.5,2.24,0,0,Math.PI/2,cylinder)
+      if(!far) {
+        part(black,0,2.61,z,.75,2.53,.75,0,0,Math.PI/2,cylinder)
+        for(const x of [-.8,.8]) part(grey,x,2.61,z,2.27,.1,2.27,0,0,Math.PI/2,cylinder)
+      }
+    }
+    return [mergeGeometries(pieces[0]),null]
+  }
   if(far&&!kind.startsWith('truck')&&!bullet) {
     const freight=kind==='BOXN'||kind==='brakeVan'
     part(freight?0x984935:kind==='Steam'?0x164b41:kind.startsWith('L0')?ivory:paint,
@@ -273,6 +294,14 @@ export function prototypeFor(kind:string,level:number) {
     }
     if(electric||kind==='VB') {
       for(const z of [-6,6]) {
+        if(high && z>0) {
+          for(const side of [-1,1]) {
+            part(red,side*.43,5.23,z-.64,.09,.09,1.95,.84)
+            part(red,side*.43,6.66,z-.64,.09,.09,1.95,-.84)
+          }
+          part(black,0,7.39,z,1.92,.09,.21)
+          continue
+        }
         const raised=z>0
         for(const s of [-1,1]) {
           part(black,s*.56,4.49,z,.22,.26,.22,0,0,0,cylinder)
@@ -345,7 +374,9 @@ export function prototypeFor(kind:string,level:number) {
         }
         if(near) for(let j=-3;j<=3;j++) part(grey,s*1.16,.79,j*1.21,.42,.63,1.12)
       }
+      if(twin) part(black,0,2.6,11.52,2.3,2.8,.5)
       if(motor) for(const end of [-1,1]) {
+        if(twin && end===1) continue
         part(black,s*.71,3.23,end*11.34,1.36,1.15,.09)
         part(glass,s*.71,3.23,end*11.4,1.22,1,.055)
         part(stripe,s*.74,1.85,end*11.32,1.48,.52,.09)
@@ -505,9 +536,14 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
   }
   function car(i:number,p:T.Vector3,q:T.Quaternion,level:number,track?:(offset:number)=>{p:T.Vector3,q:T.Quaternion},force=0,spacing=23.54) {
     const {engine,second,coaches}=train.config
-    const rear=train.engine.cars && i===train.engine.cars-1
+    const twin=engine==='WAG12B'
+    const rear=twin ? i===1 : train.engine.cars && i===train.engine.cars-1
+    const wagon=coaches[i-1-Number(twin)]
     const cab=!i||rear
     const kind=i>=train.cars.length-(train.banker==='paired'?2:0)?'WAG9':
+      twin && i<2?'WAG12B':
+      train.route[0].goods?(!i?(engine==='WAG9'?'WAG9High':engine):
+        wagon==='slr'?'brakeVan':wagon==='flat'?(coaches[0]==='covered'?'coils':'stack'):wagon):
       engine==='Freight'?(!i?'WAG9':coaches[i-1]==='slr'?'brakeVan':'BOXN'):
       engine==='L0'?(cab?'L0cab':'L0'):
       engine==='E5'?(cab?'E5cab':'E5'):
@@ -529,7 +565,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     if(rear) temp.rotateY(Math.PI)
     temp.updateMatrix()
     place(kind,level,temp.matrix)
-    if(level===0&&!['slr','Steam','BOXN','brakeVan'].includes(kind)) lettering(kind,temp.matrix,i-Number(!!second))
+    if(level===0&&!train.route[0].goods&&!['slr','Steam','BOXN','brakeVan'].includes(kind)) lettering(kind,temp.matrix,i-Number(!!second))
     if(engine==='L0') return
     temp.translateZ(11.55+T.MathUtils.clamp(force/800,-.18,.18))
     temp.updateMatrix()
@@ -537,7 +573,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     hitches.setMatrixAt(hitches.count++,temp.matrix)
     hitches.instanceMatrix.needsUpdate=true
     if(kind==='Steam') return
-    const motor=kind==='WAG9'||kind.startsWith('WAP7')||kind==='WDP4D'
+    const motor=kind.startsWith('WAG')||kind==='WDG4'||kind.startsWith('WAP7')||kind==='WDP4D'
     for(let offset=-8;offset<=8;offset+=16) {
       const point=track?.(offset)
       temp.position.copy(point?.p??p)
@@ -545,7 +581,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       if(!point) temp.translateZ(-offset)
       if(engine==='E5') temp.scale.x=.86
       temp.updateMatrix()
-      place(motor?'truck3':kind==='BOXN'||kind==='brakeVan'||kind==='coal'?'truckFreight':'truck',level,temp.matrix)
+      place(kind==='WAG12B'?'truck':motor?'truck3':train.route[0].goods||kind==='BOXN'||kind==='brakeVan'||kind==='coal'?'truckFreight':'truck',level,temp.matrix)
       temp.scale.x=1
     }
   }

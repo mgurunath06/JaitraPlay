@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as T from 'three'
-import { modular, guideways, yardRoutes as routes, type Coach, type Config } from './data'
+import { goodsRoutes, modular, guideways, yardRoutes as routes, type Coach, type Config } from './data'
 import { Train } from './physics'
 import { fleet } from './stock'
 import { grain } from './scene'
@@ -71,7 +71,7 @@ function depot(train:Train,shed:boolean) {
       const gap=join&&i>=n-2?8*(1-t)**2:0
       stock.car(i,new T.Vector3(0,0,(i-(n-1)/2)*23.54+gap),q,shed||n<6?0:n<14?1:2)
     }
-    const camera=new T.PerspectiveCamera(shed?32:24,aspect,.1,1200)
+    const camera=new T.PerspectiveCamera(shed?32:24,aspect,.1,Math.max(1200,length*4))
     const distance=shed?Math.max(16,45/aspect):Math.max(28,length*2.55/aspect)
     camera.position.set(-distance,distance*.24+3,shed?-distance*.65:-distance*.08)
     camera.lookAt(0,2,0)
@@ -80,7 +80,7 @@ function depot(train:Train,shed:boolean) {
   return {scene,pose}
 }
 
-export function Depot({engine,cars,second,middle,turn=0,complete=false}:{complete?:boolean,engine:Config['engine'],cars?:Coach[],second?:Config["second"],middle?:number,turn?:number}) {
+export function Depot({engine,goods=false,cars,second,middle,turn=0,complete=false}:{goods?:boolean,complete?:boolean,engine:Config['engine'],cars?:Coach[],second?:Config["second"],middle?:number,turn?:number}) {
   const canvas=useRef<HTMLCanvasElement>(null)
   const renderer=useRef<T.WebGLRenderer|null>(null)
   const previous=useRef({turn,count:cars?.length,engine})
@@ -95,7 +95,7 @@ export function Depot({engine,cars,second,middle,turn=0,complete=false}:{complet
   useEffect(()=>{
     const r=renderer.current
     if(!r) return
-    const train=new Train({engine,second,middle,coaches:complete&&cars?cars:cars&&!modular(engine)?[...cars,'slr']:[],route:engine==='L0'?guideways.pamban:engine==='E5'?routes.hsr:routes.plains})
+    const train=new Train({engine,second,middle,coaches:complete&&cars?cars:cars&&!modular(engine)?[...cars,'slr']:[],route:goods?goodsRoutes.western:engine==='L0'?guideways.pamban:engine==='E5'?routes.hsr:routes.plains})
     const {scene,pose}=depot(train,!cars)
     const prev=previous.current
     const join=!!cars&&!train.engine.cars&&prev.engine===engine&&cars.length===(prev.count??0)+1
@@ -117,6 +117,6 @@ export function Depot({engine,cars,second,middle,turn=0,complete=false}:{complet
     observer.observe(r.domElement)
     paint()
     return ()=>{observer.disconnect();cancelAnimationFrame(id);disposeScene(scene)}
-  },[engine,cars,turn,second,middle,complete])
+  },[goods,engine,cars,turn,second,middle,complete])
   return <canvas ref={canvas} className={cars?'lp-lines':'lp-stage'} aria-hidden="true"/>
 }

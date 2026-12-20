@@ -104,7 +104,7 @@ export const Cab=memo(function Cab({maglev=false,speed,notch,brake,wipers,night=
   </div>
 })
 
-export function VehiclePicture({ id }: { id: Coach | Config['engine'] }) {
+export function VehiclePicture({ id }: { id: Coach | Config['engine'] | 'stack' | 'mixed' }) {
   if(id==='Steam' || id==='Freight') return <svg viewBox="0 0 104 36" aria-hidden="true" className="lp-picture">
     {id==='Steam' ? <>
       <path fill="#253440" d="M5 25V13H11V5H19V13H43V4H63V25ZM67 25V13L77 8L91 12H99V25Z"/>
@@ -126,13 +126,18 @@ export function VehiclePicture({ id }: { id: Coach | Config['engine'] }) {
     <path d="M1 31H103" stroke="#788990" strokeWidth="5"/>
   </svg>
   const cab = id in engines
-  const color = id === 'WAG9' ? '#16865b' : id === 'WDP4D' ? '#2861b5' :
+  const color = id === 'WAG12B' ? '#136776' : id === 'WDG4' ? '#cd7629' : id === 'WAG9' ? '#16865b' : id === 'WDP4D' ? '#2861b5' :
     id === 'E5' ? '#00978b' : cab ? '#e2e9ee' : id === 'covered' ? '#965439' : '#ca4036'
   return <svg viewBox="0 0 104 36" aria-hidden="true" className="lp-picture">
     <path d="M2 33H102" stroke="#788990" strokeWidth="2"/>
     {[16,26,78,88].map(x => <circle key={x} cx={x} cy="28" r="5" fill="#263542"/>)}
     <path d="M5 25H99" stroke="#233844" strokeWidth="4"/>
-    {id === 'tank' ? <rect x="7" y="3" width="90" height="21" rx="10" fill="#8197a6"/> :
+    {id === 'stack' ? <>{['#db672a','#3179ad','#168675','#bf3944'].map((fill,i) =>
+      <rect key={i} x={7+i%2*46} y={2+Math.floor(i/2)*12} width="44" height="11" fill={fill}/>)}</> :
+      id === 'mixed' ? <><rect x="6" y="6" width="30" height="18" fill="#a14b34"/>
+        <rect x="38" y="6" width="32" height="18" rx="9" fill="#8197a6"/>
+        <circle cx="85" cy="15" r="6" stroke="#506070" strokeWidth="6" fill="#18202c"/></> :
+      id === 'tank' ? <rect x="7" y="3" width="90" height="21" rx="10" fill="#8197a6"/> :
       id === 'coal' ? <><path d="M9 15L19 5L39 9L63 4L94 15" fill="#232c36"/>
         <path d="M6 11H98L94 24H10Z" fill="#90503c"/></> :
       id === 'flat' ? <><rect x="7" y="5" width="44" height="19" fill="#bd5636"/>

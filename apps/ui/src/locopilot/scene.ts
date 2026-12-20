@@ -155,7 +155,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         const {p,q,s}=at(base+row*5-2.5)
         const yaw=new T.Euler().setFromQuaternion(q,'YXZ').y
         for(const [col,d] of [5,40,95].entries()) {
-          const h=mountain&&s.bridge?-16:(elevated?-10:coast&&side>0?-16:-.82)-(col===2?12:0)
+          const h=(mountain||s.goods)&&s.bridge?-16:(elevated?-10:coast&&side>0?-16:-.82)-(col===2?12:0)
           pos.setXYZ(row*3+col,p.x+Math.cos(yaw)*side*d,p.y+h,p.z-Math.sin(yaw)*side*d)
         }
       }
@@ -321,6 +321,44 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       }
     } else for(let x=base;x<base+200;x+=5) {
       const {s}=at(x)
+      const lift=s.goods?1.8:0
+      if(s.goods && s.region && x>=0 && x<train.length) {
+        const region=s.region
+        if(x===0||train.ends.includes(x)) board(x+55,region,3,3.4)
+        if(region.includes('JNPT')||region.endsWith('yard')||region.includes('Dankuni')) {
+          for(const lane of [15,22,29]) {
+            for(const side of [-1,1]) put(steel,x,lane+side*.84,0,.1,.16,5.1)
+            if(x%15===0 && (x+lane)%4) for(let j=0;j<(region.includes('JNPT')?3:1);j++)
+              put([0xb84a32,0x216594,0xdca333,0x188075][(x+lane+j)%4],x,lane,1.3+j*2.6,2.6,2.56,12)
+          }
+          if(region.includes('JNPT')&&x%100===25) {
+            for(const lane of [11,34]) put(0xdf5529,x,lane,10,1.2,21,2)
+            put(0xdf5529,x,32,20,48,1.6,2.4)
+            put(0xdf5529,x,15,25,1,10,1)
+            put(steel,x,34,25,.23,.23,40,0,false,1.32)
+            put(black,x,44,13,.14,13,.14)
+            put(0xffb832,x,44,6.5,4,.6,1)
+          }
+        } else if(region==='Dhanbad coal belt' && x%50===0) {
+          for(let j=0;j<5;j++) put(0x303238,x,24,j*1.4,26-5*j,1.6,39-7*j)
+          if(x%200===0) {
+            put(0x894330,x,46,14,4,30,4)
+            put(0xeae2ce,x,46,25,4.1,2,4.1)
+          }
+        } else if((region==='Salt pans'||region==='Bengal paddy')&&x%30===0) {
+          const salt=region==='Salt pans'
+          for(const lane of [24,52]) {
+            put(salt?0xf3eddc:0x8bbd39,x,lane,-.52,27,.26,29)
+            put(salt?0xaacecf:0x749f72,x,lane,-.35,24,.12,salt?25:3)
+          }
+        } else if(region==='Kanpur'||region==='Prayagraj') {
+          const height=region==='Kanpur'?5:8
+          for(const lane of [3.8,-10]) {
+            put(steel,x,lane,height,.32,.4,5.1)
+            put(rust,x,lane,height/2,.24,.26,Math.hypot(height,5),(x%10?1:-1)*Math.atan(height/5))
+          }
+        }
+      }
       const four=!replayTracks && (place==='Plains'||(ghat&&x<900))
       const lanes=Array.from({length:Math.max(2,replayTracks)},(_,i)=>-6*i)
       const slope=(lane:number)=>{
@@ -349,9 +387,9 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
           put(steel,x,rail,.09,railHead,.05,5.06,0,false,0,yaw)
         }
         if(s.electrified) {
-          put(black,x,lane,5.65,.035,.035,5.1)
-          put(steel,x,lane,6.26,.03,.03,5.1)
-          if(x%60===0) put(black,x,lane,6,.06,.65,.06)
+          put(black,x,lane,5.65+lift,.035,.035,5.1)
+          put(steel,x,lane,6.26+lift,.03,.03,5.1)
+          if(x%60===0) put(black,x,lane,6+lift,.06,.65,.06)
         }
       }
       if(four && x>=160 && x<280) {
@@ -402,8 +440,8 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         if(at(x+300).s.limit<s.limit&&at(x+295).s===s) board(x,'CAUTION')
       }
       if(s.electrified&&x%60===0&&!s.tunnel) {
-        for(const lane of [left-2.6,2.6]) put(steel,x,lane,3,.18,7,.22)
-        put(steel,x,left/2,6.4,5.4-left,.22,.22)
+        for(const lane of [left-2.6,2.6]) put(steel,x,lane,3+lift/2,.18,7+lift,.22)
+        put(steel,x,left/2,6.4+lift,5.4-left,.22,.22)
       }
       if(s.bridge) {
         put(0x388292,x,0,-15,500,.5,6)
@@ -558,7 +596,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   }
   if(!streaming) for(let base=-800;base<train.length+600;base+=200) buildChunk(base)
 
-  const services=(origin?[]:traffic(place,0)).map(({kind,lane,rear,direction})=>{
+  const services=(origin||train.route[0].goods?[]:traffic(place,0)).map(({kind,lane,rear,direction})=>{
     const engine=kind==='local'?'VB8':kind==='goods'?'WAG9':elevated?'E5':sand?'WDP4D':'WAP7'
     const coaches=engine==='VB8'||elevated?[]:Array(9).fill(kind==='goods'?'coal':'chair')
     const other=new Train({engine,coaches,middle:6,route:train.route})

@@ -10,6 +10,9 @@ export const engines = {
   // Heritage Pacific estimates including the loaded tender. Freight uses WAG-9 ratings.
   Steam: { mass: 170, power: 1500, te: 135, limit: 100, cars: 0 },
   Freight: { mass: 123, power: 4564, te: 475, limit: 100, cars: 0 },
+  // Approximate freight ratings, combined for both 12B sections.
+  WAG12B: { mass: 180, power: 8950, te: 706, limit: 100, cars: 0 },
+  WDG4: { mass: 126, power: 2983, te: 540, limit: 100, cars: 0 },
   WAG9: { mass: 123, power: 4564, te: 475, limit: 100, cars: 0 },
   // Modular units: estimated per-car mass and ratings per powered car.
   VB: { mass: 24.5, power: 840, te: 106.4, limit: 160, design: 180, cars: 2 },
@@ -29,6 +32,7 @@ export const tare = { chair: 39.5, ac3: 45.6, sleeper: 41, general: 40.7, pantry
 export type Coach = keyof typeof tare
 export type Segment = {
   guideway?: string // departure city
+  goods?: boolean
   region?: string
   standard?: boolean
   length: number
@@ -140,13 +144,38 @@ function mountain(tea: boolean) {
 }
 
 export const mountainRoutes = { nilgiri: mountain(true), araku: mountain(false) }
-export const allRoutes = { ...yardRoutes, ...mountainRoutes, ...guideways }
+export const goodsEngines = ['WAG12B','WAG9','WDG4'] as const
+export const goodsCounts = [20,45,90]
+export function goodsRake(n: number, mixed: boolean) {
+  const pattern = mixed ? ['covered','tank','flat'] as const : ['flat'] as const
+  return Array.from({length:n}, (_,i) => pattern[i % pattern.length])
+}
+
+function goodsLeg(region: string, length: number, grade = 0, bridge = false, station?: string) {
+  return track(length, 100, { goods:true, region, grade, bridge, station })
+}
+export const goodsRoutes = {
+  western: [
+    goodsLeg('Mumbai · JNPT port',1200), goodsLeg('Gujarat plains',3200,.002),
+    goodsLeg('Narmada',600,0,true), goodsLeg('Salt pans',2400,-.002),
+    goodsLeg('Sabarmati',600,0,true), goodsLeg('Ahmedabad yard',1400,0,false,'Ahmedabad yard'),
+  ],
+  eastern: [
+    goodsLeg('Dankuni · West Bengal',1000), goodsLeg('Hooghly',600,0,true),
+    goodsLeg('Bengal paddy',2000), goodsLeg('Dhanbad coal belt',2200,.0025),
+    goodsLeg('Ganga plains',2400,-.002), goodsLeg('Prayagraj',600,0,true),
+    goodsLeg('Ganga plains',1800), goodsLeg('Kanpur',600,0,true),
+    goodsLeg('Delhi yard',1600,0,false,'Delhi yard'),
+  ],
+}
+export const allRoutes = { ...goodsRoutes, ...yardRoutes, ...mountainRoutes, ...guideways }
 export type RouteId = keyof typeof allRoutes
 const hills: RouteId[] = ['kasara', 'konkan']
 const wired: RouteId[] = ['plains', 'speed', ...hills]
 export const routesByEngine: Record<Config['engine'], RouteId[]> = {
   Steam: [...hills, 'nilgiri'], Freight: [...hills, 'araku'],
-  WAP7: wired, WAP7HS: wired, WAG9: wired, WDP4D: [...wired, 'desert', 'araku'],
+  WAP7: wired, WAP7HS: wired, WAG9: [...wired,'western','eastern'],
+  WAG12B: ['western','eastern'], WDG4: ['western','eastern'], WDP4D: [...wired, 'desert', 'araku'],
   VB: wired, VBS: wired, VB8: wired, VB16: wired, VB20: wired,
   E5: ['hsr', 'hsrReturn'],
   L0: ['pamban', 'cape', 'island', 'chennai', 'delhi', 'bangalore'],
@@ -185,6 +214,14 @@ export function ratings(c: Config) {
 export function configError(c: Config) {
   if (!c.route.length || c.route.some(s => !!s.guideway !== (c.engine === 'L0')))
     return 'Bharat Maglev floats only on its own special guideway!'
+  if (c.route[0].goods) {
+    if (!goodsEngines.some(id => id === c.engine) || c.second || c.banker === 'paired')
+      return 'Choose one goods engine for the freight corridor.'
+    const n = c.coaches.length - 1
+    if (!goodsCounts.includes(n) || c.coaches[n] !== 'slr' ||
+        goodsRake(n,c.coaches[0] === 'covered').some((kind,i) => kind !== c.coaches[i]))
+      return 'Choose a goods rake with a brake van.'
+  }
   if (c.engine === 'L0' && (![5, 10, 14].includes(c.middle ?? 5) || c.banker === 'paired'))
     return 'Choose a 7, 12 or 16 car maglev without helpers.'
   if (c.route.some(s => !!s.standard !== (c.engine === 'E5')))
@@ -199,6 +236,6 @@ export function configError(c: Config) {
   if (c.second && c.second !== 'WDP4D' && c.route.some(s => !s.electrified))
     return 'The second engine needs overhead wires.'
 
-  if (c.engine !== 'L0' && ((c.engine !== 'WDP4D' && c.engine !== 'Steam') || c.banker === 'paired') && c.route.some(s => !s.electrified))
+  if (c.engine !== 'L0' && ((c.engine !== 'WDP4D' && c.engine !== 'WDG4' && c.engine !== 'Steam') || c.banker === 'paired') && c.route.some(s => !s.electrified))
     return 'This train needs overhead wires. Try the WDP-4D diesel here!'
 }
