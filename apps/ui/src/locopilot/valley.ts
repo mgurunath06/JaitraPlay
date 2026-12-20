@@ -14,10 +14,12 @@ for(const step of [1,4]) for(let z=0;z<16;z+=step) for(let x=0;x<16;x+=step) {
   }
 }
 const split=16*16*6
-type Tile={i:number,x:number,z:number,last:number,mesh?:T.Mesh}
+type Tile={i:number,x:number,z:number,last:number,distance:number,mesh?:T.Mesh}
 
 export function valley(scene:T.Scene,place:string) {
   const tiles:Tile[]=[]
+  const candidates:Tile[]=[]
+  const indexBuffer=new T.Uint16BufferAttribute(indices,1)
   const material=new T.MeshStandardMaterial({vertexColors:true,side:T.DoubleSide})
   const request=new AbortController()
   let data:DataView|undefined
@@ -37,7 +39,7 @@ export function valley(scene:T.Scene,place:string) {
       if(buffer.byteLength!==4+columns*rows*vertices*8) throw Error(file)
       data=view
       for(let j=0;j<rows;j++) for(let i=0;i<columns;i++) {
-        tiles.push({i:j*columns+i,x:i*800-2800,z:3600-j*800,last:Math.min(16,intervals-j*16)})
+        tiles.push({i:j*columns+i,x:i*800-2800,z:3600-j*800,last:Math.min(16,intervals-j*16),distance:0})
       }
       performance.mark('locopilot:terrain-loaded')
     }).catch(error=>{
@@ -50,9 +52,11 @@ export function valley(scene:T.Scene,place:string) {
     let offset=4+tile.i*vertices*8
     for(let z=0;z<side;z++) for(let x=0;x<side;x++) {
       const index=3*(z*side+x)
-      positions.set([x*50-400,source.getInt16(offset,true),400-Math.min(z,tile.last)*50],index)
+      positions[index]=x*50-400
+      positions[index+1]=source.getInt16(offset,true)
+      positions[index+2]=400-Math.min(z,tile.last)*50
       color.setRGB(source.getUint8(offset+2)/255,source.getUint8(offset+3)/255,source.getUint8(offset+4)/255,T.SRGBColorSpace)
-      colors.set([color.r,color.g,color.b],index)
+      color.toArray(colors,index)
       for(let axis=0;axis<3;axis++) normals[index+axis]=source.getInt8(offset+5+axis)
       offset+=8
     }
@@ -60,7 +64,7 @@ export function valley(scene:T.Scene,place:string) {
     geometry.setAttribute('position',new T.BufferAttribute(positions,3))
     geometry.setAttribute('color',new T.BufferAttribute(colors,3))
     geometry.setAttribute('normal',new T.BufferAttribute(normals,3,true))
-    geometry.setIndex(new T.Uint16BufferAttribute(indices,1))
+    geometry.setIndex(indexBuffer)
     const object=new T.Mesh(geometry,material)
     object.position.set(tile.x,0,tile.z)
     object.updateMatrix()
@@ -72,19 +76,23 @@ export function valley(scene:T.Scene,place:string) {
     if(!budget) return
     start()
     if(!data) return
-    const candidates:{tile:Tile,distance:number}[]=[]
+    candidates.length=0
     for(const tile of tiles) {
       const distance=(tile.x-eye.x)**2+(tile.z-eye.z)**2
       if(tile.mesh) {
         tile.mesh.visible=distance<range**2
         const near=!low&&distance<detail**2
         tile.mesh.geometry.setDrawRange(near?0:split,near?split:indices.length-split)
-      } else if(distance<range**2) candidates.push({tile,distance})
+      } else if(distance<range**2) {
+        tile.distance=distance
+        candidates.push(tile)
+      }
     }
-    candidates.sort((a,b)=>a.distance-b.distance)
-    for(const {tile,distance} of candidates.slice(0,budget)) {
+    if(candidates.length>1) candidates.sort((a,b)=>a.distance-b.distance)
+    for(let i=0;i<Math.min(budget,candidates.length);i++) {
+      const tile=candidates[i]
       tile.mesh=mesh(tile,data)
-      const near=!low&&distance<detail**2
+      const near=!low&&tile.distance<detail**2
       tile.mesh.geometry.setDrawRange(near?0:split,near?split:indices.length-split)
     }
   }

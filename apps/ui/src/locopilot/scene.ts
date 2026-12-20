@@ -134,6 +134,9 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   const chunks = new Map<number,T.Group>()
   const platform=Math.round(train.length/5)*5
   const temp = new T.Object3D()
+  const placement=at(0)
+  // Scratch transforms are copied into each chunk's own instance buffer.
+  const batches=new Map<number,{data:Float32Array,count:number}>()
   function buildChunk(base:number) {
     const group = new T.Group()
     const trees:T.Matrix4[]=[],bushes:T.Matrix4[]=[],fallback:T.InstancedMesh[]=[]
@@ -167,9 +170,8 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       hill.receiveShadow=true
       group.add(hill)
     }
-    const batches = new Map<number,T.Matrix4[]>()
     function put(color:number,x:number,lateral:number,y:number,w:number,h:number,l:number,tilt=0,round=false,roll=0,yaw=0) {
-      const {p,q} = at(x)
+      const {p,q} = at(x,placement)
       temp.position.set(lateral,y,0).applyQuaternion(q).add(p)
       temp.quaternion.copy(q)
       temp.rotateX(tilt)
@@ -178,8 +180,17 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       temp.scale.set(w,h,l)
       temp.updateMatrix()
       const key = round ? -color : color
-      if (!batches.has(key)) batches.set(key,[])
-      batches.get(key)!.push(temp.matrix.clone())
+      let batch=batches.get(key)
+      if(!batch) {
+        batch={data:new Float32Array(16*16),count:0}
+        batches.set(key,batch)
+      }
+      if(batch.count*16===batch.data.length) {
+        const larger=new Float32Array(batch.data.length*2)
+        larger.set(batch.data)
+        batch.data=larger
+      }
+      temp.matrix.toArray(batch.data,batch.count++*16)
     }
     function board(x:number,label:string,y=2.6,lane=2.7) {
       put(steel,x,lane,y/2,.09,y,.09)
@@ -398,9 +409,11 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         }
       }
     }
-    for(const [key,list] of batches) {
-      const mesh = new T.InstancedMesh(key===grass?blades:key<0?rock:cube,paint(Math.abs(key)),list.length)
-      list.forEach((m,i)=>mesh.setMatrixAt(i,m))
+    for(const [key,batch] of batches) {
+      if(!batch.count) continue
+      const mesh = new T.InstancedMesh(key===grass?blades:key<0?rock:cube,paint(Math.abs(key)),batch.count)
+      mesh.instanceMatrix.array.set(batch.data.subarray(0,batch.count*16))
+      batch.count=0
       if([0x674632,-0x35622a,-0x568935,-0x284b28].includes(key)) fallback.push(mesh)
       if(key===fence) details.push(mesh)
       mesh.castShadow = key!==grass&&key!==lampGlass
@@ -462,16 +475,20 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   const everything=effects()
   let launched=-9, moving=false, honks=0
   let selected=-1, cutTime=0, post=0
+  const candidates:number[]=[]
+  function preloadChunk(base:number) {
+    if(streaming&&base<train.length+600&&!chunks.has(base)) buildChunk(base).visible=false
+  }
   function showChunks(focus:number,quality:number,budget=0) {
     const range=850-quality*135
     const nearest=Math.floor(focus/200)*200
-    if(streaming) {
-      const candidates=[]
+    if(streaming&&budget) {
+      candidates.length=0
       for(let base=Math.max(-800,nearest-800);base<train.length+600&&base<=nearest+800;base+=200) {
         if(!chunks.has(base)&&Math.abs(base+100-focus)<range) candidates.push(base)
       }
-      candidates.sort((a,b)=>Math.abs(a+100-focus)-Math.abs(b+100-focus))
-      for(const base of candidates.slice(0,budget)) buildChunk(base)
+      if(candidates.length>1) candidates.sort((a,b)=>Math.abs(a+100-focus)-Math.abs(b+100-focus))
+      for(let i=0;i<Math.min(budget,candidates.length);i++) buildChunk(candidates[i])
     }
     for(const [base,group] of chunks) group.visible=Math.abs(base+100-focus)<range
   }
@@ -667,6 +684,6 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     setupPaint=setup
     for(const material of materials.values()) setup(material)
   }
-  return {scene,camera,showValley,prepare,update,showChunks,at,plants,stock,paint,materials,onPaint,installFleet,
+  return {scene,camera,showValley,prepare,update,showChunks,preloadChunk,at,plants,stock,paint,materials,onPaint,installFleet,
     mood:air.mood,overlays:air.overlays,life,ground,unlit}
 }

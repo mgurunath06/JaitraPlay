@@ -231,6 +231,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       batches.set(key,group)
     }
     for(const m of group) {
+      m.visible=true
       m.setMatrixAt(m.count++,matrix)
       m.instanceMatrix.needsUpdate=true
     }
@@ -241,6 +242,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
   hitches.material.color.setHex(black)
   hitches.frustumCulled=false
   hitches.count=0
+  dynamic.push(hitches)
   scene.add(hitches)
   const plates=new Map<string,T.InstancedMesh>()
   const local=new T.Matrix4()
@@ -253,6 +255,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
   for(const fold of folds) fold.dispose()
   bellows.frustumCulled=false
   bellows.count=0
+  dynamic.push(bellows)
   scene.add(bellows)
   function lettering(kind:string,matrix:T.Matrix4) {
     if(typeof document==='undefined') return
@@ -283,6 +286,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       local.setPosition(side*(kind==='WDP4D'?1.17:1.666),kind.startsWith('WAP7')||kind==='WAG9'||kind==='WDP4D'?3:1.75,0)
       plate.setMatrixAt(plate.count++,local.premultiply(matrix))
     }
+    plate.visible=true
     plate.instanceMatrix.needsUpdate=true
   }
   function car(i:number,p:T.Vector3,q:T.Quaternion,level:number,track?:(offset:number)=>{p:T.Vector3,q:T.Quaternion},force=0,spacing=23.54) {
@@ -300,6 +304,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       // Overlap the end mouldings through normal coupler slack and curves.
       temp.scale.z=Math.max(1,(spacing-22.6+.5)/1.44)
       temp.updateMatrix()
+      bellows.visible=true
       bellows.setMatrixAt(bellows.count++,temp.matrix)
       bellows.instanceMatrix.needsUpdate=true
       temp.position.copy(p)
@@ -311,6 +316,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     if(level===0&&kind!=='slr') lettering(kind,temp.matrix)
     temp.translateZ(11.55+T.MathUtils.clamp(force/800,-.18,.18))
     temp.updateMatrix()
+    hitches.visible=true
     hitches.setMatrixAt(hitches.count++,temp.matrix)
     hitches.instanceMatrix.needsUpdate=true
     const motor=kind==='WAG9'||kind.startsWith('WAP7')||kind==='WDP4D'
@@ -326,8 +332,11 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     }
   }
   function reset() {
-    hitches.count=bellows.count=0
-    for(const mesh of dynamic) mesh.count=0
+    // Zero-count batches still enter Three's render and shadow lists.
+    for(const mesh of dynamic) {
+      mesh.count=0
+      mesh.visible=false
+    }
   }
   function prepare() {
     const p=new T.Vector3(),q=new T.Quaternion()

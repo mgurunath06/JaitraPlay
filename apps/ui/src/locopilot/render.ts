@@ -261,10 +261,19 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
       csm.update()
       renderer.shadowMap.needsUpdate=true
     }
+    // compileAsync links programs but doesn't upload geometry. Admit empty
+    // fleet batches on the first draw so later LOD switches reuse GPU buffers.
+    if(!fleetUploaded) {
+      scene.traverse(object=>{
+        if(object instanceof T.InstancedMesh&&!object.count&&!object.frustumCulled) object.visible=true
+      })
+      fleetUploaded=true
+    }
     composer.render()
     return true
   }
 
+  let fleetUploaded=false
   async function warm(pose:(mode:number)=>void) {
     warming=true
     try {
@@ -312,13 +321,13 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
         if(closed) return
         world.prepare()
         performance.mark('locopilot:stock-prepared')
-        await warmShadows()
-        for(const mode of [0,1,2,3,4,5,6,7]) {
+        // Posing creates streamed chunks and plant batches. Three compiles even
+        // invisible children, so one traversal covers all eight views.
+        for(let mode=0;mode<8;mode++) {
           pose(mode)
           assets.update()
-          await compile()
-          if(closed) return
         }
+        await Promise.all([compile(),warmShadows()])
       } finally {
         await Promise.all([base,lighting,post,shadows])
       }

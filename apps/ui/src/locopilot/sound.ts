@@ -46,8 +46,8 @@ export function renderLoop({hz,tones,beat=[0,0],hiss=0}:Loop,rate:number,random=
   return data
 }
 
-function bus() {
-  const ctx=new AudioContext({latencyHint:'interactive'})
+function bus(latencyHint:AudioContextLatencyCategory|number='interactive') {
+  const ctx=new AudioContext({latencyHint})
   const master=ctx.createGain(),clip=ctx.createWaveShaper(),rest=ctx.createGain()
   master.gain.value=readSettings().volumeCap??.7
   // The shaper clamps the mix at full scale, so nothing can exceed the volume cap.
@@ -89,7 +89,12 @@ export function cue(name:'guard'|'clunk') {
 const ducked=.45
 export function runningSound(engine:Config['engine'],length:number) {
   if(!window.AudioContext) return
-  const {ctx,clip,rest,note,buffer}=bus()
+  const {ctx,clip,rest,note,buffer}=bus(.003)
+  function keepRunning() {
+    if(ctx.state==='suspended') void ctx.resume()
+  }
+  ctx.onstatechange=keepRunning
+  keepRunning()
   const voice=voices[engine]
   function loop(data:AudioBuffer,out:AudioNode=rest) {
     const source=ctx.createBufferSource(),gain=ctx.createGain()
@@ -148,17 +153,23 @@ export function runningSound(engine:Config['engine'],length:number) {
   again.gain.value=.42
   echo.connect(delay).connect(clip)
   delay.connect(again).connect(delay)
+  // Buffer sources are single-use. Wire the next one while the horn is up.
+  function prepareHorn() {
+    const source=ctx.createBufferSource(),gain=ctx.createGain()
+    source.loop=true
+    gain.gain.value=0
+    source.connect(gain).connect(clip)
+    gain.connect(echo)
+    return {source,gain}
+  }
+  let nextHorn=prepareHorn()
   let blast:{source:AudioBufferSourceNode,gain:GainNode,since:number}|undefined
   function hornOn(pressed=performance.now()) {
     if(blast) return
-    if(ctx.state==='suspended') void ctx.resume()
-    const source=ctx.createBufferSource(),gain=ctx.createGain(),t=ctx.currentTime
+    const {source,gain}=nextHorn,t=ctx.currentTime
     source.buffer=horn
-    source.loop=true
     gain.gain.setValueAtTime(0,t)
-    gain.gain.linearRampToValueAtTime(.85,t+.012)
-    source.connect(gain).connect(clip)
-    gain.connect(echo)
+    gain.gain.linearRampToValueAtTime(.85,t+.004)
     source.start()
     rest.gain.cancelScheduledValues(t)
     rest.gain.setTargetAtTime(ducked,t,.02)
@@ -176,6 +187,7 @@ export function runningSound(engine:Config['engine'],length:number) {
     gain.gain.setTargetAtTime(0,end,.05)
     source.stop(end+.4)
     rest.gain.setTargetAtTime(1,end+.05,.22)
+    nextHorn=prepareHorn()
   }
 
   let joint=0,previous=0,nextBell=0
@@ -212,5 +224,8 @@ export function runningSound(engine:Config['engine'],length:number) {
   function ripple(cars:number) {
     for(let i=0;i<Math.min(12,cars-1);i++) hit(.34*.86**i,.05+i*.085,.6+i%3*.06)
   }
-  return {update,ripple,hornOn,hornOff,close:()=>void ctx.close()}
+  return {update,ripple,hornOn,hornOff,close:()=>{
+    ctx.onstatechange=null
+    void ctx.close()
+  }}
 }

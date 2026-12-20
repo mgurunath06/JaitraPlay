@@ -1,4 +1,4 @@
-﻿import { useCallback, useEffect, useRef, useState } from 'react'
+﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
 import { configError, engines, modular, yardRoutes as routes, type Loco, type Config } from './data'
 import { Train } from './physics'
@@ -88,14 +88,25 @@ export default function LocoPilot({ home }: { home: () => void }) {
   const yard = useRef<HTMLDivElement>(null)
   const drag = useRef<Kind | null>(null)
   const files = useRef<ReturnType<typeof sceneryFiles>>(undefined)
+  const surface = useRef<HTMLCanvasElement | null>(null)
+  useLayoutEffect(() => {
+    if (driving || !window.WebGL2RenderingContext) return
+    files.current ??= sceneryFiles()
+    // Extension queries can wait for queued depot draws. Acquire them before
+    // the previews start and hand this same context to the driving renderer.
+    const canvas = document.createElement('canvas')
+    const gl = canvas.getContext('webgl2')
+    if (!gl) return
+    gl.getExtension('EXT_color_buffer_float')
+    gl.getExtension('EXT_texture_filter_anisotropic')
+    surface.current = canvas
+    return () => { surface.current = null }
+  }, [driving])
   const takeFiles = useCallback(() => {
     const loaded = files.current
     files.current = undefined
     return loaded
   }, [])
-  useEffect(() => {
-    if (!driving && !files.current && typeof WebGL2RenderingContext !== 'undefined') files.current = sceneryFiles()
-  }, [driving])
   useEffect(() => () => {
     files.current?.close()
     files.current?.dispose()
@@ -129,7 +140,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
     change({ ...build, cars: [...cars, kind] }, stock[kind][1] + '! ' + (count + 1) + ' vehicles.')
   }
 
-  if (driving) return <Drive train={driving} sky={sky} takeFiles={takeFiles} exit={() => drive(null)} choose={config => {
+  if (driving) return <Drive train={driving} sky={sky} takeFiles={takeFiles} surface={surface.current} exit={() => drive(null)} choose={config => {
     drive(null)
     const legacy = !modular(config.engine) && engines[config.engine].cars
     change({ engine: legacy ? 'VB' : config.engine as Build['engine'], place, banker: config.banker,

@@ -66,9 +66,10 @@ it('batches repeated coaches and resets draw counts between cameras',async()=>{
   expect(meshes.map(m=>m.count)).toContain(4)
   expect(meshes.filter(m=>m.count===2).length).toBeGreaterThanOrEqual(3)
   stock.reset()
-  expect(meshes.every(m=>!m.count)).toBe(true)
+  expect(meshes.every(m=>!m.count&&!m.visible)).toBe(true)
   stock.car(3,new T.Vector3(),q,1)
   stock.car(4,new T.Vector3(),q,2)
+  expect(meshes.some(m=>m.visible&&m.count>0)).toBe(true)
   expect(scene.children.length).toBeGreaterThan(meshes.length)
 })
 
@@ -122,6 +123,22 @@ it('matches the Geofabrik 2026-12-13 Kasara to Igatpuri main line',()=>{
     expect(at(x).p.x).toBeCloseTo(east)
     expect(at(x).p.z).toBeCloseTo(-north)
   }
+})
+
+it('prepares an upcoming chunk once without changing visibility or earlier transforms',()=>{
+  const run=new Run({engine:'WAP7',route:routes.plains,coaches:['chair']})
+  const world=buildScene(run.train,0,true)
+  world.showChunks(0,2,1)
+  const first=world.plants[0]
+  const matrices=first.fallback.map(mesh=>mesh.instanceMatrix.array.slice())
+  world.preloadChunk(600)
+  world.preloadChunk(600)
+  expect(world.plants).toHaveLength(2)
+  expect(world.plants[1].group.visible).toBe(false)
+  expect(first.group.visible).toBe(true)
+  expect(first.fallback.map(mesh=>mesh.instanceMatrix.array)).toEqual(matrices)
+  world.showChunks(200,2)
+  expect(world.plants[1].group.visible).toBe(true)
 })
 
 it('reuses warmed scene buffers without per-frame vector, matrix or position array copies',async()=>{

@@ -48,18 +48,19 @@ function dashboard(train:Train,frame:Frame,plan:Plan,targets:HornTarget[],streak
   }
 }
 
-export default function Drive({train,exit,choose,takeFiles,sky=defaultSky}:{
-  train:Train,exit:()=>void,choose:(config:Train['config'])=>void,takeFiles?:TakeFiles,sky?:SkyChoice
+export default function Drive({train,exit,choose,takeFiles,surface,sky=defaultSky}:{
+  train:Train,exit:()=>void,choose:(config:Train['config'])=>void,takeFiles?:TakeFiles,surface?:HTMLCanvasElement|null,sky?:SkyChoice
 }) {
   const [trip,arrive]=useState<Trip>()
   if(trip) return <Replay config={train.config} actual={trip} exit={exit} choose={choose}/>
-  return <Journey train={train} exit={exit} arrive={arrive} takeFiles={takeFiles} sky={sky}/>
+  return <Journey train={train} exit={exit} arrive={arrive} takeFiles={takeFiles} surface={surface} sky={sky}/>
 }
 
-function Journey({train,exit,arrive,takeFiles,sky}:{
-  train:Train,exit:()=>void,arrive:(trip:Trip)=>void,takeFiles?:TakeFiles,sky:SkyChoice
+function Journey({train,exit,arrive,takeFiles,surface,sky}:{
+  train:Train,exit:()=>void,arrive:(trip:Trip)=>void,takeFiles?:TakeFiles,surface?:HTMLCanvasElement|null,sky:SkyChoice
 }) {
-  const canvas=useRef<HTMLCanvasElement>(null)
+  const container=useRef<HTMLElement>(null)
+  const [canvas]=useState(()=>surface??document.createElement('canvas'))
   const worker=useRef<Worker|null>(null)
   const [plan]=useState(()=>makePlan(sky,
     {coast:train.route.some(s=>s.wet),ghat:train.route.some(s=>s.summit)}))
@@ -105,11 +106,12 @@ function Journey({train,exit,arrive,takeFiles,sky}:{
     blast.current=0
   },[])
   useEffect(()=>{
-    const el=canvas.current!
+    const el=canvas
     if(!el.getContext('webgl2')) {
       report('Driving needs WebGL 2. Please enable graphics acceleration.')
       return
     }
+    container.current!.prepend(el)
     const started=performance.now()
     performance.mark('locopilot:drive-start',{startTime:started})
     let graphics:ReturnType<typeof pipeline>|undefined
@@ -125,7 +127,7 @@ function Journey({train,exit,arrive,takeFiles,sky}:{
     let displayed=dashboard(train,a,plan,targets)
     let clunk=0, lastWarning=-10
     let playing=false, painted=false, running=false, closed=false
-    let animation=0, launchTimer=0
+    let animation=0, launchTimer=0, idle=0, nextChunk=0
     function ready() {
       if(!painted||!running||playing) return
       playing=true
@@ -147,6 +149,18 @@ function Journey({train,exit,arrive,takeFiles,sky}:{
       }
       a=b
       b=data
+      // Build one section beyond the forward sight line between frames.
+      // showChunks still fills gaps after camera cuts or a busy main thread.
+      if(playing&&!idle&&typeof window.requestIdleCallback==='function') {
+        const ahead=Math.floor((b.x[0]+850-quality.level*135+100)/200)*200
+        if(ahead>=nextChunk) {
+          nextChunk=ahead+200
+          idle=window.requestIdleCallback(()=>{
+            idle=0
+            world?.preloadChunk(ahead)
+          })
+        }
+      }
       if(b.warning && b.warning!==a.warning && b.seconds-lastWarning>8) {
         speakMimo(b.warning)
         lastWarning=b.seconds
@@ -262,6 +276,7 @@ function Journey({train,exit,arrive,takeFiles,sky}:{
       clearTimeout(quiet.current)
       blast.current=0
       clearTimeout(launchTimer)
+      if(idle) window.cancelIdleCallback(idle)
       resize.disconnect()
       w.terminate()
       worker.current=null
@@ -269,9 +284,10 @@ function Journey({train,exit,arrive,takeFiles,sky}:{
       speaker?.close()
       audio.current=undefined
       graphics?.dispose()
+      el.remove()
       if(!graphics) world?.showValley.dispose()
     }
-  },[train,arrive,takeFiles,change,hornDown,hornUp,plan,targets])
+  },[train,arrive,takeFiles,change,hornDown,hornUp,plan,targets,canvas])
   const consist=useMemo(()=>{
     const {engine,second,coaches}=train.config
     const vehicles=train.engine.cars?Array.from({length:train.engine.cars},()=>engine):
@@ -280,8 +296,7 @@ function Journey({train,exit,arrive,takeFiles,sky}:{
   },[train])
   const cab=u.camera===0||hud.tunnel
   const signal=hud.aspect==='green'?'🟢':hud.aspect==='red'?'🔴':hud.aspect==='yellow'?'🟡':'🟡🟡'
-  return <section className="lp lp-drive">
-    <canvas ref={canvas}/>
+  return <section className="lp lp-drive" ref={container}>
     <small style={{alignSelf:'flex-end',fontSize:'.55em',background:'#081e31df'}}>
       Sentinel-2 cloudless 2016 by EOX IT Services GmbH · Modified Copernicus Sentinel data · CC BY 4.0
       {train.route.at(-1)?.station==='Igatpuri' && ' · © OpenStreetMap contributors · ODbL'}
