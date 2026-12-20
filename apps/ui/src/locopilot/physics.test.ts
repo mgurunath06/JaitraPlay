@@ -154,7 +154,7 @@ test('pairings cover every route and respect gauge and wires', () => {
     for (const id of ids) {
       const route = allRoutes[id]
       expect(routeId(structuredClone(route))).toBe(id)
-      const coaches: Config['coaches'] = route[0].goods ? [...goodsRake(20,false),'slr'] : []
+      const coaches: Config['coaches'] = route[0].goods ? [...goodsRake(20,id==='barakGoods'),'slr'] : []
       expect(configError({ engine, route, coaches })).toBeUndefined()
     }
   }

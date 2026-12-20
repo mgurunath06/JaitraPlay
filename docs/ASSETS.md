@@ -192,3 +192,5 @@ Original procedural JaitraPlay freight stock, picker drawings, corridor scenery 
 
 ## ROUTE-03
 Original JaitraPlay procedural Kashmir scenery, bridge spans, winter Vande Bharat details and snowfall. No external assets.
+
+ROUTE-04 — Original procedural scenery for Assam and the Barak valley, including the Saraighat truss, bamboo houses and hill viaducts. No external assets.

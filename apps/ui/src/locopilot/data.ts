@@ -186,15 +186,40 @@ export const kashmir = [
   track(1100,110,{radius:2600}), track(1100,110,{station:'Srinagar'}),
 ]
 export const passengerCoach = (kind:Coach) => !['coal','tank','flat','covered'].includes(kind)
-export const allRoutes = { kashmir, ...goodsRoutes, ...yardRoutes, ...mountainRoutes, ...guideways }
+// Compressed North-East runs. Keep spans level and on straight track.
+const assam = [
+  track(800,90,{region:'Guwahati',radius:1800}),
+  track(1200,85,{region:'Saraighat · Brahmaputra',bridge:true}),
+  track(1600,120,{region:'Assam paddy',station:'Rangiya'}),
+  track(1400,130,{region:'Bamboo villages',radius:3200}),
+  track(400,110,{region:'Manas',bridge:true}),
+  track(1600,120,{region:'Bhutan foothills',station:'New Bongaigaon'}),
+  track(1800,130,{region:'Tea gardens',radius:2900}),
+  track(600,100,{region:'Teesta',bridge:true}),
+  track(1200,90,{station:'New Jalpaiguri'}),
+]
+const barak = [
+  track(800,70,{region:'Lumding',grade:.008}),
+  ...[1,1,-1,-1].flatMap((sign,i)=>[
+    track(400,60,{radius:820,grade:sign*.013}),
+    track(400,60,{tunnel:true,grade:sign*.012}),
+    track(400,60,{bridge:true,region:['Dayang','Haflong hills','Jatinga','Barak'][i]}),
+    track(200,60,{radius:700,grade:sign*.01}),
+    track(400,60,{tunnel:true,grade:sign*.01}),
+    track(600,60,{station:i===1?'New Haflong':undefined}),
+  ]),
+  track(800,70,{station:'Silchar'}),
+].map(s=>({...s,electrified:false}))
+const barakGoods = barak.map(s=>({...s,goods:true}))
+export const allRoutes = { assam, barak, barakGoods, kashmir, ...goodsRoutes, ...yardRoutes, ...mountainRoutes, ...guideways }
 export type RouteId = keyof typeof allRoutes
 const hills: RouteId[] = ['kasara', 'konkan']
 const wired: RouteId[] = ['plains', 'speed', ...hills]
-const valleyRoutes: RouteId[] = [...wired, 'kashmir']
+const valleyRoutes: RouteId[] = [...wired, 'kashmir', 'assam']
 export const routesByEngine: Record<Config['engine'], RouteId[]> = {
   Steam: [...hills, 'nilgiri'], Freight: [...hills, 'araku'],
-  WAP7: wired, WAP7HS: wired, WAG9: [...wired,'western','eastern'],
-  WAG12B: ['western','eastern'], WDG4: ['western','eastern'], WDP4D: [...valleyRoutes, 'desert', 'araku'],
+  WAP7: [...wired, 'assam'], WAP7HS: wired, WAG9: [...wired,'western','eastern'],
+  WAG12B: ['western','eastern'], WDG4: ['western','eastern','barakGoods'], WDP4D: [...wired, 'kashmir', 'barak', 'desert', 'araku'],
   VB: valleyRoutes, VBS: wired, VB8: valleyRoutes, VB16: valleyRoutes, VB20: valleyRoutes,
   E5: ['hsr', 'hsrReturn'],
   L0: ['pamban', 'cape', 'island', 'chennai', 'delhi', 'bangalore'],
@@ -208,6 +233,7 @@ export function preferredRoute(engine: Config['engine'], place: RouteId) {
 // The comparison worker receives cloned segments. Match both ends of guideways.
 export function routeId(route: Segment[]) {
   return (Object.keys(allRoutes) as RouteId[]).find(id =>
+    allRoutes[id][0].goods === route[0].goods &&
     allRoutes[id][0].guideway === route[0].guideway &&
     allRoutes[id].at(-1)?.station === route.at(-1)?.station)
 }
@@ -236,6 +262,15 @@ export function configError(c: Config) {
   if (c.route.at(-1)?.station === 'Srinagar' && (!routesByEngine[c.engine].includes('kashmir') ||
       c.second || c.banker === 'paired' || !c.coaches.every(passengerCoach)))
     return 'Choose Vande Bharat or a WDP-4D passenger train for Kashmir.'
+  const end = c.route.at(-1)?.station
+  if (end === 'Silchar' && c.route[0].goods) {
+    if (c.engine !== 'WDG4' || c.coaches.length !== 21 || c.coaches[0] !== 'covered')
+      return 'Choose a WDG-4 with 20 mixed wagons for the Barak valley.'
+  } else if (end === 'Silchar' || end === 'New Jalpaiguri') {
+    if (!routesByEngine[c.engine].includes(end === 'Silchar' ? 'barak' : 'assam') ||
+        c.second || c.banker === 'paired' || !c.coaches.every(passengerCoach))
+      return 'Choose a matching passenger train for this route.'
+  }
   if (c.route[0].goods) {
     if (!goodsEngines.some(id => id === c.engine) || c.second || c.banker === 'paired')
       return 'Choose one goods engine for the freight corridor.'

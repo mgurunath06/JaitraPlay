@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
-import { passengerCoach, goodsCounts, goodsRake, goodsRoutes, configError, engines, modular, allRoutes as routes, preferredRoute, routesByEngine, type Loco, type Config } from './data'
+import { passengerCoach, goodsCounts, goodsRake, configError, engines, modular, allRoutes as routes, preferredRoute, routesByEngine, type Loco, type Config } from './data'
 import { Train } from './physics'
 import { tokenCount, Tokens, VehiclePicture } from './Cab'
 import Drive from './Drive'
@@ -18,6 +18,9 @@ const stock = {
   general: ['👪', 'General'], pantry: ['🍲', 'Pantry'],
 }
 const places = {
+  assam: ['🍃','Guwahati → New Jalpaiguri'],
+  barak: ['🌿','Lumding → Silchar · Barak valley'],
+  barakGoods: ['🌿','Lumding → Silchar · Short mixed goods'],
   kashmir: ['🏔️','Kashmir · Jammu Tawi → Srinagar'],
   western: ['🏗️','Mumbai JNPT → Ahmedabad'],
   eastern: ['🌉','Dankuni → Delhi'],
@@ -44,6 +47,7 @@ const shed = {
   VBS: ['🌙', 'VB Sleeper', 'Vande Bharat Sleeper can reach 200 on the speed track!'],
   E5: ['🚅', 'Bullet train', 'Standard gauge only! 320 service · 350 design.'],
 }
+const passengerOnly = (place: string) => ['kashmir','assam','barak'].includes(place)
 const times = { day: ['🌞', 'Day'], night: ['🌙', 'Night'], changing: ['🌗', 'Changing'] }
 const weathers = { clear: ['☀️', 'Sun'], cloudy: ['☁️', 'Clouds'], rain: ['🌧️', 'Rain'], snow: ['❄️', 'Snow'], fog: ['🌫️', 'Fog'], surprise: ['🎲', 'Surprise'] }
 function savedSky(): SkyChoice {
@@ -69,9 +73,9 @@ function restore(): Build {
     if (b && keys(shed).includes(b.engine)
       && Array.isArray(b.cars) && (b.engine === 'Freight'
         ? [10,20,40].includes(b.cars.length) && b.cars.every((c: Kind) => c === 'coal')
-        : Object.hasOwn(goodsRoutes,b.place) || b.cars.length <= 24)
+        : routes[b.place as Build['place']][0].goods || b.cars.length <= 24)
       && b.cars.every((c: Kind) => keys(stock).includes(c))
-      && !configError({ ...b, route: routes[b.place as Build['place']], coaches: (b.place === 'kashmir' || Object.hasOwn(goodsRoutes,b.place)) ? [...b.cars,'slr'] : [] })) return b
+      && !configError({ ...b, route: routes[b.place as Build['place']], coaches: (passengerOnly(b.place) || routes[b.place as Build['place']][0].goods) ? [...b.cars,'slr'] : [] })) return b
   } catch { /* Storage is optional. */ }
   return initial
 }
@@ -150,13 +154,15 @@ export default function LocoPilot({ home }: { home: () => void }) {
     try { localStorage.setItem('locopilot.sky', JSON.stringify(next)) } catch { /* Play offline. */ }
   }
   function change(next: Build, message: string, undo = false) {
-    if (Object.hasOwn(goodsRoutes,next.place)) {
+    if (next.place === 'barakGoods') {
+      next = { ...next, second:undefined, banker:undefined, cars:goodsRake(20,true) }
+    } else if (routes[next.place][0].goods) {
       next = { ...next, second:undefined, banker:undefined,
         cars: !goods && !undo && next.cars === cars ? goodsRake(20,false) : next.cars }
     } else if (goods && next.cars === cars) next = { ...next, cars:initial.cars }
     else if (build.engine === 'Freight' && next.engine !== 'Freight' && next.cars === build.cars)
       next = { ...next, cars: initial.cars }
-    if (next.place === 'kashmir') next = { ...next, second:undefined, banker:undefined,
+    if (passengerOnly(next.place)) next = { ...next, second:undefined, banker:undefined,
       cars:next.cars.every(passengerCoach) ? next.cars : initial.cars }
     remember(undo ? history.slice(0, -1) : [...history.slice(-99), build])
     set(next)
@@ -193,7 +199,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
         {keys(shed).map(id => {
           const [icon, name, fact] = shed[id]
           const nextPlace = preferredRoute(id, place)
-          const reason = configError({ engine: id, coaches: Object.hasOwn(goodsRoutes,nextPlace) ? [...goodsRake(20,false),'slr'] : [], route: routes[nextPlace] })
+          const reason = configError({ engine: id, coaches: routes[nextPlace][0].goods ? [...goodsRake(20,nextPlace === 'barakGoods'),'slr'] : [], route: routes[nextPlace] })
           return <button key={id} aria-pressed={id === engine} aria-disabled={!!reason}
             onClick={() => {
               if (reason) return say(name + '. ' + reason)
@@ -239,7 +245,9 @@ export default function LocoPilot({ home }: { home: () => void }) {
         👮<em key={wave} className={wave ? 'lp-wave' : ''}>⚑</em>
       </button>
     </div>
-    {goods ? <div className="lp-options">
+    {place === 'barakGoods' ? <div className="lp-options">
+      <VehiclePicture id="mixed"/>20 mixed wagons · 🔒 Brake van last
+    </div> : goods ? <div className="lp-options">
       <button aria-pressed={!mixed} onClick={() => change({...build,cars:goodsRake(cars.length,false)},'Double-stack containers!')}>
         <VehiclePicture id="stack"/>Double-stack containers</button>
       <button aria-pressed={mixed} onClick={() => change({...build,cars:goodsRake(cars.length,true)},'Covered wagons, tanks and steel coils!')}>
@@ -272,7 +280,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
       <button onClick={() => cars.length
         ? change({ ...build, cars: cars.slice(0, -1) }, 'Removed ' + stock[cars[cars.length-1]][1])
         : say('Only the engine and guard van remain!')}>− Last car</button>
-      {place !== 'kashmir' && <><span>🚂 + 🚂 Double-header</span>
+      {!passengerOnly(place) && <><span>🚂 + 🚂 Double-header</span>
       {keys(shed).filter((id): id is Loco => !modular(id) && id !== 'Steam' && id !== 'Freight' && id !== 'WAG12B' && id !== 'WDG4').map(id =>
         <button key={id} aria-label={'Second ' + id} aria-pressed={build.second === id} onClick={() => {
           const second = build.second === id ? undefined : id
@@ -283,7 +291,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
       <button onClick={() => say('The guard rides last. I keep the van there for you!')}><VehiclePicture id="slr"/>🔒 SLR last</button>
     </div>
     <div className="lp-options">
-      {keys(stock).filter(kind => place !== 'kashmir' || passengerCoach(kind)).map(kind => <button key={kind} style={{ touchAction: 'none' }}
+      {keys(stock).filter(kind => !passengerOnly(place) || passengerCoach(kind)).map(kind => <button key={kind} style={{ touchAction: 'none' }}
           onPointerDown={e => {
             if (!e.currentTarget.setPointerCapture) return
             e.currentTarget.setPointerCapture(e.pointerId)

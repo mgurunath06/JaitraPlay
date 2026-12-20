@@ -83,7 +83,9 @@ export function grain(amount: number) {
 export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Plan=noon) {
   const scene = new T.Scene(), at = alignment(train)
   const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet||s.guideway)
-  const sand = !train.route[0].electrified&&!train.route[0].guideway
+  const barak=train.route.at(-1)?.station==='Silchar'
+  const assam=train.route.at(-1)?.station==='New Jalpaiguri'
+  const sand = !barak&&!train.route[0].electrified&&!train.route[0].guideway
   const place=train.route.at(-1)?.station ?? ''
   const kashmir=place==='Srinagar'
   const startOf=(region:string)=>train.ends[train.route.findIndex(s=>s.region===region)-1]
@@ -92,7 +94,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   const pir=kashmir?startOf('Pir Panjal'):0
   const snowLine=kashmir?train.ends[train.route.findIndex(s=>s.region==='Pir Panjal')]:Infinity
   const tea=place==='Coonoor', coffee=place==='Araku'
-  const mountain=tea||coffee
+  const mountain=tea||coffee||barak
   const showValley=valley(scene,place)
   const origin=train.route[0].guideway
   const elevated=!!origin||!!train.route[0].standard
@@ -102,7 +104,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   const details:T.Object3D[]=[]
   const unlit:T.MeshBasicMaterial[]=[]
   const haze = coast ? 0xadc1ca : sand ? 0xffe0ad : 0xc4e1ee
-  scene.fog = new T.FogExp2(haze,tea?.00165:ghat?.00085:coast?.0011:.00095)
+  scene.fog = new T.FogExp2(haze,barak?.0025:tea?.00165:ghat?.00085:coast?.0011:.00095)
   scene.background = new T.Color(haze)
   const ambient=new T.HemisphereLight(0xdcefff,0x978467,1.45)
   scene.add(ambient)
@@ -161,7 +163,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         const {p,q,s}=at(base+row*5-2.5)
         const yaw=new T.Euler().setFromQuaternion(q,'YXZ').y
         for(const [col,d] of [5,40,95].entries()) {
-          const h=kashmir&&s.bridge?(s.region==='Chenab'?-362:-190):
+          const h=barak&&s.bridge?-64:assam&&s.bridge?-16:kashmir&&s.bridge?(s.region==='Chenab'?-362:-190):
             base>=snowLine&&side>0&&col>0?-8:(mountain||s.goods)&&s.bridge?-16:(elevated?-10:coast&&side>0?-16:-.82)-(col===2?12:0)
           pos.setXYZ(row*3+col,p.x+Math.cos(yaw)*side*d,p.y+h,p.z-Math.sin(yaw)*side*d)
         }
@@ -329,7 +331,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     } else for(let x=base;x<base+200;x+=5) {
       const {s}=at(x)
       const lift=s.goods?1.8:0
-      if(s.goods && s.region && x>=0 && x<train.length) {
+      if(s.goods && !barak && s.region && x>=0 && x<train.length) {
         const region=s.region
         if(x===0||train.ends.includes(x)) board(x+55,region,3,3.4)
         if(region.includes('JNPT')||region.endsWith('yard')||region.includes('Dankuni')) {
@@ -365,6 +367,34 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
             put(rust,x,lane,height/2,.24,.26,Math.hypot(height,5),(x%10?1:-1)*Math.atan(height/5))
           }
         }
+      }
+      if((assam||barak)&&x>=0&&x<train.length) {
+        if(s.region&&(x===0||train.ends.includes(x))) board(x+35,s.region)
+        if(assam&&x%100===0)
+          put(0x638778,x,-235,10,175,95+40*Math.sin(x*.012),210,0,true)
+        if(s.region==='Saraighat · Brahmaputra') {
+          // Through truss with a road deck above the railway.
+          put(0x525e60,x,-3,9,13,.55,5.1)
+          for(const lane of [-9,3]) {
+            put(steel,x,lane,4,.42,.48,Math.hypot(10,5),x%10?1.107:-1.107)
+            if(x%10===0) put(steel,x,lane,4,.42,10,.42)
+          }
+        }
+        if(s.region==='Assam paddy'&&x%30===0)
+          for(const lane of [24,52]) {
+            put(0xa8ca48,x,lane,-.55,27,.3,29)
+            put(0x86b2ac,x,lane,-.39,25,.1,3)
+          }
+        if(s.region==='Bamboo villages'&&x%120===0) {
+          put(0xc69858,x,24,2,7,4,10)
+          for(const side of [-1,1]) put(0x815633,x,24+side*2,5,5,.4,12,0,false,-side*.5)
+          for(let j=0;j<7;j++) {
+            put(0x728831,x+10+j,18,4,.22,10,.22,0,false,(j-3)*.08)
+            put(0x45752e,x+10+j,18,9,3,4,2,0,true)
+          }
+        }
+        if(barak&&x%40===0)
+          for(const side of [-1,1]) put(0x285f3a,x,side*105,0,115,145+65*Math.sin(x*.017),125,0,true)
       }
       if(kashmir) {
         if(x===1420) board(x,'Vaishno Devi')
@@ -460,7 +490,8 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       const edge=replayTracks?left:-6
       if(elevated||s.bridge) {
         put(0xb1aaa1,x,edge/2,-1.1,6-edge,1,5.1)
-        if(!kashmir&&x%30===0) put(0xb1aaa1,x,edge/2,-8,4,14,3)
+        if(barak&&x%40===0) put(0xb1aaa1,x,edge/2,-32,5,64,4)
+        else if(!barak&&!kashmir&&x%30===0) put(0xb1aaa1,x,edge/2,-8,4,14,3)
       }
       for(const side of [-1,1]) {
         if(s.bridge) {
@@ -506,8 +537,13 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         put(steel,x,left/2,6.4+lift,5.4-left,.22,.22)
       }
       if(s.bridge) {
-        if(!kashmir) put(0x388292,x,0,-15,500,.5,6)
-        if(coffee&&x%200===0) {
+        if(!kashmir) put(0x388292,x,0,barak?-63:-15,500,.5,6)
+        if((coffee||barak)&&x%200===0) {
+          if(barak) {
+            put(0x39493c,x,-45,-41,20,48,32)
+            put(0xb5e3ed,x,-34,-41,2,47,10)
+            put(0xe7faff,x,-34,-63,10,4,18,0,true)
+          }
           // Split ribbons of water over a stepped basalt face.
           for(let j=0;j<3;j++) {
             put(0x484748,x,-59+j*4,8-j*9,30,46-j*18,34)
@@ -531,10 +567,11 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
           if(x%20===0) {
             if(!ghat&&!sand&&!coast) put(x%60?0xbcb746:0x5b8736,x,side*46,-1,70,.3,19)
           }
-          if(mountain&&!s.tunnel&&!road&&x<train.length-300&&side===1&&x%10===0) {
+          const plantation=tea||s.region==='Tea gardens'
+          if((mountain||plantation)&&!s.tunnel&&!road&&x<train.length-300&&side===1&&x%10===0) {
             for(let row=0;row<5;row++) {
-              const height=tea?1.4:2.6+n
-              put(tea?0x76a434:0x345b27,x,15+row*4,height/2-.8,2.7,height,tea?9.6:6,0,true)
+              const height=plantation?1.4:2.6+n
+              put(plantation?0x76a434:0x345b27,x,15+row*4,height/2-.8,2.7,height,plantation?9.6:6,0,true)
             }
           }
           if(ghat && (!mountain||side<0||s.tunnel) && x<train.length-300)
@@ -604,7 +641,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         put(0xffcd34,x,2.6,.97,.16,.03,5.1)
       }
     }
-    if(tea||kashmir) train.route.forEach((segment,i)=>{
+    if(tea||kashmir||barak||assam) train.route.forEach((segment,i)=>{
       const stop=train.ends[i]
       if(!segment.station||stop===platform||stop<base||stop>=base+200) return
       put(0xc7bba5,stop-35,5.4,0,6,1.9,110)
@@ -659,7 +696,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   }
   if(!streaming) for(let base=-800;base<train.length+600;base+=200) buildChunk(base)
 
-  const services=(origin||kashmir||train.route[0].goods?[]:traffic(place,0)).map(({kind,lane,rear,direction})=>{
+  const services=(origin||barak||assam||kashmir||train.route[0].goods?[]:traffic(place,0)).map(({kind,lane,rear,direction})=>{
     const engine=kind==='local'?'VB8':kind==='goods'?'WAG9':elevated?'E5':sand?'WDP4D':'WAP7'
     const coaches=engine==='VB8'||elevated?[]:Array(9).fill(kind==='goods'?'coal':'chair')
     const other=new Train({engine,coaches,middle:6,route:train.route})

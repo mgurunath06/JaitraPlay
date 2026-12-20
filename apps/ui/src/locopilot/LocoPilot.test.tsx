@@ -223,3 +223,18 @@ it('offers Kashmir passenger stock and snow only on the matching route', () => {
   expect(screen.queryByLabelText('Weather: Snow')).toBeNull()
   localStorage.removeItem('locopilot.sky')
 })
+
+it('filters North-East services and fixes the short mixed rake',()=>{
+  yard()
+  tap(/Guwahati/)
+  tap(/Vande Bharat/)
+  expect(screen.getByRole('button',{name:/Guwahati/})).toHaveAttribute('aria-pressed','true')
+  expect(screen.queryByText(/Lumding/)).toBeNull()
+  tap(/WDP-4D/)
+  expect(screen.queryByText(/Guwahati/)).toBeNull()
+  tap(/Lumding/)
+  tap(/WDG-4/)
+  tap(/Lumding/)
+  expect(screen.getByText(/20 mixed wagons/)).toBeTruthy()
+  expect(screen.queryByText(/90 wagons/)).toBeNull()
+})
