@@ -85,6 +85,12 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet||s.guideway)
   const sand = !train.route[0].electrified&&!train.route[0].guideway
   const place=train.route.at(-1)?.station ?? ''
+  const kashmir=place==='Srinagar'
+  const startOf=(region:string)=>train.ends[train.route.findIndex(s=>s.region===region)-1]
+  const anji=kashmir?startOf('Anji Khad'):0
+  const chenab=kashmir?startOf('Chenab'):0
+  const pir=kashmir?startOf('Pir Panjal'):0
+  const snowLine=kashmir?train.ends[train.route.findIndex(s=>s.region==='Pir Panjal')]:Infinity
   const tea=place==='Coonoor', coffee=place==='Araku'
   const mountain=tea||coffee
   const showValley=valley(scene,place)
@@ -155,7 +161,8 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         const {p,q,s}=at(base+row*5-2.5)
         const yaw=new T.Euler().setFromQuaternion(q,'YXZ').y
         for(const [col,d] of [5,40,95].entries()) {
-          const h=(mountain||s.goods)&&s.bridge?-16:(elevated?-10:coast&&side>0?-16:-.82)-(col===2?12:0)
+          const h=kashmir&&s.bridge?(s.region==='Chenab'?-362:-190):
+            base>=snowLine&&side>0&&col>0?-8:(mountain||s.goods)&&s.bridge?-16:(elevated?-10:coast&&side>0?-16:-.82)-(col===2?12:0)
           pos.setXYZ(row*3+col,p.x+Math.cos(yaw)*side*d,p.y+h,p.z-Math.sin(yaw)*side*d)
         }
       }
@@ -168,7 +175,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         }
       }
       terrain.computeVertexNormals()
-      const ground=paint(sand?0xe8b06a:ghat?0x586a36:0x879a40)
+      const ground=paint(base>=snowLine?0xe3edf3:sand?0xe8b06a:ghat?0x586a36:0x879a40)
       ground.side=T.DoubleSide
       const hill=new T.Mesh(terrain,ground)
       hill.receiveShadow=true
@@ -359,6 +366,61 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
           }
         }
       }
+      if(kashmir) {
+        if(x===1420) board(x,'Vaishno Devi')
+        if(x===35) board(x,'Jammu Tawi')
+        if(x===anji-50) board(x,'Anji Khad')
+        if(x===chenab-50) board(x,'Chenab · 359 m')
+        if(x===pir-50) board(x,'Pir Panjal')
+        if(s.region==='Pir Panjal'&&(x-pir)%40===0) {
+          put(lampGlass,x,2.74,4,.18,.32,2)
+          if((x-pir)%400===0) board(x,Math.ceil((snowLine-x)/200)+' km',3,2.5)
+        }
+        if(s.bridge) {
+          const arch=s.region==='Chenab'
+          put(0x388292,x,0,arch?-359:-188,560,1,5.2)
+          for(const lane of [-9,3]) {
+            if(arch) {
+              // Twin parabolic ribs, with vertical spandrels up to the deck.
+              const d=x-chenab-400, depth=9+.00135*d*d
+              const slope=-.0027*d
+              put(rust,x,lane,-depth,2,3,5.3*Math.hypot(1,slope),Math.atan(slope))
+              if(x%20===0) {
+                put(steel,x,lane,-depth/2,1,depth,1)
+                put(rust,x,-3,-depth,14,1,1)
+              }
+            } else {
+              const d=x-anji-200
+              if(!d) {
+                put(0xd6d3c9,x,lane,-32,4,312,6)
+                put(0xd6d3c9,x,-3,118,16,5,5)
+              } else if(d%20===0) {
+                const h=90+Math.abs(d)*.1
+                put(white,x-d/2,lane,h/2,.36,.36,Math.hypot(d,h),-Math.atan(h/d))
+              }
+            }
+          }
+          if(arch&&x%60===0) for(const side of [-1,1])
+            put(0xe2eaf1,x,side*(95+45*Math.sin(x)),-125+20*Math.sin(x/40),54,9,47,0,true)
+        } else {
+          const snowy=x>=snowLine
+          if(x%80===0) for(const side of [-1,1]) {
+            const h=(snowy?170:55)*(1+.32*Math.sin(x*side/105+side))
+            const lane=side*(snowy?340:165)
+            put(snowy?0x647884:0x486543,x,lane,-18,120,h,115,0,true)
+            if(snowy) put(0xf3faff,x,lane,h*.67-18,73,h*.4,70,0,true)
+          }
+          if(snowy) {
+            put(0x368797,x,131,-1.6,230,.5,5.6)
+            if(x%25===0&&x<platform-250) {
+              const lane=-19+4*Math.sin(x)
+              put(0x674532,x,lane,4,.84,10,.84)
+              for(const j of [-1,0,1])
+                put(j?0xb74720:0xe49029,x+j*3,lane,11-2*Math.abs(j),4,5,4,0,true)
+            }
+          }
+        }
+      }
       const four=!replayTracks && (place==='Plains'||(ghat&&x<900))
       const lanes=Array.from({length:Math.max(2,replayTracks)},(_,i)=>-6*i)
       const slope=(lane:number)=>{
@@ -398,7 +460,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       const edge=replayTracks?left:-6
       if(elevated||s.bridge) {
         put(0xb1aaa1,x,edge/2,-1.1,6-edge,1,5.1)
-        if(x%30===0) put(0xb1aaa1,x,edge/2,-8,4,14,3)
+        if(!kashmir&&x%30===0) put(0xb1aaa1,x,edge/2,-8,4,14,3)
       }
       for(const side of [-1,1]) {
         if(s.bridge) {
@@ -444,7 +506,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         put(steel,x,left/2,6.4+lift,5.4-left,.22,.22)
       }
       if(s.bridge) {
-        put(0x388292,x,0,-15,500,.5,6)
+        if(!kashmir) put(0x388292,x,0,-15,500,.5,6)
         if(coffee&&x%200===0) {
           // Split ribbons of water over a stepped basalt face.
           for(let j=0;j<3;j++) {
@@ -455,8 +517,9 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         }
 
       } else if(!elevated) {
-        put(sand?0xe8ad5d:0x79883e,x,left/2,-1.1,16-left,1,5.24)
+        put(x>=snowLine?0xe3edf3:sand?0xe8ad5d:0x79883e,x,left/2,-1.1,16-left,1,5.24)
         for(const side of [-1,1]) {
+          if(x>=snowLine) continue
           if(coast&&side===1) put(0x368797,x,109,-1.5,204,1,8.5)
           const n = Math.abs(Math.sin(x*71.3+side*5.2)*9375)%1
           const edge=side<0?left:0
@@ -541,7 +604,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
         put(0xffcd34,x,2.6,.97,.16,.03,5.1)
       }
     }
-    if(tea) train.route.forEach((segment,i)=>{
+    if(tea||kashmir) train.route.forEach((segment,i)=>{
       const stop=train.ends[i]
       if(!segment.station||stop===platform||stop<base||stop>=base+200) return
       put(0xc7bba5,stop-35,5.4,0,6,1.9,110)
@@ -596,7 +659,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   }
   if(!streaming) for(let base=-800;base<train.length+600;base+=200) buildChunk(base)
 
-  const services=(origin||train.route[0].goods?[]:traffic(place,0)).map(({kind,lane,rear,direction})=>{
+  const services=(origin||kashmir||train.route[0].goods?[]:traffic(place,0)).map(({kind,lane,rear,direction})=>{
     const engine=kind==='local'?'VB8':kind==='goods'?'WAG9':elevated?'E5':sand?'WDP4D':'WAP7'
     const coaches=engine==='VB8'||elevated?[]:Array(9).fill(kind==='goods'?'coal':'chair')
     const other=new Train({engine,coaches,middle:6,route:train.route})
@@ -737,6 +800,12 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       target=x+55
       side=0
       height=3.5
+    } else if(kashmir&&selected===2&&x>=chenab&&x<chenab+800) {
+      const pan=T.MathUtils.smoothstep(x,chenab,chenab+800)
+      target=x-45
+      eye=target+180*(pan-.5)
+      side=65+175*Math.sin(Math.PI*pan)
+      height=18-85*Math.sin(Math.PI*pan)
     } else if(shot<0) {
       target=positions[-shot]-11.77
       eye=target-6

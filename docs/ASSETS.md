@@ -189,3 +189,6 @@ CC0 rust_coarse_01 normal texture. No external artwork or logos were added.
 
 ## GOODS-01
 Original procedural JaitraPlay freight stock, picker drawings, corridor scenery and synthesised voices. No external assets.
+
+## ROUTE-03
+Original JaitraPlay procedural Kashmir scenery, bridge spans, winter Vande Bharat details and snowfall. No external assets.

@@ -1,12 +1,12 @@
 import { feel } from './feel'
 
-export type Weather='clear'|'cloudy'|'rain'|'fog'
+export type Weather='clear'|'cloudy'|'rain'|'fog'|'snow'
 export type SkyChoice={time:'day'|'night'|'changing',weather:Weather|'surprise'}
 export type Plan={hour:number,moving:boolean,steps:{at:number,over:number,weather:Weather}[]}
 export const defaultSky:SkyChoice={time:'changing',weather:'surprise'}
 export const noon:Plan={hour:11,moving:false,steps:[{at:0,over:0,weather:'clear'}]}
 
-const looks={clear:[0,0,0],cloudy:[1,0,0],rain:[1,1,0],fog:[.65,0,1]}
+const looks={clear:[0,0,0],cloudy:[1,0,0],rain:[1,1,0],snow:[1,1,.08],fog:[.65,0,1]}
 
 export function makePlan(choice:SkyChoice,place:{coast?:boolean,ghat?:boolean}={},random=Math.random):Plan {
   const hour=choice.time==='day'?11:choice.time==='night'?22.5:random()*24

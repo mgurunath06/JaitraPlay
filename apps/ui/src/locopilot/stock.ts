@@ -26,7 +26,7 @@ function coalLoad(length:number,segments:number) {
 }
 
 // Bake each prototype once. Separate glass preserves the sharp sky reflection.
-export function prototypeFor(kind:string,level:number) {
+export function prototypeFor(kind:string,level:number,winter=false) {
   const pieces:T.BufferGeometry[][]=[[],[]]
   function part(color:number,x:number,y:number,z:number,w:number,h:number,d:number,
     rx=0,ry=0,rz=0,shape:T.BufferGeometry=box) {
@@ -254,6 +254,11 @@ export function prototypeFor(kind:string,level:number) {
     }
     if(bullet||['tank','coal','flat','covered'].includes(kind))
       return pieces.map(group=>group.length?mergeGeometries(group):null)
+    if(winter) {
+      part(0xf4fbff,0,4.58,nose?1.5:0,1,1,1,0,0,0,new RoundedBoxGeometry(2.46,.18,nose?17:20,1,.09))
+      if(nose&&near) for(let j=-3;j<=3;j++)
+        part(0xffc47b,0,3.31+j*.15,-10.12+j*.185,2.2,.014,.018,-.68)
+    }
     if(!motor&&!nose) for(const end of [-1,1]) {
       part(black,0,2.52,end*11.47,1.39,2.47,.4)
       if(near) for(let j=0;j<4;j++) part(grey,0,2.52,end*(11.36+.1*j),1.46,2.53,.04)
@@ -407,10 +412,12 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
   const materials=[new T.MeshStandardMaterial({vertexColors:true,map:grime,bumpMap:grime,
     bumpScale:.014,metalness:.36,roughness:wet?.19:.41}),
     new T.MeshStandardMaterial({vertexColors:true,metalness:.52,roughness:.07})]
+  const winterRoute=train.route.at(-1)?.station==='Srinagar'
   const baked=new Map<string,T.BufferGeometry>()
   function install(model:T.Group) {
     model.traverse(node=>{
       // The legacy GLB predates the detailed stock. Only reuse its distant meshes.
+      if(winterRoute&&/^(cab|VB)2/.test(node.name)) return
       if(node instanceof T.Mesh&&/2(Body|Glass)$/.test(node.name)) baked.set(node.name,node.geometry)
     })
     for(const [key,group] of batches) group.forEach((mesh,i)=>{
@@ -430,7 +437,8 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     if(!group) {
       const key=kind+level
       group=[]
-      const parts=baked.has(key+'Body')?[baked.get(key+'Body'),baked.get(key+'Glass')]:prototypeFor(kind,level)
+      const winter=winterRoute && (kind==='VB'||kind==='cab')
+      const parts=!winter&&baked.has(key+'Body')?[baked.get(key+'Body'),baked.get(key+'Glass')]:prototypeFor(kind,level,winter)
       parts.forEach((geometry,i)=>{
         if(!geometry) return
         const mesh=new T.InstancedMesh(geometry,materials[i],size*2)

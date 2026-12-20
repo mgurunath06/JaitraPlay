@@ -21,6 +21,7 @@ const lines = {
   coupled:'Two helpers are here!', detached:'Goodbye, helpers!', stalled:'This hill is steep!'
 }
 const weatherLines:Record<Weather,string>={
+  snow:'Snow! Take care on slippery rails.',
   rain:'Rain! Careful, the rails are slippery.',fog:'Fog is here. Lights on, go gently!',
   cloudy:'Clouds are coming.',clear:'The sky is clear again!',
 }
@@ -183,7 +184,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
       }
       position.current=b.x[0]
       const segment=train.route[b.segment]
-      speaker?.update(b,current.current.brake,{rain:segment.tunnel?0:weatherAt(plan,b.seconds).rain,
+      speaker?.update(b,current.current.brake,{rain:segment.tunnel||plan.steps[0].weather==='snow'?0:weatherAt(plan,b.seconds).rain,
         echo:!!segment.tunnel||ghat&&segment.grade>.02})
       if(b.speed>.4&&a.speed<=.4) speaker?.ripple(train.cars.length)
       const mark=train.config.engine==='L0'?speedMark(Math.round(a.speed),Math.round(b.speed)):speedMark(a.speed,Math.min(150,b.speed))

@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
-import { goodsCounts, goodsRake, goodsRoutes, configError, engines, modular, allRoutes as routes, preferredRoute, routesByEngine, type Loco, type Config } from './data'
+import { passengerCoach, goodsCounts, goodsRake, goodsRoutes, configError, engines, modular, allRoutes as routes, preferredRoute, routesByEngine, type Loco, type Config } from './data'
 import { Train } from './physics'
 import { tokenCount, Tokens, VehiclePicture } from './Cab'
 import Drive from './Drive'
@@ -18,6 +18,7 @@ const stock = {
   general: ['👪', 'General'], pantry: ['🍲', 'Pantry'],
 }
 const places = {
+  kashmir: ['🏔️','Kashmir · Jammu Tawi → Srinagar'],
   western: ['🏗️','Mumbai JNPT → Ahmedabad'],
   eastern: ['🌉','Dankuni → Delhi'],
   delhi: ['🏙️', 'Mumbai → Delhi'], bangalore: ['⛰️', 'Chennai → Bangalore'],
@@ -44,7 +45,7 @@ const shed = {
   E5: ['🚅', 'Bullet train', 'Standard gauge only! 320 service · 350 design.'],
 }
 const times = { day: ['🌞', 'Day'], night: ['🌙', 'Night'], changing: ['🌗', 'Changing'] }
-const weathers = { clear: ['☀️', 'Sun'], cloudy: ['☁️', 'Clouds'], rain: ['🌧️', 'Rain'], fog: ['🌫️', 'Fog'], surprise: ['🎲', 'Surprise'] }
+const weathers = { clear: ['☀️', 'Sun'], cloudy: ['☁️', 'Clouds'], rain: ['🌧️', 'Rain'], snow: ['❄️', 'Snow'], fog: ['🌫️', 'Fog'], surprise: ['🎲', 'Surprise'] }
 function savedSky(): SkyChoice {
   try {
     const s = JSON.parse(localStorage.getItem('locopilot.sky') ?? 'null')
@@ -70,7 +71,7 @@ function restore(): Build {
         ? [10,20,40].includes(b.cars.length) && b.cars.every((c: Kind) => c === 'coal')
         : Object.hasOwn(goodsRoutes,b.place) || b.cars.length <= 24)
       && b.cars.every((c: Kind) => keys(stock).includes(c))
-      && !configError({ ...b, route: routes[b.place as Build['place']], coaches: Object.hasOwn(goodsRoutes,b.place) ? [...b.cars,'slr'] : [] })) return b
+      && !configError({ ...b, route: routes[b.place as Build['place']], coaches: (b.place === 'kashmir' || Object.hasOwn(goodsRoutes,b.place)) ? [...b.cars,'slr'] : [] })) return b
   } catch { /* Storage is optional. */ }
   return initial
 }
@@ -95,7 +96,7 @@ function PilotSetup() {
 export default function LocoPilot({ home }: { home: () => void }) {
   const [build, set] = useState(restore)
   const [driving, drive] = useState<Train | null>(null)
-  const [sky, chooseSky] = useState(savedSky)
+  const [savedChoice, chooseSky] = useState(savedSky)
   const [history, remember] = useState<Build[]>([])
   const [wave, signal] = useState(0)
   const [turn, rotate] = useState(0)
@@ -128,6 +129,8 @@ export default function LocoPilot({ home }: { home: () => void }) {
     files.current = undefined
   }, [])
   const { engine, cars, place } = build
+  const sky: SkyChoice = place !== 'kashmir' && savedChoice.weather === 'snow'
+    ? { ...savedChoice, weather:'clear' } : savedChoice
   const unit = modular(engine)
   const middle = build.middle ?? (engine === 'L0' ? 5 : 0)
   const train = new Train({ engine, middle, trial: build.trial, second: build.second,
@@ -153,6 +156,8 @@ export default function LocoPilot({ home }: { home: () => void }) {
     } else if (goods && next.cars === cars) next = { ...next, cars:initial.cars }
     else if (build.engine === 'Freight' && next.engine !== 'Freight' && next.cars === build.cars)
       next = { ...next, cars: initial.cars }
+    if (next.place === 'kashmir') next = { ...next, second:undefined, banker:undefined,
+      cars:next.cars.every(passengerCoach) ? next.cars : initial.cars }
     remember(undo ? history.slice(0, -1) : [...history.slice(-99), build])
     set(next)
     say(message)
@@ -215,7 +220,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
         nextSky({ time }, times[time][1] + '!')
       }}>{times[sky.time][0]}</button>
       <button className="lp-sky" aria-label={'Weather: ' + weathers[sky.weather][1]} onClick={() => {
-        const all = keys(weathers), weather = all[(all.indexOf(sky.weather) + 1) % all.length]
+        const all = keys(weathers).filter(w => w !== 'snow' || place === 'kashmir'), weather = all[(all.indexOf(sky.weather) + 1) % all.length]
         nextSky({ weather }, weathers[weather][1] + '!')
       }}>{weathers[sky.weather][0]}</button>
     </div>
@@ -267,18 +272,18 @@ export default function LocoPilot({ home }: { home: () => void }) {
       <button onClick={() => cars.length
         ? change({ ...build, cars: cars.slice(0, -1) }, 'Removed ' + stock[cars[cars.length-1]][1])
         : say('Only the engine and guard van remain!')}>− Last car</button>
-      <span>🚂 + 🚂 Double-header</span>
+      {place !== 'kashmir' && <><span>🚂 + 🚂 Double-header</span>
       {keys(shed).filter((id): id is Loco => !modular(id) && id !== 'Steam' && id !== 'Freight' && id !== 'WAG12B' && id !== 'WDG4').map(id =>
         <button key={id} aria-label={'Second ' + id} aria-pressed={build.second === id} onClick={() => {
           const second = build.second === id ? undefined : id
           const error = configError({ ...train.config, second })
           if (error) return say(error)
           change({ ...build, second }, second ? 'Two engines pull together!' : 'One engine!')
-        }}>{shed[id][0]} + {shed[id][1]}</button>)}
+        }}>{shed[id][0]} + {shed[id][1]}</button>)}</>}
       <button onClick={() => say('The guard rides last. I keep the van there for you!')}><VehiclePicture id="slr"/>🔒 SLR last</button>
     </div>
     <div className="lp-options">
-      {keys(stock).map(kind => <button key={kind} style={{ touchAction: 'none' }}
+      {keys(stock).filter(kind => place !== 'kashmir' || passengerCoach(kind)).map(kind => <button key={kind} style={{ touchAction: 'none' }}
           onPointerDown={e => {
             if (!e.currentTarget.setPointerCapture) return
             e.currentTarget.setPointerCapture(e.pointerId)

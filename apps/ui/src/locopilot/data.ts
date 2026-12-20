@@ -168,15 +168,34 @@ export const goodsRoutes = {
     goodsLeg('Delhi yard',1600,0,false,'Delhi yard'),
   ],
 }
-export const allRoutes = { ...goodsRoutes, ...yardRoutes, ...mountainRoutes, ...guideways }
+// Compressed USBRL. Keep the two spans straight and level for the bridge geometry.
+export const kashmir = [
+  track(900,100,{region:'Jammu Tawi',grade:.009,radius:2100}),
+  track(350,90,{tunnel:true,grade:.01}),
+  track(550,90,{station:'Katra',region:'Vaishno Devi',grade:.006}),
+  track(300,80,{tunnel:true}), track(200,80),
+  track(500,80,{bridge:true,region:'Anji Khad'}),
+  track(600,80,{station:'Reasi',radius:1500}),
+  track(350,80,{tunnel:true}), track(250,80),
+  track(800,80,{bridge:true,region:'Chenab'}),
+  track(400,90,{grade:.012,radius:1200}), track(550,90,{tunnel:true,grade:.012}),
+  track(300,90,{radius:950}), track(400,90,{tunnel:true}),
+  track(550,90,{station:'Banihal'}),
+  track(2200,100,{tunnel:true,region:'Pir Panjal'}),
+  track(700,100,{station:'Qazigund',grade:-.005}),
+  track(1100,110,{radius:2600}), track(1100,110,{station:'Srinagar'}),
+]
+export const passengerCoach = (kind:Coach) => !['coal','tank','flat','covered'].includes(kind)
+export const allRoutes = { kashmir, ...goodsRoutes, ...yardRoutes, ...mountainRoutes, ...guideways }
 export type RouteId = keyof typeof allRoutes
 const hills: RouteId[] = ['kasara', 'konkan']
 const wired: RouteId[] = ['plains', 'speed', ...hills]
+const valleyRoutes: RouteId[] = [...wired, 'kashmir']
 export const routesByEngine: Record<Config['engine'], RouteId[]> = {
   Steam: [...hills, 'nilgiri'], Freight: [...hills, 'araku'],
   WAP7: wired, WAP7HS: wired, WAG9: [...wired,'western','eastern'],
-  WAG12B: ['western','eastern'], WDG4: ['western','eastern'], WDP4D: [...wired, 'desert', 'araku'],
-  VB: wired, VBS: wired, VB8: wired, VB16: wired, VB20: wired,
+  WAG12B: ['western','eastern'], WDG4: ['western','eastern'], WDP4D: [...valleyRoutes, 'desert', 'araku'],
+  VB: valleyRoutes, VBS: wired, VB8: valleyRoutes, VB16: valleyRoutes, VB20: valleyRoutes,
   E5: ['hsr', 'hsrReturn'],
   L0: ['pamban', 'cape', 'island', 'chennai', 'delhi', 'bangalore'],
 }
@@ -214,6 +233,9 @@ export function ratings(c: Config) {
 export function configError(c: Config) {
   if (!c.route.length || c.route.some(s => !!s.guideway !== (c.engine === 'L0')))
     return 'Bharat Maglev floats only on its own special guideway!'
+  if (c.route.at(-1)?.station === 'Srinagar' && (!routesByEngine[c.engine].includes('kashmir') ||
+      c.second || c.banker === 'paired' || !c.coaches.every(passengerCoach)))
+    return 'Choose Vande Bharat or a WDP-4D passenger train for Kashmir.'
   if (c.route[0].goods) {
     if (!goodsEngines.some(id => id === c.engine) || c.second || c.banker === 'paired')
       return 'Choose one goods engine for the freight corridor.'
