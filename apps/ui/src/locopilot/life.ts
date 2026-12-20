@@ -33,7 +33,7 @@ function beast(coat:number,patch:number) {
 
 export function wildlife(scene:T.Scene,train:Train,at:ReturnType<typeof alignment>) {
   const actors:Actor[]=[]
-  const coast=train.route.some(s=>s.wet),elevated=!!train.route[0].standard
+  const coast=train.route.some(s=>s.wet),elevated=!!train.route[0].standard||!!train.route[0].guideway
   function add(kind:Kind,x:number,lateral:number,y:number) {
     const {p,q}=at(x)
     actors.push({kind,x,lateral,y,phase:Math.abs(Math.sin(x*12.9+lateral*7.7)*437)%1,side:Math.sign(lateral)||1,react:Infinity,p,q})

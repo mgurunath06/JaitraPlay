@@ -12,7 +12,8 @@ export const feel={
   fov:{cab:[60,72],outside:[55,68],fullAt:150},
   blurFrom:60,
   streaksFrom:100,
-  cheers:{50:'Fifty! Here we go!',100:'One hundred! So fast!',150:'One hundred and fifty! Wow!'} as Record<number,string>,
+  cheers:{50:'Fifty! Here we go!',100:'One hundred! So fast!',150:'One hundred and fifty! Wow!',
+    200:'Two hundred!',300:'Three hundred! Flying low!',400:'Four hundred! Whoosh!',500:'Five hundred! Bharat Maglev!'} as Record<number,string>,
   hornReach:150,
   hornZone:300,
 }

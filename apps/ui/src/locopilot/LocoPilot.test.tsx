@@ -17,6 +17,21 @@ function yard() {
   return screen.getByLabelText('Train')
 }
 
+it('pairs the maglev with its guideways and switches back to rails', () => {
+  const train = yard()
+  tap(/Bharat Maglev/)
+  for (const size of [7, 12, 16]) {
+    tap(new RegExp('^' + size + ' cars$'))
+    expect(train.children).toHaveLength(size)
+  }
+  tap(/Rameswaram → Kanyakumari/)
+  expect(train.children).toHaveLength(16)
+  tap(/Plains/)
+  expect(screen.queryByRole('button', { name: '16 cars' })).toBeNull()
+  tap(/Kanyakumari → Rameswaram/)
+  expect(train.children).toHaveLength(7)
+})
+
 it('keeps one locked SLR last, even at the 24 coach limit', () => {
   const train = yard()
   tap(/Undo/)

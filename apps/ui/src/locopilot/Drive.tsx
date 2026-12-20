@@ -62,8 +62,11 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
   const container=useRef<HTMLElement>(null)
   const [canvas]=useState(()=>surface??document.createElement('canvas'))
   const worker=useRef<Worker|null>(null)
-  const [plan]=useState(()=>makePlan(sky,
-    {coast:train.route.some(s=>s.wet),ghat:train.route.some(s=>s.summit)}))
+  const [plan]=useState(()=>{
+    const plan=makePlan(sky,{coast:train.route.some(s=>s.wet),ghat:train.route.some(s=>s.summit)})
+    if(train.route[0].guideway==='Kanyakumari'&&plan.moving) plan.hour=6
+    return plan
+  })
   const targets=useMemo(()=>hornTargets(train),[train])
   const audio=useRef<ReturnType<typeof runningSound>>(undefined)
   const position=useRef(0)
@@ -170,7 +173,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
       speaker?.update(b,current.current.brake,{rain:segment.tunnel?0:weatherAt(plan,b.seconds).rain,
         echo:!!segment.tunnel||ghat&&segment.grade>.02})
       if(b.speed>.4&&a.speed<=.4) speaker?.ripple(train.cars.length)
-      const mark=speedMark(a.speed,b.speed)
+      const mark=train.config.engine==='L0'?speedMark(Math.round(a.speed),Math.round(b.speed)):speedMark(a.speed,Math.min(150,b.speed))
       if(mark&&!cheered.has(mark)) {
         cheered.add(mark)
         pulse(mark)
@@ -301,7 +304,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
       Sentinel-2 cloudless 2016 by EOX IT Services GmbH · Modified Copernicus Sentinel data · CC BY 4.0
       {train.route.at(-1)?.station==='Igatpuri' && ' · © OpenStreetMap contributors · ODbL'}
     </small>
-    <div className="lp-rush" aria-hidden="true" style={{opacity:hud.streaks?Math.min(.3,Math.max(0,(hud.speed-feel.streaksFrom)/260)):0}}/>
+    <div className="lp-rush" aria-hidden="true" style={{opacity:hud.streaks?Math.min(train.config.engine==='L0'?.46:.3,Math.max(0,(hud.speed-feel.streaksFrom)/260)):0}}/>
     {progress<2&&!notice&&<div className="lp-loading" role="status">
       <div className="lp-loading-platform" aria-hidden="true"><span>🚂</span></div>
       <span>{progress?'Starting the train…':'Preparing the route…'}</span>
@@ -313,7 +316,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
       <strong>{hud.warning||notice||(!u.flag?'Wave the green flag!':hud.distance+' m · '+train.route.at(-1)?.station)}</strong>
       <Cameras selected={u.camera>2?1:u.camera} change={camera}/>
     </header>
-    <Cab visible={cab} speed={cab?hud.speed:0} notch={cab?(u.auto?hud.notch:u.notch):0} brake={cab?u.brake:0}
+    <Cab maglev={train.config.engine==='L0'} visible={cab} speed={cab?hud.speed:0} notch={cab?(u.auto?hud.notch:u.notch):0} brake={cab?u.brake:0}
       wipers={cab?hud.wipers:0} night={hud.night||hud.tunnel} cheer={cheer}/>
     <div className="lp-dashboard">
       <div key={cheer} className={cheer?'lp-speed lp-cheer':'lp-speed'}>{hud.speed}<small>km/h</small></div>
@@ -329,7 +332,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
       {u.auto?<button aria-pressed={u.stop} onClick={()=>change({stop:true})}>🛑 Station stop · Space</button>:<>
         <label>⚡ {u.notch} · ↑↓<input type="range" min="0" max="8" value={u.notch} onChange={e=>change({notch:+e.target.value})}/></label>
         <label>🛑 {Math.round(u.brake*100)}% · B<input type="range" min="0" max="1" step=".05" value={u.brake} onChange={e=>change({brake:+e.target.value})}/></label>
-        <button aria-pressed={u.sand} onClick={()=>change({sand:!u.sand})}>Sand · S</button>
+        {train.config.engine!=='L0'&&<button aria-pressed={u.sand} onClick={()=>change({sand:!u.sand})}>Sand · S</button>}
       </>}
       <button aria-pressed={u.light} onClick={()=>change({light:!u.light})}>🔦 · L</button>
     </footer>

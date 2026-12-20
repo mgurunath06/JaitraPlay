@@ -53,7 +53,7 @@ export class Train {
     const e = this.engine = ratings(config)
     if (e.cars) {
       for (let i = 0; i < e.cars; i++) {
-        const share = i % 2 ? 0 : 1 / Math.ceil(e.cars / 2)
+        const share = config.engine === 'L0' ? 1 / e.cars : i % 2 ? 0 : 1 / Math.ceil(e.cars / 2)
         this.cars.push(vehicle(-i * 23.54, e.mass / e.cars, e.te * share, e.power * share))
       }
     } else {
@@ -92,7 +92,8 @@ export class Train {
     let delay = this.ticks++ % this.pipe.length
     this.pipe[delay] = this.brake
     let pull = 0
-    const maxBrake = this.engine.cars ? 1.1 : 0.8
+    const floating = this.config.engine === 'L0'
+    const maxBrake = floating ? .65 : this.engine.cars ? 1.1 : 0.8
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]
       const v = c.v
@@ -115,20 +116,21 @@ export class Train {
         // EMU passenger comfort ramp limits acceleration even with spare motor torque.
         const demand = boost * this.notch / 8 * Math.min(c.te, c.power / Math.max(v, 0.01))
         let drive = this.engine.cars && i < this.engine.cars ? Math.min(demand, 1.14 * boost * c.mass) : demand
-        if (drive > cap) {
+        if (!floating && drive > cap) {
           c.slip = this.slip = true
           drive = 0.8 * cap
         }
         force += drive
         this.energy += drive * v * dt / 3600
       }
-      c.brake += (this.pipe[delay] - c.brake) * (dt / 0.45)
+      c.brake += ((floating ? this.brake : this.pipe[delay]) - c.brake) * (dt / 0.45)
       if ((delay -= 7) < 0) delay += this.pipe.length
       const braking = maxBrake * c.brake
       if (c.te && braking && (i > 0 || this.config.engine !== 'WDP4D'))
         this.regen += 0.7 * Math.min(c.power, braking * c.mass * v) * dt / 3600
       // Forward-only controls: static reactions hold at zero instead of reversing.
-      const davis = 0.014 + v * (0.00018 + v * (i ? this.carDrag : this.noseDrag))
+      // Guidance losses saturate while aerodynamic resistance grows quadratically.
+      const davis = floating ? .045 * v / (v + 12) + .000021 * v * v : 0.014 + v * (0.00018 + v * (i ? this.carDrag : this.noseDrag))
       c.v = Math.max(0, v + dt * (force / c.mass - this.drag[c.segment] - davis - braking))
       c.x += c.v * dt
       if (c.x >= this.ends[c.segment] && c.segment + 1 < this.route.length) c.segment++

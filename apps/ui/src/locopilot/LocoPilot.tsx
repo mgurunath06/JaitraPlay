@@ -1,6 +1,6 @@
 ﻿import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { speakMimo } from '../components/mimo'
-import { configError, engines, modular, yardRoutes as routes, type Loco, type Config } from './data'
+import { configError, engines, modular, yardRoutes, guideways, type Loco, type Config } from './data'
 import { Train } from './physics'
 import { tokenCount, Tokens, VehiclePicture } from './Cab'
 import Drive from './Drive'
@@ -17,12 +17,16 @@ const stock = {
   coal: ['🪨', 'BOXN coal'], tank: ['🛢️', 'Tank'], flat: ['📦', 'Container flat'], covered: ['🚃', 'Covered wagon'],
   general: ['👪', 'General'], pantry: ['🍲', 'Pantry'],
 }
+const routes = { ...yardRoutes, ...guideways }
 const places = {
+  pamban: ['🌉', 'Chennai → Rameswaram'], cape: ['🌅', 'Rameswaram → Kanyakumari'],
+  island: ['🛕', 'Kanyakumari → Rameswaram'], chennai: ['🌴', 'Rameswaram → Chennai'],
   plains: ['🌾', 'Plains'], kasara: ['⛰️', 'Kasara Ghat'],
   speed: ['🏁', 'Speed track'], hsr: ['🚅', 'Mumbai–Ahmedabad HSR'],
   konkan: ['🌴', 'Konkan'], desert: ['🐪', 'Desert'],
 }
 const shed = {
+  L0: ['🇮🇳', 'Bharat Maglev', 'Our dream line! At speed magnets lift us clear of the wheels on a special guideway. L0 service 500, design 550, record 603 km/h!'],
   WAP7: ['⚡', 'WAP-7', 'Electric engine! It needs the wire on top!'],
   WDP4D: ['⛽', 'WDP-4D', 'This diesel can travel without overhead wires!'],
   WAP7HS: ['⚡', 'WAP-7HS', 'High-speed gearing lets me reach 160 km/h.'],
@@ -114,7 +118,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
   }, [])
   const { engine, cars, place } = build
   const unit = modular(engine)
-  const middle = build.middle ?? 0
+  const middle = build.middle ?? (engine === 'L0' ? 5 : 0)
   const train = new Train({ engine, middle, trial: build.trial, second: build.second,
     coaches: unit ? [] : [...cars, 'slr'], banker: build.banker, route: routes[place] })
   const count = train.engine.cars || 2 + cars.length + Number(!!build.second)
@@ -164,7 +168,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
       <div className="lp-options">
         {keys(shed).map(id => {
           const [icon, name, fact] = shed[id]
-          const nextPlace = id === 'E5' ? 'hsr' : place === 'hsr' ? 'speed' : place
+          const nextPlace = id === 'L0' ? (engine === id ? place : 'pamban') : id === 'E5' ? 'hsr' : place === 'hsr' || engine === 'L0' ? 'speed' : place
           const reason = configError({ engine: id, coaches: [], route: routes[nextPlace] })
           return <button key={id} aria-pressed={id === engine} aria-disabled={!!reason}
             onClick={() => {
@@ -172,7 +176,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
               rotate(turn + 1)
               change({ ...build, engine: id, place: nextPlace,
                 second: modular(id) ? undefined : build.second, trial: id === engine && build.trial,
-                middle: id === engine ? middle : 0, banker: modular(id) ? undefined : build.banker }, name + '! ' + fact)
+                middle: id === engine ? middle : id === 'L0' ? 5 : 0, banker: modular(id) ? undefined : build.banker }, name + '! ' + fact)
             }}><VehiclePicture id={id}/>{icon} {name}{reason && <small>Needs wires</small>}</button>
         })}
       </div>
@@ -181,13 +185,13 @@ export default function LocoPilot({ home }: { home: () => void }) {
       {keys(places).map(id => {
         const [icon, name] = places[id]
         const diesel = id === 'desert' && engine !== 'WDP4D'
-        const next = id === 'hsr' ? 'E5' : diesel ? 'WDP4D' : engine === 'E5' ? 'VB' : engine
+        const next = id in guideways ? 'L0' : id === 'hsr' ? 'E5' : diesel ? 'WDP4D' : engine === 'L0' || engine === 'E5' ? 'VB' : engine
         return <button key={id} className={'lp-card ' + id} aria-pressed={place === id}
           onClick={() => change({ ...build, place: id, engine: next,
             second: id === 'desert' || modular(next) ? undefined : build.second,
-            banker: id === 'desert' || id === 'hsr' ? undefined : build.banker,
-            middle: next === engine ? middle : 0, trial: next === engine && build.trial },
-            name + (diesel ? '! No wires here. Let’s take the WDP-4D diesel!' : '!'))}>
+            banker: id === 'desert' || modular(next) ? undefined : build.banker,
+            middle: next === engine ? middle : next === 'L0' ? 5 : 0, trial: next === engine && build.trial },
+            name + (next === 'L0' ? '! Our dream maglev floats over Pamban on a special track!' : diesel ? '! No wires here. Let’s take the WDP-4D diesel!' : '!'))}>
           {icon} <b>{name}</b></button>
       })}
       <button className="lp-sky" aria-label={'Sky: ' + times[sky.time][1]} onClick={() => {
@@ -215,6 +219,11 @@ export default function LocoPilot({ home }: { home: () => void }) {
       </button>
     </div>
     {unit ? <div className="lp-options">
+      {engine === 'L0' ? <>
+        <span>🇮🇳 Bharat Maglev · 500 km/h · Magnets lift us above the guideway!</span>
+        {[7, 12, 16].map(n => <button key={n} aria-pressed={count === n}
+          onClick={() => change({ ...build, middle: n - 2 }, n + ' cars!')}>{n} cars</button>)}
+      </> : <>
       <span>{shed[engine][0]} 🚃 {shed[engine][0]} · Matching cars only · ⚡ Every other car powered
         <small>{engine === 'E5' ? 'HSR only · 16 max · 320 service / 350 design' :
           engine === 'VB' ? '160 service / 180 design' : 'Vande Bharat Sleeper · 200 km/h on speed track'}</small></span>
@@ -223,6 +232,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
         : change({ ...build, middle: middle + 1 }, (count + 1) + ' cars!')}>🚃 + {shed[engine][1]} car</button>
       {engine === 'E5' && <button aria-pressed={!!build.trial} onClick={() =>
         change({ ...build, trial: !build.trial }, build.trial ? 'Service at 320!' : 'Trial at 330!')}>🏁 Trial run · 330</button>}
+      </>}
     </div> : <>
     <div className="lp-options">
       <button onClick={() => cars.length

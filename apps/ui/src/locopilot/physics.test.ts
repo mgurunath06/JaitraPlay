@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { climb } from './ghatFixture'
 import { expect, test } from 'vitest'
-import { yardRoutes, routes, track, type Config } from './data'
+import { guideways, yardRoutes, routes, track, type Config } from './data'
 import { Train, hz } from './physics'
 import { run, compare } from './whatif'
 
@@ -123,4 +123,27 @@ test('speed track and high-speed line reach service and trial speeds', () => {
       expect(trip.topKmh).toBeCloseTo(speed, 0)
     }
   }
+})
+
+test('Bharat Maglev uses only the guideway and ignores wheel adhesion', () => {
+  const config: Config = { engine: 'L0', middle: 5, coaches: [], route: guideways.pamban }
+  for (const change of [{ route: routes.plains }, { middle: 6 }, { engine: 'VB' as const }, { coaches: ['chair' as const] }])
+    expect(() => new Train({ ...config, ...change })).toThrow()
+  for (const middle of [5, 10, 14]) {
+    const train = new Train({ ...config, middle })
+    train.rain = 1
+    train.boost = 6.3
+    train.step({ ...full, sand: false })
+    expect(train.cars).toHaveLength(middle + 2)
+    expect(train.slip).toBe(false)
+    expect(train.cars.every(c => c.te > 0)).toBe(true)
+  }
+  const comparison = compare(config)
+  expect(comparison.results).toHaveLength(4)
+  expect(comparison.results.every(r => r.completed && !r.slipSeconds)).toBe(true)
+  expect(comparison.results[0].topKmh).toBeCloseTo(500, 0)
+  const vb = comparison.results.find(r => r.config.engine === 'VB16')!
+  expect(vb.topKmh).toBeGreaterThan(155)
+  expect(vb.topKmh).toBeLessThanOrEqual(160)
+  expect(run({ ...config, route: guideways.cape }).completed).toBe(true)
 })

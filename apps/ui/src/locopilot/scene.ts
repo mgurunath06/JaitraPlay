@@ -81,11 +81,12 @@ export function grain(amount: number) {
 
 export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Plan=noon) {
   const scene = new T.Scene(), at = alignment(train)
-  const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet)
-  const sand = !train.route[0].electrified
+  const ghat = train.route.some(s=>s.summit), coast = train.route.some(s=>s.wet||s.guideway)
+  const sand = !train.route[0].electrified&&!train.route[0].guideway
   const place=train.route.at(-1)?.station ?? ''
   const showValley=valley(scene,place)
-  const elevated=!!train.route[0].standard
+  const origin=train.route[0].guideway
+  const elevated=!!origin||!!train.route[0].standard
   const signals:{x:number,lights:T.Mesh[]}[]=[]
   const roads=crossings(train)
   const boards=new Set(hornTargets(train).map(whistleBoard))
@@ -144,7 +145,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     chunks.set(base,group)
     scene.add(group)
     // Sample a continuous height field in track coordinates at shared chunk edges.
-    for(const side of [-1,1]) {
+    if(!origin) for(const side of [-1,1]) {
       const terrain=new T.PlaneGeometry(1,1,2,40)
       const pos=terrain.attributes.position
       for(let row=0;row<=40;row++) {
@@ -208,7 +209,87 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       sign.quaternion.copy(q)
       group.add(sign)
     }
-    for(let x=base;x<base+200;x+=5) {
+    if(origin) {
+      const mid=base+97.5, crossing=at(mid).s.bridge
+      const town=mid<1500?origin:mid>platform-1500?place:''
+      const cape=town==='Kanyakumari'
+      const left=-6*Math.max(1,replayTracks-1)
+      const stone=0xc2ccd0, orange=0xff922e, teal=0x368797
+      put(teal,mid,0,-12,1800,1,200)
+      if(!crossing) {
+        put(0xe9cd88,mid,-285,-11,600,2,200)
+        put(0x789852,mid,-293,-10,600,2,200)
+      }
+      // Continuous U-beams. The last comparison lane carries the conventional VB ghost.
+      for(let lane=0;lane>=left;lane-=6) {
+        put(stone,mid,lane,-.55,4.6,1,200)
+        if(replayTracks&&lane===left) {
+          for(const side of [-1,1]) put(steel,mid,lane+side*.88,.02,.1,.14,200)
+        } else for(const side of [-1,1]) {
+          put(stone,mid,lane+side*2,.52,.35,1.16,200)
+          put(steel,mid,lane+side*1.81,.68,.04,.32,200)
+        }
+        for(let x=base;x<base+200;x+=25) {
+          put(stone,x,lane,-6,1.8,11,2)
+          put(stone,x,lane,-1.5,4,.95,2)
+          put(orange,x,lane-2,1.32,.19,.52,.28)
+        }
+      }
+      if(base===0||base===platform-200||base===platform) {
+        put(stone,mid,6,0,7.4,2,200)
+        put(orange,mid,2.6,1.03,.25,.06,200)
+        put(steel,mid,6,5.9,7,.22,200)
+        for(let x=base;x<base+200;x+=20) put(steel,x,8,3.4,.25,5,.25)
+        board(base+15,base===0?origin:place,3,3.55)
+      }
+      if(crossing) {
+        // Twin cable fans frame the open-water span without obstructing the train.
+        for(const lane of [left-3.5,3.5]) {
+          put(stone,mid,lane,9,1.6,44,2.2)
+          put(orange,mid,lane,31,1.7,2,2.3)
+          for(const d of [-85,-60,-35,35,60,85])
+            put(stone,mid+d/2,lane,13,.14,.14,Math.hypot(32,d),-Math.atan(32/d))
+        }
+        put(stone,mid,left/2,26,9-left,1.6,2)
+      }
+      if(base===train.ends[0]) board(base+20,'PAMBAN',3,3.3)
+      for(let x=base;x<base+200;x+=50) {
+        const n=Math.sin(x*37)
+        if(!crossing) {
+          const palm=left-10+n*4
+          put(0x895f39,x,palm,-3,.46,12,.46)
+          for(let j=0;j<7;j++) {
+            const a=j*Math.PI*2/7
+            put(0x32814a,x+1.7*Math.cos(a),palm+1.7*Math.sin(a),2.7,.86,.27,4,.36,true,0,a)
+          }
+          if(town) {
+            const h=town==='Chennai'?30+n*21:10+n*5
+            put(stone,x,left-44,-9+h/2,21,h,29)
+            for(let y=3;y<h;y+=4) put(steel,x,left-33.4,y-9,.3,1.6,26)
+          }
+        }
+        if(x===base||crossing) {
+          const boat=(crossing&&x%100===0?-1:1)*(60+28*n)
+          put(orange,x,boat,-11,3,2,11,0,true)
+          put(stone,x,boat,-9.7,2,1.6,4)
+          put(steel,x+2,boat,-7,.14,8,.14)
+          put(orange,x+1,boat,-4,.12,1,2)
+        }
+      }
+      function temple(lane:number,y:number) {
+        for(let j=0;j<9;j++) {
+          put(j%2?orange:0xffe4a3,mid,lane,y+j*2,16-j*1.35,2,21-j*1.6)
+          put(0xad5237,mid,lane,y+j*2+1,17-j*1.35,.35,22-j*1.6)
+        }
+      }
+      if(town==='Rameswaram'&&base%600===0) temple(left-24,-8)
+      if(cape&&(base===0||base===platform-200)) {
+        put(0x62544c,mid,67,-10,36,8,39,0,true)
+        temple(67,-3)
+        board(base+45,'Vivekananda Rock',3,3.5)
+        board(base+95,'Three Seas',3,3.5)
+      }
+    } else for(let x=base;x<base+200;x+=5) {
       const {s}=at(x)
       const four=!replayTracks && (place==='Plains'||(ghat&&x<900))
       const lanes=Array.from({length:Math.max(2,replayTracks)},(_,i)=>-6*i)
@@ -425,7 +506,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   }
   if(!streaming) for(let base=-800;base<train.length+600;base+=200) buildChunk(base)
 
-  const services=traffic(place,0).map(({kind,lane,rear,direction})=>{
+  const services=(origin?[]:traffic(place,0)).map(({kind,lane,rear,direction})=>{
     const engine=kind==='local'?'VB8':kind==='goods'?'WAG9':elevated?'E5':sand?'WDP4D':'WAP7'
     const coaches=engine==='VB8'||elevated?[]:Array(9).fill(kind==='goods'?'coal':'chair')
     const other=new Train({engine,coaches,middle:6,route:train.route})
@@ -543,13 +624,19 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     const phase=elapsed%9/9
     const length=x-positions[b.x.length-1]+23.54
     const center=x-length/2
-    let target=focus+6, eye=focus-19, side=6, height=3.3
+    let target=focus+6, eye=focus-19, side=6, height=origin?4.6:3.3
     const cab=!!at(x,anchorPose).s.tunnel||shot===0
     if(cab) {
       eye=x+1
       target=x+55
       side=0
       height=3.5
+    } else if(origin==='Kanyakumari'&&shot===1&&x<90) {
+      const pan=1-T.MathUtils.smoothstep(x,10,90)
+      eye-=23*pan
+      target+=36*pan
+      side-=31*pan
+      height+=13.4*pan
     } else if(focus!==x) {
       target=focus
       eye=focus-14
@@ -589,7 +676,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     const pace=Math.min(1,b.speed/160)
     if(b.speed>.4&&!moving) launched=time
     moving=b.speed>.2
-    if(fx.shake) {
+    if(fx.shake&&!origin) {
       // A bump at each 13 m rail joint, so the beat quickens with the train.
       const joint=(x/13%1+1)%1,bump=Math.exp(-joint*7)*Math.sin(joint*26)
       const amount=cab?1:.55
@@ -601,7 +688,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
     if(cab&&jolt<2) camera.translateZ(-.16*Math.exp(-jolt*2.6)*Math.sin(jolt*8))
     const [slowView,fastView]=feel.fov[cab?'cab':'outside']
     const eased=fx.fov?T.MathUtils.smoothstep(b.speed,15,feel.fov.fullAt):0
-    const fov=slowView+(fastView-slowView)*eased
+    const fov=slowView+(fastView-slowView)*eased+(origin&&fx.fov?12*T.MathUtils.smoothstep(b.speed,150,500):0)
     if(Math.abs(camera.fov-fov)>.01) {
       camera.fov=fov
       camera.updateProjectionMatrix()

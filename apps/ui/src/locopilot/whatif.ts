@@ -37,7 +37,13 @@ export function compare(config: Config, actual?: Trip, progress?:(value:Comparis
     }
   }
   const cars = config.coaches.filter(c => c !== 'slr')
-  if (config.engine === 'E5') {
+  if (config.engine === 'L0') {
+    for (const middle of [5, 10, 14])
+      if (middle !== (config.middle ?? 5)) add((middle + 2) + ' cars', { middle })
+    // Parallel conventional railway of equal length for the comparison only.
+    add('VB · parallel rails', { engine: 'VB16', middle: undefined,
+      route: config.route.map(s => ({ ...s, guideway: undefined, electrified: true, limit: 160 })) })
+  } else if (config.engine === 'E5') {
     add(config.trial ? 'Service' : 'Trial', { trial: !config.trial })
     for (const middle of [2, 6, 10, 14])
       if (middle !== config.middle) add((middle + 2) + ' cars', { middle })

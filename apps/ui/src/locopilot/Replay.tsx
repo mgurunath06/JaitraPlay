@@ -26,7 +26,7 @@ function Ghosts({data,seconds,duration}:{data:Comparison,seconds:number,duration
     if(!window.WebGL2RenderingContext||!el.getContext('webgl2')) return
     const renderer=new T.WebGLRenderer({canvas:el})
     const trains=data.results.map(r=>new Train(r.config))
-    const world=buildScene(trains[0],trains.length)
+    const world=buildScene(trains[0],trains.length,!!trains[0].route[0].guideway)
     const {scene,camera,at}=world
     const sun=new T.DirectionalLight(0xffeccc,2.4)
     sun.position.set(25,60,-15)
@@ -46,7 +46,7 @@ function Ghosts({data,seconds,duration}:{data:Comparison,seconds:number,duration
       // Cut between competitors when their positions spread beyond one shot.
       const lane=Math.min(frames.length-1,Math.floor(time/duration*frames.length))
       const focus=frames[lane].x
-      world.showChunks(focus,2)
+      world.showChunks(focus,2,7)
       const anchor=at(focus-60)
       camera.position.set(34,37,0).applyQuaternion(anchor.q).add(anchor.p)
       world.showValley(camera.position)
@@ -137,7 +137,7 @@ export default function Replay({config, actual, exit, choose}: Props) {
             {i?r.label:'⭐ You'} · {r.config.engine}
             <small>{arrived?'🏁 '+r.seconds.toFixed(1)+' s':stopped?'⛰ Stopped':paired?'🚂 Banker pushing':Math.round(x)+' m'}</small>
             {(arrived||finished)&&<small>🚂 Banker {isFinite(r.trace.joined)?'✓':'✗'} · ⚡ {Math.round(r.topKmh)} km/h</small>}
-            {i>0&&r.completed&&<button onClick={()=>choose(r.config)}>Try that one</button>}
+            {i>0&&r.completed&&!!r.config.route[0].guideway===!!config.route[0].guideway&&<button onClick={()=>choose(r.config)}>Try that one</button>}
           </div>
         })}
       </div>

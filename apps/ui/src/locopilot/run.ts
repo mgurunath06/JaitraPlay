@@ -34,7 +34,8 @@ export class Run {
     const controls = u.auto ? this.driver.update(t) : { ...u }
     if (!u.auto) {
       const { speed, approach } = authority(t)
-      if (lead.v >= Math.min(speed - .55, approach)) {
+      if (t.config.engine === 'L0' && lead.v >= speed) controls.notch = 0
+      else if (t.config.engine !== 'L0' && lead.v >= Math.min(speed - .55, approach)) {
         controls.notch = 0
         controls.brake = 1
       }

@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'react'
 import * as T from 'three'
-import { modular, yardRoutes as routes, type Coach, type Config } from './data'
+import { modular, guideways, yardRoutes as routes, type Coach, type Config } from './data'
 import { Train } from './physics'
 import { fleet } from './stock'
 import { grain } from './scene'
@@ -51,6 +51,11 @@ function depot(train:Train,shed:boolean) {
   }
   for(const x of shed?[0]:[-7,0,7,14]) {
     const span=shed?24:length+90
+    if(train.config.engine==='L0') {
+      block(table,0xaabac7,x,-.22,0,4.4,.4,span)
+      for(const side of [-1,1]) block(table,0x566d85,x+side*2,.4,0,.22,.8,span)
+      continue
+    }
     const sleepers=new T.InstancedMesh(cube,new T.MeshStandardMaterial({color:0x574c43}),Math.floor(span/.64))
     for(let j=0;j<sleepers.count;j++) sleepers.setMatrixAt(j,new T.Matrix4().makeScale(2.8,.18,.25).setPosition(x,-.1,j*.64-span/2))
     table.add(sleepers)
@@ -90,7 +95,7 @@ export function Depot({engine,cars,second,middle,turn=0,complete=false}:{complet
   useEffect(()=>{
     const r=renderer.current
     if(!r) return
-    const train=new Train({engine,second,middle,coaches:complete&&cars?cars:cars&&!modular(engine)?[...cars,'slr']:[],route:engine==='E5'?routes.hsr:routes.plains})
+    const train=new Train({engine,second,middle,coaches:complete&&cars?cars:cars&&!modular(engine)?[...cars,'slr']:[],route:engine==='L0'?guideways.pamban:engine==='E5'?routes.hsr:routes.plains})
     const {scene,pose}=depot(train,!cars)
     const prev=previous.current
     const join=!!cars&&!train.engine.cars&&prev.engine===engine&&cars.length===(prev.count??0)+1

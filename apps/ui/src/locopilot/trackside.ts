@@ -11,7 +11,7 @@ export function segmentAt(train:Train,x:number) {
 
 export function crossings(train:Train) {
   const result:number[]=[]
-  if(train.route[0].standard) return result
+  if(train.route[0].standard || train.route[0].guideway) return result
   for(let x=100;x===100||x<train.length-600;x+=1600) {
     const clear=[-20,0,20].every(d=>{
       const s=segmentAt(train,x+d)

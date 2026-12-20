@@ -45,7 +45,7 @@ function CabPart({x,y,radius,angle,wipe=0,cheer,children}:{
     }}>{children}</svg>
 }
 
-const CabFace=memo(function CabFace() {
+const CabFace=memo(function CabFace({maglev}:{maglev:boolean}) {
   return <svg className="lp-cab-face" viewBox="0 0 1600 900" preserveAspectRatio="none" aria-label="Driving desk">
       <defs><linearGradient id="shaft"><stop stopColor="#122026"/><stop offset=".45" stopColor="#eaf7fa"/><stop offset="1" stopColor="#314957"/></linearGradient></defs>
       <path d="M0 0H1600V900H0Z M200 92H1120L1160 584H153Z M1165 92H1500L1580 584H1205Z M0 95H151L103 584H0Z"
@@ -55,7 +55,7 @@ const CabFace=memo(function CabFace() {
         <circle r="108" fill="#13212b" stroke="url(#shaft)" strokeWidth="10"/>
         {Array.from({length:8},(_,i)=><g key={i} transform={'rotate('+(-126+i*36)+')'}>
           <path stroke="white" strokeWidth="4" d="M0 -94V-82"/>
-          <text y="6" fill="white" textAnchor="middle" fontSize="19" transform={'translate(0 -67) rotate('+(126-i*36)+')'}>{50*i}</text>
+          <text y="6" fill="white" textAnchor="middle" fontSize="19" transform={'translate(0 -67) rotate('+(126-i*36)+')'}>{(maglev?100:50)*i}</text>
         </g>)}
         <text y="47" fill="white" textAnchor="middle" fontSize="18">km/h</text>
       </g>
@@ -65,18 +65,18 @@ const CabFace=memo(function CabFace() {
     </svg>
 })
 
-export const Cab=memo(function Cab({speed,notch,brake,wipers,night=false,cheer=0,visible=true}:{
-  speed:number,notch:number,brake:number,wipers:number,night?:boolean,cheer?:number,visible?:boolean
+export const Cab=memo(function Cab({maglev=false,speed,notch,brake,wipers,night=false,cheer=0,visible=true}:{
+  maglev?:boolean,speed:number,notch:number,brake:number,wipers:number,night?:boolean,cheer?:number,visible?:boolean
 }) {
   return <div className="lp-cab" style={{visibility:visible?'visible':'hidden'}}>
-    <CabFace/>
+    <CabFace maglev={maglev}/>
     <div className="lp-cab-night" aria-hidden="true" style={{opacity:night?1:0}}/>
     <div className="lp-windshield" aria-hidden="true">
       {[440,930].map(x=><CabPart key={x} x={x} y={590} radius={212} wipe={wipers}>
         <path d="M0 0L-104 -110M-206 -171L-10 -56" stroke="#17232c" strokeWidth="9"/>
       </CabPart>)}
     </div>
-    <CabPart key={'needle'+cheer} cheer={cheer} x={280} y={676} radius={92} angle={-126+speed*.72}>
+    <CabPart key={'needle'+cheer} cheer={cheer} x={280} y={676} radius={92} angle={-126+speed*(maglev?.36:.72)}>
       <path d="M-5 16L0 -88L5 16Z" fill="#ff7545"/>
     </CabPart>
     {[notch/8,brake].map((amount,i)=><CabPart key={i} x={480+130*i} y={745} radius={134} angle={amount*46-23}>
@@ -88,6 +88,13 @@ export const Cab=memo(function Cab({speed,notch,brake,wipers,night=false,cheer=0
 })
 
 export function VehiclePicture({ id }: { id: Coach | Config['engine'] }) {
+  if(id==='L0') return <svg viewBox="0 0 104 36" aria-hidden="true" className="lp-picture">
+    <path d="M3 24Q4 19 22 17T55 4H99V25H3Z" fill="white" stroke="#41505c"/>
+    <path d="M38 14L54 7H95V14Z" fill="#163449"/>
+    <path d="M25 17H99" stroke="#ff8524" strokeWidth="3"/>
+    <path d="M12 22H99" stroke="#138808" strokeWidth="3"/>
+    <path d="M1 31H103" stroke="#788990" strokeWidth="5"/>
+  </svg>
   const cab = id in engines
   const color = id === 'WAG9' ? '#16865b' : id === 'WDP4D' ? '#2861b5' :
     id === 'E5' ? '#00978b' : cab ? '#e2e9ee' : id === 'covered' ? '#965439' : '#ca4036'

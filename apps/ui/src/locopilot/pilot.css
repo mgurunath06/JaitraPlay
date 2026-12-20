@@ -26,6 +26,7 @@
 .lp-yard > div { min-width: 0 }
 .lp .lp-card { background: radial-gradient(circle at 80% 20%,#fff9ac 0 6%,transparent 7%),linear-gradient(#90ddff 47%,var(--land,#a4d86a) 48%) }
 .lp .kasara { --land: #96b1b8 }
+.lp .pamban, .lp .cape, .lp .island, .lp .chennai { --land: #66d9e7 }
 .lp .konkan { --land: #51d7d7 }
 .lp .desert { --land: #ffce7a }
 .lp-yard { display: grid; grid-template-columns: auto 1fr auto; gap: 2vw; align-items: center; background: #204960; padding: 1vw; border-radius: 24px }

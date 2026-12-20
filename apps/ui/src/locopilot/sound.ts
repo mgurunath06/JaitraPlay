@@ -23,6 +23,8 @@ export const voices:Record<Config['engine'],Voice>={
   WDP4D:{idle:{hz:36,tones:[[1,1],[2,.8],[3,.6],[4,.5],[5,.28],[6,.3],[8,.2],[11,.1]],beat:[6,.62],hiss:.12},
     drive:{hz:45,tones:[[1,.8],[2,1],[3,.75],[4,.6],[6,.45],[8,.3],[12,.16]],beat:[9,.5],hiss:.2},
     idleRate:n=>.9+n*.13,driveRate:(v,n)=>.75+n*.17+v/900,levels:[.2,.04,.3]},
+  L0:{idle:{hz:90,tones:[[1,1],[2,.12]]},drive:{hz:155,tones:[[1,1],[2,.18],[3,.06]]},
+    idleRate:()=>1,driveRate:v=>.7+v/300,levels:[.025,.075,.06]},
   VB:trainset,VB8:trainset,VB16:trainset,VB20:trainset,
   VBS:{...trainset,drive:{...inverter,hz:200},levels:[.06,.03,.14]},
   E5:{idle:{hz:70,tones:[[1,.2],[4,.15]],hiss:.32},drive:{...inverter,hz:330,tones:[[1,1],[2,.5],[4,.18]]},
@@ -95,6 +97,7 @@ export function runningSound(engine:Config['engine'],length:number) {
   }
   ctx.onstatechange=keepRunning
   keepRunning()
+  const maglev=engine==='L0'
   const voice=voices[engine]
   function loop(data:AudioBuffer,out:AudioNode=rest) {
     const source=ctx.createBufferSource(),gain=ctx.createGain()
@@ -138,7 +141,8 @@ export function runningSound(engine:Config['engine'],length:number) {
 
   // Two-tone stand-in until the recorded horn has decoded, so a press is never silent.
   let horn=buffer(renderLoop({hz:105,tones:[[3,.6],[4,1],[6,.7],[8,.45],[12,.3]],hiss:.05},ctx.sampleRate))
-  void fetch('./locopilot/horn.wav').then(response=>{
+  if(maglev) horn=buffer(renderLoop({hz:110,tones:[[4,1],[6,.5],[8,.24]],beat:[2,.55]},ctx.sampleRate))
+  else void fetch('./locopilot/horn.wav').then(response=>{
     if(!response.ok) throw Error('horn.wav')
     return response.arrayBuffer()
   }).then(data=>ctx.decodeAudioData(data)).then(sample=>{
@@ -170,7 +174,7 @@ export function runningSound(engine:Config['engine'],length:number) {
     if(blast) return
     const {source,gain}=nextHorn,t=ctx.currentTime
     gain.gain.setValueAtTime(0,t)
-    gain.gain.linearRampToValueAtTime(.85,t+.004)
+    gain.gain.linearRampToValueAtTime(maglev?.24:.85,t+(maglev?.035:.004))
     source.start()
     rest.gain.cancelScheduledValues(t)
     rest.gain.setTargetAtTime(ducked,t,.02)
@@ -194,7 +198,7 @@ export function runningSound(engine:Config['engine'],length:number) {
   let joint=0,previous=0,nextBell=0
   function update(f:Frame,brake:number,world:{rain:number,echo:boolean}) {
     const t=ctx.currentTime,x=f.x[0],moving=f.record?0:1
-    const pace=Math.min(1.25,f.speed/160)*moving,load=f.notch/8*moving
+    const pace=Math.min(1.25,f.speed/(maglev?400:160))*moving,load=f.notch/8*moving
     idle.rate.setTargetAtTime(voice.idleRate(f.notch),t,.25)
     idle.gain.setTargetAtTime(moving*voice.levels[0]*(1+.35*load),t,.12)
     drive.rate.setTargetAtTime(voice.driveRate(f.speed,f.notch),t,.1)
@@ -202,10 +206,10 @@ export function runningSound(engine:Config['engine'],length:number) {
       voice.levels[2]*load*(.65+.35*Math.min(1,pace*2)),t,.1)
     wind.gain.setTargetAtTime(.34*pace**1.8,t,.18)
     wind.pitch.setTargetAtTime(650+1100*pace,t,.2)
-    rail.gain.setTargetAtTime(.2*pace,t,.1)
+    rail.gain.setTargetAtTime(maglev?0:.2*pace,t,.1)
     rain.gain.setTargetAtTime(.1*world.rain,t,.4)
     echo.gain.setTargetAtTime(world.echo?.5:0,t,.08)
-    if(Math.floor(x/13)>joint) {
+    if(!maglev&&Math.floor(x/13)>joint) {
       joint=Math.floor(x/13)
       const volume=.12+.12*Math.min(1,pace*1.6)
       hit(volume)
@@ -223,6 +227,7 @@ export function runningSound(engine:Config['engine'],length:number) {
   }
   // Slack running out of each coupler in turn, quieter towards the tail.
   function ripple(cars:number) {
+    if(maglev) return
     for(let i=0;i<Math.min(12,cars-1);i++) hit(.34*.86**i,.05+i*.085,.6+i%3*.06)
   }
   return {update,ripple,hornOn,hornOff,close:()=>{

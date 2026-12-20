@@ -25,6 +25,32 @@ export function prototypeFor(kind:string,level:number) {
   const motor=diesel||electric, nose=kind==='cab'||kind==='E5cab', vb=nose||kind==='VB'||kind==='VBS'||bullet, van=kind==='slr'
   const paint=kind==='WAG9'?0x187045:diesel?blue:electric||vb?ivory:red
   const stripe=bullet?0xe13a82:kind==='VBS'?0xed8c26:kind==='WAG9'?yellow:diesel?ivory:electric?red:vb?blue:silver
+  if(kind.startsWith('L0')) {
+    const cab=kind==='L0cab'
+    // Taper a rounded shell over the leading 15 m, keeping the belly level.
+    const hull=new T.CylinderGeometry(1,1,23.36,near?32:16,cab?32:1).rotateX(Math.PI/2).toNonIndexed()
+    const rounded=(a:number)=>Math.sign(a)*Math.abs(a)**.45
+    const p=hull.attributes.position
+    for(let i=0;i<p.count;i++) {
+      const z=p.getZ(i), t=cab?T.MathUtils.smoothstep(-z,-3.4,11.68):0
+      p.setXYZ(i,1.64*rounded(p.getX(i))*(1-.73*t),.32+1.625*(rounded(p.getY(i))+1)*(1-.81*t),z)
+    }
+    hull.computeVertexNormals()
+    part(0xfafafa,0,0,0,1,1,1,0,0,0,hull)
+    const z=cab?7:0,d=cab?8.2:22
+    for(const [i,color] of [0x138808,0xffffff,0xff8524].entries())
+      part(color,0,1.26+i*.14,z,3.31,.14,d)
+    if(cab) part(glass,0,3.07,-.75,2.35,.13,3.6,-.205)
+    if(!far) {
+      for(let j=cab?5:-10;j<=10;j++) part(glass,0,2.64,j,3.30,.58,.76)
+      for(const side of [-1,1]) {
+        for(const [i,color] of [0x138808,0xffffff,0xff8524].entries())
+          part(color,side*1.658,2.44+i*.23,3.7,.025,.23,1.04)
+        part(0x000080,side*1.68,2.67,3.7,.19,.03,.19,0,0,Math.PI/2,cylinder)
+      }
+    }
+    return pieces.map(group=>group.length?mergeGeometries(group):null)
+  }
   if(kind.startsWith('truck')) {
     part(black,0,.85,0,2.45,.43,3.65)
     if(!far) for(const z of kind==='truck3'?[-1.55,0,1.55]:[-1.18,1.18]) {
@@ -270,7 +296,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
       ctx.textAlign='center'
       ctx.font='bold 62px sans-serif'
       ctx.fillStyle='#172637'
-      const label=kind==='cab'||kind==='VB'?'VANDE BHARAT':kind.startsWith('WAP7')?'INDIAN RAILWAYS':
+      const label=kind.startsWith('L0')?'BHARAT MAGLEV':kind==='cab'||kind==='VB'?'VANDE BHARAT':kind.startsWith('WAP7')?'INDIAN RAILWAYS':
         kind==='WAG9'?'WAG-9':kind==='WDP4D'?'WDP-4D':kind.toUpperCase()
       ctx.fillText(label,384,71,735)
       const material=new T.MeshStandardMaterial({map:new T.CanvasTexture(canvas)})
@@ -283,7 +309,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     }
     for(let side=-1;side<=1;side+=2) {
       local.makeRotationY(side*Math.PI/2)
-      local.setPosition(side*(kind==='WDP4D'?1.17:1.666),kind.startsWith('WAP7')||kind==='WAG9'||kind==='WDP4D'?3:1.75,0)
+      local.setPosition(side*(kind==='WDP4D'?1.17:1.666),kind.startsWith('WAP7')||kind==='WAG9'||kind==='WDP4D'?3:kind.startsWith('L0')?2:1.75,kind==='L0cab'?7:0)
       plate.setMatrixAt(plate.count++,local.premultiply(matrix))
     }
     plate.visible=true
@@ -294,6 +320,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     const rear=train.engine.cars && i===train.engine.cars-1
     const cab=!i||rear
     const kind=i>=train.cars.length-(train.banker==='paired'?2:0)?'WAG9':
+      engine==='L0'?(cab?'L0cab':'L0'):
       engine==='E5'?(cab?'E5cab':'E5'):
       train.engine.cars?(cab?'cab':engine==='VBS'?'VBS':'VB'):
       !i?engine:i===1&&second?second:coaches[i-1-Number(!!second)]
@@ -314,6 +341,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     temp.updateMatrix()
     place(kind,level,temp.matrix)
     if(level===0&&kind!=='slr') lettering(kind,temp.matrix)
+    if(engine==='L0') return
     temp.translateZ(11.55+T.MathUtils.clamp(force/800,-.18,.18))
     temp.updateMatrix()
     hitches.visible=true

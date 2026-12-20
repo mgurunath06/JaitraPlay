@@ -12,6 +12,8 @@ export const engines = {
   VB: { mass: 24.5, power: 840, te: 106.4, limit: 160, design: 180, cars: 2 },
   VBS: { mass: 29, power: 1000, te: 110, limit: 200, cars: 2 },
   E5: { mass: 45, power: 2400, te: 130, limit: 320, design: 350, cars: 2 },
+  // Estimated distributed linear motor ratings per car for the fictional corridor.
+  L0: { mass: 32, power: 3600, te: 36, limit: 500, design: 550, cars: 7 },
   // LP-01 Vande Bharat trainset totals, 20-car mass estimated at 24.5 t/car
   VB8: { mass: 200, power: 3360, te: 425.6, limit: 160, cars: 8 },
   VB16: { mass: 392, power: 6720, te: 851.2, limit: 160, cars: 16 },
@@ -23,6 +25,7 @@ export const banker = { mass: 123, power: 4564, te: 475 }
 export const tare = { chair: 39.5, ac3: 45.6, sleeper: 41, general: 40.7, pantry: 45, slr: 38.2, coal: 76, tank: 68, flat: 62, covered: 70 }
 export type Coach = keyof typeof tare
 export type Segment = {
+  guideway?: string // departure city
   standard?: boolean
   length: number
   grade: number // signed rise/run
@@ -83,15 +86,29 @@ export const yardRoutes = {
   hsr: [track(30000, 350, { standard: true, station: 'Ahmedabad' })],
 }
 
+// Compressed coastal legs. Pamban occupies the same stretch in both directions.
+function coast(from: string, station: string, reverse: boolean) {
+  const lengths = reverse ? [3000, 5000, 40000] : [40000, 5000, 3000]
+  return lengths.map((length, i) => track(length, 500, {
+    guideway: from, electrified: false, bridge: i === 1, station: i === 2 ? station : undefined,
+  }))
+}
+export const guideways = {
+  pamban: coast('Chennai', 'Rameswaram', false),
+  cape: coast('Rameswaram', 'Kanyakumari', true),
+  island: coast('Kanyakumari', 'Rameswaram', false),
+  chennai: coast('Rameswaram', 'Chennai', true),
+}
+
 export function modular(id: Config['engine']) {
-  return id === 'VB' || id === 'VBS' || id === 'E5'
+  return id === 'L0' || id === 'VB' || id === 'VBS' || id === 'E5'
 }
 
 export function ratings(c: Config) {
   const e = engines[c.engine]
   if (modular(c.engine)) {
-    const cars = 2 + (c.middle ?? 0)
-    const motors = Math.ceil(cars / 2)
+    const cars = 2 + (c.middle ?? (c.engine === 'L0' ? 5 : 0))
+    const motors = c.engine === 'L0' ? cars : Math.ceil(cars / 2)
     return { cars, mass: cars * e.mass, power: motors * e.power, te: motors * e.te,
       limit: c.engine === 'E5' && c.trial ? 330 : e.limit }
   }
@@ -102,6 +119,10 @@ export function ratings(c: Config) {
 }
 
 export function configError(c: Config) {
+  if (!c.route.length || c.route.some(s => !!s.guideway !== (c.engine === 'L0')))
+    return 'Bharat Maglev floats only on its own special guideway!'
+  if (c.engine === 'L0' && (![5, 10, 14].includes(c.middle ?? 5) || c.banker === 'paired'))
+    return 'Choose a 7, 12 or 16 car maglev without helpers.'
   if (c.route.some(s => !!s.standard !== (c.engine === 'E5')))
     return 'Only the bullet train fits the Mumbai–Ahmedabad high-speed line.'
   if (c.second && (engines[c.engine].cars || !Object.hasOwn(engines, c.second) || engines[c.second].cars))
@@ -114,6 +135,6 @@ export function configError(c: Config) {
   if (c.second && c.second !== 'WDP4D' && c.route.some(s => !s.electrified))
     return 'The second engine needs overhead wires.'
 
-  if ((c.engine !== 'WDP4D' || c.banker === 'paired') && c.route.some(s => !s.electrified))
+  if (c.engine !== 'L0' && (c.engine !== 'WDP4D' || c.banker === 'paired') && c.route.some(s => !s.electrified))
     return 'This train needs overhead wires. Try the WDP-4D diesel here!'
 }
