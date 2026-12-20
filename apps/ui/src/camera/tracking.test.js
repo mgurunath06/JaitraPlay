@@ -139,3 +139,27 @@ it("requires agreement between detector, aligned landmarks and clear hands for l
   points[1].x=.9;
   expect((await observe(t,3,.95,false,false)).sample.clear).toBe(false);
 });
+
+it("keeps the display name through a disputed vote but drops expression evidence",async()=>{
+  const {readFileSync}=await import("node:fs");
+  const {runInNewContext}=await import("node:vm");
+  const {resolve}=await import("node:path");
+  const {Emotion}=await import("./emotion.mjs");
+  const root=process.cwd();
+  const worker=readFileSync(resolve(root,root.endsWith("ui")?"public":"apps/ui/public","camera/face-worker.js"),"utf8");
+  const instance=new Tracker();
+  const track=instance.update([[0,0,90,90]],0)[0];
+  const vote=runInNewContext(worker+"\ntracker=instance; Emotion=Estimator; self.onmessage;",{
+    instance,Estimator:Emotion,importScripts(){},self:{crypto:{randomUUID:()=>"stream"}},
+    OffscreenCanvas:class {getContext(){return {};}},
+  });
+  for(let time=0;time<=1500;time+=250){
+    track.pendingScores={mouthSmileLeft:1,mouthSmileRight:1};
+    const personId=time===1500?"other":"jaitra";
+    await vote({data:{type:"vote",id:track.id,chain:track.chain,time,personId,name:personId,ok:true}});
+    if(time===1250) expect(track.mood?.label).toBe("happy");
+  }
+  expect(track.identity.personId).toBe("jaitra");
+  expect(track.mood).toBeUndefined();
+  expect(track.emotion).toBeUndefined();
+});

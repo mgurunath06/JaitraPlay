@@ -246,6 +246,10 @@ async function processFrame(frame, time, room, drive, check, only, learn, enroll
     t.previous = time;
     const steady = good && time-t.since >= 200;
     const hint = !bigEnough ? "closer" : !centred ? "centre" : !eyes ? "look" : steady ? "" : "still";
+    if (t.moodChain !== t.chain) {
+      t.emotion = t.mood = undefined;
+      t.moodChain = t.chain;
+    }
     const face = { id:t.id, x,y,w,h, personId:t.identity.personId,
       name:t.identity.name ?? (t.identity.checked ? "Unknown" : "Checking…"),
       jitter:t.jitter, steady, hint, chain:t.chain, emotion:t.emotionAt+1400>=time ? t.mood : undefined };
@@ -267,6 +271,7 @@ async function processFrame(frame, time, room, drive, check, only, learn, enroll
             face.crop=await jpeg();
             if (learn && result) face.observation=sample;
             t.pending=true;
+            t.pendingScores=detail.scores;
           }
           if (enrollment && steady) {
             face.capture=face.crop ?? await jpeg();
@@ -275,12 +280,6 @@ async function processFrame(frame, time, room, drive, check, only, learn, enroll
               Math.abs(p.x*frame.width-x-w/2)<w*1.65 && Math.abs(p.y*frame.height-y-h/2)<h*1.5)) ?? -1;
             face.hand=result?.gestures[near]?.[0]?.categoryName;
             face.handX=result?.landmarks[near]?.[0]?.x;
-          }
-          if (face.personId==="jaitra") {
-            t.emotion ??=new Emotion();
-            t.mood=t.emotion.update(detail.scores,time);
-            t.emotionAt=time;
-            face.emotion=t.mood;
           }
         }
       }
@@ -316,8 +315,16 @@ self.onmessage = async ({ data }) => {
         t.pending = false;
         if (data.ok && (!data.personId || data.personId!==t.rejected)) {
           t.identity.vote(data.name, data.time, data.personId ?? data.name, data.weight);
-          if (t.identity.personId!=="jaitra") { t.emotion=undefined; t.mood=undefined; }
         }
+        // The display name survives brief misses. Expressions require a matching crop.
+        if (data.ok && data.personId==="jaitra" && t.identity.personId==="jaitra" && t.pendingScores) {
+          t.emotion ??=new Emotion();
+          t.mood=t.emotion.update(t.pendingScores,data.time);
+          t.emotionAt=data.time;
+        } else {
+          t.emotion=t.mood=undefined;
+        }
+        t.pendingScores=undefined;
       }
     } else if (data.type==="reject") {
       const t=tracker.tracks.find(t=>t.id===data.id && t.identity.personId===data.personId);

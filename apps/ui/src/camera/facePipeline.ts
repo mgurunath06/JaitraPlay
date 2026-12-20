@@ -82,6 +82,19 @@ export function warmFaces(warmHands = true) {
   });
 }
 
+type GameExpression = Exclude<EmotionLabel, "upset" | "tired">;
+let expression: GameExpression | undefined;
+let expiry: ReturnType<typeof setTimeout> | undefined;
+
+/** Read the latest confident expression from the active game camera. */
+export function gameExpression() { return expression; }
+
+function publishExpression(label?: EmotionLabel) {
+  clearTimeout(expiry);
+  expression = label === "upset" || label === "tired" ? undefined : label;
+  if (expression) expiry = setTimeout(() => { expression = undefined; }, 1400);
+}
+
 export function startFaces(video: HTMLVideoElement, room: boolean,
   display: (faces: FaceBox[], width: number, height: number, backend: string, hud: string, gesture?: string, offline?: string) => void,
   fail: () => void, learn = false, enrollment = false, play = false) {
@@ -98,6 +111,7 @@ export function startFaces(video: HTMLVideoElement, room: boolean,
   const stop = () => {
     closed = true;
     if (callback) video.cancelVideoFrameCallback(callback);
+    if (play) publishExpression();
     worker.terminate();
     if (enrollment) window.removeEventListener("jaitra:reject-face",reject);
   };
@@ -158,7 +172,7 @@ export function startFaces(video: HTMLVideoElement, room: boolean,
           lastReaction=data.time;
         }
       }
-      if (play) { schedule(); return; }
+      if (play) { publishExpression(label); schedule(); return; }
       const jitter = Math.max(0,...data.faces.map(f => f.jitter));
       const gesture = gate.update(data.result ? candidates(data.result, data.faces, width, height) : [], data.time);
       const hands = room ? "" : ` hands ${data.handBackend} ${data.handMs?.toFixed(1)} ms`;

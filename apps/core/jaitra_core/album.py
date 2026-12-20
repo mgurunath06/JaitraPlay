@@ -279,27 +279,19 @@ class Learner:
             if (
                 not a.enabled
                 or a.pause == date.today().isoformat()
-                or anchor < floor(p, self.cfg)
+                or not obs.clear
+                or anchor < max(floor(p, self.cfg), limit(p, self.cfg) + self.cfg.margin)
+                or anchor - rival < self.cfg.margin
             ):
                 return
             continuous = previous and previous[0] == p.id and 0 < obs.time - previous[2] <= 800
-            clear_rival = anchor - rival >= self.cfg.margin
-            strong = clear_rival and anchor >= limit(p, self.cfg) + self.cfg.margin
             ready = False
             since = obs.time
             if previous and continuous:
                 since = previous[1]
-                ready = previous[3] or (strong and obs.time - since >= 1000)
-            if not strong and (not ready or anchor < limit(p, self.cfg) - self.cfg.margin):
-                return
+                ready = obs.time - since >= 1000
             self.tracks[obs.track] = (p.id, since, obs.time, ready, now)
-            if (
-                not ready
-                or not previous
-                or not previous[3]
-                or now - self.last < 21
-                or not obs.clear
-            ):
+            if not ready or not previous or not previous[3] or now - self.last < 21:
                 return
             metrics = quality(crop, obs)
             if not metrics:

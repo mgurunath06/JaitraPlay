@@ -62,3 +62,35 @@ it.each([
   expect(display.mock.lastCall?.[6]).toBe("");
   stop();
 });
+
+it("shares only a single confident Jaitra expression during play and clears stale results", async () => {
+  const {gameExpression} = await import("./facePipeline");
+  const worker = {postMessage:vi.fn(), terminate:vi.fn(), onmessage:(_event:{data:unknown})=>{}};
+  vi.stubGlobal("Worker", class { constructor() { return worker; } });
+  const video = {videoWidth:640, videoHeight:480, requestVideoFrameCallback:vi.fn(), cancelVideoFrameCallback:vi.fn()};
+  const stop = startFaces(video as unknown as HTMLVideoElement,false,vi.fn(),vi.fn(),true,false,true);
+  worker.onmessage({data:{type:"ready"}});
+  await Promise.resolve();
+  const face = (label:string,confidence=.9,personId="jaitra") => ({personId,emotion:{label,confidence}});
+  const frame = (...faces:unknown[]) => worker.onmessage({data:{type:"result",time:100,faces}});
+  vi.useFakeTimers();
+  try {
+    for (const label of ["happy","sad","neutral","surprised"]) {
+      frame(face(label));
+      expect(gameExpression()).toBe(label);
+    }
+    for (const faces of [[face("sad",.5)], [face("happy",1,"other")], [face("sad"),face("happy")], [], [face("tired")]]) {
+      frame(face("neutral"));
+      frame(...faces);
+      expect(gameExpression()).toBeUndefined();
+    }
+    frame(face("happy"));
+    vi.advanceTimersByTime(1500);
+    expect(gameExpression()).toBeUndefined();
+    frame(face("happy"));
+  } finally {
+    stop();
+    vi.useRealTimers();
+  }
+  expect(gameExpression()).toBeUndefined();
+});

@@ -139,12 +139,22 @@ def test_crossing_replay_and_rate(config, repository_root):
     ]:
         learner.observe(p, obs(time=t, track=key), vector(score), crop, score, rival)
     assert not album(learner.profiles()[0]).views
-    for t in [2000, 2350, 2700, 3050, 3400]:
-        score = 0.41 if t == 3400 else 0.8
-        learner.observe(p, obs(time=t, clear=t == 3400), vector(score), crop, score, 0)
+    # A ready track must not lend confidence to a weak, disputed or occluded view.
+    for start, score, rival, clear in [
+        (2000, cfg.accept, 0, True),
+        (4000, 0.8, 0.79, True),
+        (6000, 0.8, 0, False),
+    ]:
+        for t in range(start, start + 1400, 350):
+            learner.observe(p, obs(time=t), vector(0.8), crop, 0.8, 0)
+        learner.observe(p, obs(time=start + 1400, clear=clear), vector(score), crop, score, rival)
+        assert not album(learner.profiles()[0]).views
+        assert "a" not in learner.tracks
+    for t in range(8000, 9500, 350):
+        learner.observe(p, obs(time=t), vector(0.8), crop, 0.8, 0)
     saved = learner.profiles()[0]
     assert len(saved.album.views) == 1
-    learner.observe(saved, obs(time=3800, yaw=60), vector(), crop, 1, 0)
+    learner.observe(saved, obs(time=9800, yaw=60), vector(), crop, 1, 0)
     assert len(learner.profiles()[0].album.views) == 1
     client = TestClient(create_app(runtime, manage_lifecycle=False))
     url = "/api/v1/identity/people"
