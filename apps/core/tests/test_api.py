@@ -32,7 +32,7 @@ def test_animal_sounds_offline_with_unknown_fields(
             assert version["gitVersion"] == health["gitVersion"]
             assert health["localProvider"]["status"] == "missing"
             assert health["questionRefill"] == {"running": False}
-            assert not runtime.refill.ready["animal_sounds"]
+            assert not runtime.refill.queue("animal_sounds", None)
 
             recent: list[str] = []
             for _ in range(3):

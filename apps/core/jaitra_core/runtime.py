@@ -346,7 +346,8 @@ class CoreRuntime:
             if request.previous_prompt and request.needed_hint:
                 self.database.record_hint_used(activity_id, request.previous_prompt)
             return await asyncio.to_thread(
-                deliver, self.journal, activity_id, request, self.refill.ready[activity_id]
+                deliver, self.journal, activity_id, request,
+                self.refill.queue(activity_id, request.topic),
             )
         if activity_id not in QUESTION_ACTIVITY_IDS:
             raise QuestionGenerationError("unsupported activity")

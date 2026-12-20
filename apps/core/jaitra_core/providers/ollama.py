@@ -213,8 +213,21 @@ class Ollama:
     def generate(self, activity: str, request: QuestionRequest) -> str:
         return self.rewrite(select_example(activity, request))
 
-    def rewrite(self, example: GeneratedQuestion) -> str:
-        return assemble(example, self.complete(payload(example)))
+    def rewrite(
+        self, example: GeneratedQuestion, *, introductions: tuple[str, ...] = ()
+    ) -> str:
+        body = payload(example)
+        if introductions:
+            body["prompt"] = (
+                "Help Mimo ask a child aged 4-5. Copy this JSON exactly, adding only "
+                f"one introduction from {json.dumps(introductions)} before the prompt. "
+                "Return only JSON. "
+                + json.dumps(
+                    {"prompt": example.prompt, "hint": example.hint, "answer": example.answer},
+                    ensure_ascii=False,
+                )
+            )
+        return assemble(example, self.complete(body))
 
     def complete(self, body: dict[str, Any]) -> str:
         # A first CUDA load can outlast the interactive deadline. Never queue

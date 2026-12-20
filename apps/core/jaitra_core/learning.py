@@ -34,6 +34,15 @@ class Journal:
             (self.child, game),
         ).fetchall()
 
+    def question_history(self, db: sqlite3.Connection, game: str) -> list[str]:
+        rows = db.execute(
+            """SELECT signature FROM learning
+               WHERE child=? AND game=? AND archived=0 AND shown>unixepoch()-604800
+               ORDER BY shown DESC, id DESC""",
+            (self.child, game),
+        )
+        return [row["signature"] for row in rows]
+
     def show(self, db: sqlite3.Connection, visit: Visit) -> None:
         repeated = any(r["signature"] == visit.signature for r in self.window(db, visit.game))
         db.execute(

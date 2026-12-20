@@ -133,7 +133,9 @@ def generated(game: str, topic: str | None) -> list[Item]:
                             "listen",
                             animal + "/" + other,
                             2,
-                            f"{sound}! Who made that sound?",
+                            f"{sound}! Who made that sound? "
+                            + " or ".join(sorted((icon, image)))
+                            + "?",
                             {animal: icon, other: image},
                             animal,
                             f"Listen for {sound}.",
@@ -212,7 +214,7 @@ def generated(game: str, topic: str | None) -> list[Item]:
                         "size" + shape,
                         a + "/" + b,
                         1,
-                        f"Which {shape} is {'bigger' if a < b else 'smaller'}?",
+                        f"{x} {y} Which {shape} is {'bigger' if a < b else 'smaller'}?",
                         {"big": symbol + " " + a, "small": symbol + " " + b},
                         "big" if a < b else "small",
                         "Look at their sizes.",
@@ -436,24 +438,17 @@ def pool(game: str, topic: str | None) -> dict[str, Item]:
 def choose(
     items: dict[str, Item],
     history: list[str],
-    wrong: set[str],
     ready: dict[str, Item],
     round_number: int,
     focus: str = "",
-) -> tuple[Item, bool]:
+) -> Item:
     seen = set(history)
     last = items.get(history[0]) if history else None
-    for key in history[3:9]:
-        if (
-            key in wrong
-            and key in items
-            and (not last or (last.kind != items[key].kind and last.objects != items[key].objects))
-        ):
-            return items[key], True
     available = [v for k, v in items.items() if k not in seen]
     if not available:
         # Last occurrence, even if a prior cycle also contained the same key.
-        return items[max(items, key=history.index)], False
+        last_seen = {key: i for i, key in reversed(list(enumerate(history)))}
+        return items[max(items, key=last_seen.__getitem__)]
     if last:
         different = [v for v in available if v.kind != last.kind and v.objects != last.objects]
         available = different or [v for v in available if v.objects != last.objects] or available
@@ -462,18 +457,17 @@ def choose(
     if focus and round_number % 3 == 0:
         available = [v for v in available if v.objects[:1] in focus] or available
     source = ("generated", "bank", "ai")[len(history) % 3]
-    if source == "ai":
-        for v in available:
-            if candidate := ready.pop(v.key, None):
-                return candidate, False
-    options = [v for v in available if v.source == source] or available
+    queued = [item for v in available if (item := ready.get(v.key)) is not None]
+    options = [v for v in queued if v.source == source]
+    if not options:
+        options = [v for v in available if v.source == source] or queued or available
     # Pick a task family first so large cartesian products do not drown out small ones.
     kind = RNG.choice(sorted({v.kind for v in options}))
     options = [v for v in options if v.kind == kind]
     if options[0].question.answer in ("yes", "no"):
         answer = RNG.choice(("yes", "no"))
         options = [v for v in options if v.question.answer == answer] or options
-    return RNG.choice(options), False
+    return RNG.choice(options)
 
 
 def deliver(
@@ -482,17 +476,10 @@ def deliver(
     items = pool(game, request.topic)
     with closing(journal.connect()) as db, db:
         db.execute("BEGIN IMMEDIATE")
-        rows = journal.window(db, game)
-        history = [r["signature"] for r in rows]
-        wrong = {
-            r["signature"]
-            for i, r in enumerate(rows[:9])
-            if r["correct"] == 0 and not r["revisit"] and r["signature"] not in history[:i]
-        }
-        item, revisit = choose(
+        history = journal.question_history(db, game)
+        item = choose(
             items,
             history,
-            wrong,
             ready,
             0 if request.needed_hint else len(request.recent_prompts),
             request.weekly_letters,
@@ -501,14 +488,9 @@ def deliver(
         token = str(uuid4())
         q = shuffle_question_choices(item.question)
         position = next((i for i, c in enumerate(q.choices) if c.value == q.answer), None)
-        if revisit and position is not None:
-            old = next(r for r in rows if r["signature"] == item.key)
-            if position == old["position"]:
-                q.choices = q.choices[1:] + q.choices[:1]
-                position = (position - 1) % len(q.choices)
         journal.show(
             db,
-            Visit(game=game, token=token, signature=item.key, revisit=revisit, position=position),
+            Visit(game=game, token=token, signature=item.key, position=position),
         )
         q.visit = token
         return q

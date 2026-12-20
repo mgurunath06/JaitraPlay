@@ -1,6 +1,8 @@
 import json
+import threading
 from contextlib import closing
 from pathlib import Path
+from unittest.mock import Mock
 
 import anyio
 import pytest
@@ -11,7 +13,7 @@ from jaitra_core.config import AppConfig
 from jaitra_core.learning import Journal, Visit
 from jaitra_core.persistence import Database
 from jaitra_core.providers.fresh import bank_key, choose, deliver, pool
-from jaitra_core.providers.refill import GAMES, TOPICS, features, similar, validated
+from jaitra_core.providers.refill import GAMES, TARGET, TOPICS, Refill, features, similar, validated
 from jaitra_core.runtime import CoreRuntime
 
 
@@ -24,7 +26,7 @@ def journal(tmp_path: Path, repository_root: Path) -> Journal:
     return Journal(database.path, "A")
 
 
-def test_restart_revisit_and_child_scope(journal: Journal) -> None:
+def test_restart_exclusion_and_child_scope(journal: Journal) -> None:
     game = "counting_numbers"
     request = QuestionRequest(fresh=True)
     first = deliver(journal, game, request, {})
@@ -35,13 +37,44 @@ def test_restart_revisit_and_child_scope(journal: Journal) -> None:
         deliver(Journal(journal.path, "A"), game, request, {})
     with closing(journal.connect()) as db:
         rows = journal.window(db, game)
-        reviews = [r for r in rows if r["revisit"]]
-        assert len(reviews) == 1
-        assert reviews[0]["signature"] == rows[-1]["signature"]
-        assert reviews[0]["position"] != rows[-1]["position"]
+        assert len({r["signature"] for r in rows}) == 13
         assert rows[-1]["token"] == first.visit
-        assert sum(r["repeated"] for r in rows) == 1
-        assert journal.summary(db)["fresh"] == 12
+        assert journal.summary(db)["fresh"] == 13
+        db.execute("UPDATE learning SET shown=unixepoch()-604800 WHERE token=?", (first.visit,))
+        assert len(journal.question_history(db, game)) == 12
+        assert rows[-1]["signature"] not in journal.question_history(db, game)
+
+
+def test_offline_refill_and_rejection(journal: Journal, caplog: pytest.LogCaptureFixture) -> None:
+    local = Mock(paused=threading.Event())
+    local.rewrite.return_value = "invalid"
+    refill = Refill(local, journal)
+    game = "thumbs_quiz"
+    refill.fill(game, None, rewrite=False)
+    queue = refill.queue(game, None)
+    assert len(queue) == TARGET
+    key = next(iter(queue))
+    with closing(journal.connect()) as db, db:
+        journal.show(db, Visit(game=game, token="seen", signature=key))
+    refill.fill(game, None, rewrite=True)
+    assert len(queue) == TARGET and key not in queue
+    assert "Rejected question" in caplog.text
+    assert refill.queue("riddle_guess", "patterns") is not refill.queue("riddle_guess", "objects")
+
+
+def test_oldest_last_show_wins() -> None:
+    a, b, c = list(pool("thumbs_quiz", None).values())[:3]
+    items = {v.key: v for v in (a, b, c)}
+    assert choose(items, [a.key, b.key, c.key, a.key], {}, 0) == c
+
+
+def test_curated_seed_size() -> None:
+    assert (
+        sum(
+            i.source == "bank" for g in GAMES if g != "riddle_guess" for i in pool(g, None).values()
+        )
+        >= 300
+    )
 
 
 def test_window_is_union_and_visit_is_idempotent(journal: Journal) -> None:
@@ -72,10 +105,13 @@ def test_signature_queue_and_exhaustion() -> None:
     item = validated(seed, raw, [])
     assert item
     queue = {item.key: item}
-    assert choose(items, ["one", "two"], set(), queue, 2)[0].source == "ai"
-    assert not queue
-    assert choose(items, [], set(), queue, 0)[0].level == 1
-    assert choose({item.key: item}, [item.key], set(), queue, 1) == (item, False)
+    assert choose(items, ["one", "two"], queue, 2).source == "ai"
+    for unsafe in ("Scary monster! ", "🔪 ", "Do not ", "💀 "):
+        assert (
+            validated(seed, json.dumps(dict(prompt=unsafe + q.prompt, answer=q.answer)), []) is None
+        )
+    assert choose(items, [], queue, 0).level == 1
+    assert choose({item.key: item}, [item.key], queue, 1) == item
     bank = next(i.question for i in items.values() if i.source == "bank")
     assert bank_key(bank) == bank_key(bank.model_copy(update={"choices": bank.choices[::-1]}))
 
@@ -91,8 +127,8 @@ def test_three_days(game: str) -> None:
         for _session in range(4):
             for step in range(20):
                 items = pool(game, topics[step] if game == "riddle_guess" else None)
-                item, review = choose(items, history, set(), {}, step)
-                assert not review and item.key not in history
+                item = choose(items, history, {}, step)
+                assert item.key not in history
                 q = item.question
                 assert q.kind == "room_hunt" or sum(c.value == q.answer for c in q.choices) == 1
                 history.insert(0, item.key)
