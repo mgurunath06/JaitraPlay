@@ -7,6 +7,9 @@ export const engines = {
   // Wikipedia WDP-4 and India Rail Info, 4500 hp variant
   WDP4D: { mass: 126, power: 3360, te: 429, limit: 135, cars: 0 },
   WAP7HS: { mass: 123, power: 4740, te: 322.4, limit: 160, cars: 0 },
+  // Heritage Pacific estimates including the loaded tender. Freight uses WAG-9 ratings.
+  Steam: { mass: 170, power: 1500, te: 135, limit: 100, cars: 0 },
+  Freight: { mass: 123, power: 4564, te: 475, limit: 100, cars: 0 },
   WAG9: { mass: 123, power: 4564, te: 475, limit: 100, cars: 0 },
   // Modular units: estimated per-car mass and ratings per powered car.
   VB: { mass: 24.5, power: 840, te: 106.4, limit: 160, design: 180, cars: 2 },
@@ -135,6 +138,6 @@ export function configError(c: Config) {
   if (c.second && c.second !== 'WDP4D' && c.route.some(s => !s.electrified))
     return 'The second engine needs overhead wires.'
 
-  if (c.engine !== 'L0' && (c.engine !== 'WDP4D' || c.banker === 'paired') && c.route.some(s => !s.electrified))
+  if (c.engine !== 'L0' && ((c.engine !== 'WDP4D' && c.engine !== 'Steam') || c.banker === 'paired') && c.route.some(s => !s.electrified))
     return 'This train needs overhead wires. Try the WDP-4D diesel here!'
 }

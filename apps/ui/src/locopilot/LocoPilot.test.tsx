@@ -145,3 +145,18 @@ it('keeps the camera test off Drive even when the Setup beta is enabled',()=>{
     expect(document.querySelector('.lp-drive video')).toBeNull()
   } finally { context.mockRestore() }
 })
+
+it('names the steam and freight cards and restores a full coal rake', () => {
+  const train = yard()
+  tap(/Heritage Steam/)
+  expect(speakMimo).toHaveBeenCalledWith(expect.stringContaining('Heritage Steam'))
+  tap(/Coal Freight/)
+  expect(speakMimo).toHaveBeenCalledWith(expect.stringContaining('Coal Freight'))
+  for (const n of [10,20,40]) {
+    tap(new RegExp('^' + n + ' coal wagons'))
+    expect(train.children).toHaveLength(n + 2)
+    expect(train.lastElementChild).toHaveAttribute('aria-label','SLR')
+  }
+  cleanup()
+  expect(yard().children).toHaveLength(42)
+})

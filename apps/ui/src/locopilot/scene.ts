@@ -514,6 +514,14 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   })
   const count = train.cars.length
   const stock=fleet(scene,train,dust)
+  const exhaust=train.config.engine==='Steam'?new T.InstancedMesh(
+    new T.IcosahedronGeometry(1),new T.MeshBasicMaterial({transparent:true,opacity:.32,depthWrite:false}),32):null
+  const puff=new T.Object3D(), soot=new T.Color(0x575451), steam=new T.Color(0xffffff)
+  if(exhaust) {
+    exhaust.frustumCulled=false
+    scene.add(exhaust)
+    for(let i=0;i<32;i++) exhaust.setColorAt(i,i<24?soot:steam)
+  }
   const lamp=new T.SpotLight(0xfff5cf,2400,130,.32,.55)
   const head=new T.Group()
   head.add(lamp,lamp.target)
@@ -735,6 +743,7 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       }
     }
     stock.reset()
+    if(exhaust) exhaust.visible=false
     for(let i=0;i<count+2;i++) {
       if(i>=count&&(!paired||(detached&&time-detached>=7))) continue
       const front=i<count?positions[i]:tail-(i-count)*23.54-
@@ -748,6 +757,23 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
       const spacing=i+1<b.x.length?positions[i]-positions[i+1]:undefined
       stock.car(i,p,q,preview?2:detail(distance,quality),bogie,b.forces[i],spacing)
       if(!i) {
+        if(exhaust) {
+          exhaust.visible=true
+          exhaust.position.copy(p)
+          exhaust.quaternion.copy(q)
+          const load=b.notch/8
+          exhaust.count=load && b.speed<7?32:24
+          for(let j=0;j<exhaust.count;j++) {
+            const vent=j>=24
+            const age=(time*(vent?1.8:.65)+j/(vent?8:24))%1
+            if(vent) puff.position.set((j%2?1:-1)*(1.48+age*2),.85+age*.55,-8.4+age)
+            else puff.position.set(Math.sin(j*7)*age,4.48+age*(2+load*4),-9.8+age*(1+b.speed*.31))
+            puff.scale.setScalar((vent?.42:.36+load*.95)*(.42+age)*Math.min(1,(1-age)*5))
+            puff.updateMatrix()
+            exhaust.setMatrixAt(j,puff.matrix)
+          }
+          exhaust.instanceMatrix.needsUpdate=true
+        }
         head.position.set(0,0,-11.77).applyQuaternion(q).add(p)
         head.quaternion.copy(q)
       }

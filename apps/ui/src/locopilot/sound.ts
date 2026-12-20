@@ -17,6 +17,10 @@ const trainset:Voice={idle:{hz:60,tones:[[1,.3],[3,.25]],hiss:.3},drive:inverter
 export const voices:Record<Config['engine'],Voice>={
   WAP7:{idle:hum,drive:whine,idleRate:n=>1+n*.012,driveRate:(v,n)=>.5+v/62+n*.012,levels:[.09,.035,.2]},
   WAP7HS:{idle:hum,drive:{...whine,hz:300},idleRate:n=>1+n*.012,driveRate:(v,n)=>.5+v/74+n*.012,levels:[.09,.035,.2]},
+  Steam:{idle:{hz:48,tones:[[1,.2]],hiss:.55},drive:{hz:68,tones:[[1,.65],[2,.3]],hiss:.8},
+    idleRate:()=>1,driveRate:v=>.9+v/250,levels:[.07,.08,.44]},
+  Freight:{idle:{...hum,hz:75,hiss:.3},drive:{...whine,hz:125,beat:[5,.3]},
+    idleRate:n=>.9+n*.012,driveRate:v=>.6+v/65,levels:[.12,.07,.24]},
   WAG9:{idle:{...hum,hiss:.24},drive:{...whine,hz:180,tones:[[1,.9],[2,.8],[3,.4],[4,.2]]},
     idleRate:n=>.96+n*.01,driveRate:(v,n)=>.5+v/55+n*.015,levels:[.11,.04,.22]},
   // A sixteen-cylinder two-stroke: deep firing pulses with an uneven crank beat.
@@ -141,7 +145,8 @@ export function runningSound(engine:Config['engine'],length:number) {
 
   // Two-tone stand-in until the recorded horn has decoded, so a press is never silent.
   let horn=buffer(renderLoop({hz:105,tones:[[3,.6],[4,1],[6,.7],[8,.45],[12,.3]],hiss:.05},ctx.sampleRate))
-  if(maglev) horn=buffer(renderLoop({hz:110,tones:[[4,1],[6,.5],[8,.24]],beat:[2,.55]},ctx.sampleRate))
+  if(engine==='Steam') horn=buffer(renderLoop({hz:375,tones:[[1,1],[1.2,.8],[1.6,.6],[2,.35]],beat:[5,.12],hiss:.09},ctx.sampleRate))
+  else if(maglev) horn=buffer(renderLoop({hz:110,tones:[[4,1],[6,.5],[8,.24]],beat:[2,.55]},ctx.sampleRate))
   else void fetch('./locopilot/horn.wav').then(response=>{
     if(!response.ok) throw Error('horn.wav')
     return response.arrayBuffer()
@@ -202,8 +207,10 @@ export function runningSound(engine:Config['engine'],length:number) {
     idle.rate.setTargetAtTime(voice.idleRate(f.notch),t,.25)
     idle.gain.setTargetAtTime(moving*voice.levels[0]*(1+.35*load),t,.12)
     drive.rate.setTargetAtTime(voice.driveRate(f.speed,f.notch),t,.1)
-    drive.gain.setTargetAtTime(voice.levels[1]*Math.min(1,pace*4)+
-      voice.levels[2]*load*(.65+.35*Math.min(1,pace*2)),t,.1)
+    // Four exhaust strokes per revolution of a 1.85 m driving wheel.
+    const chuff=engine==='Steam'?Math.exp(-6*((Math.abs(x)*4/(Math.PI*1.85))%1))*Math.min(1,f.speed):1
+    drive.gain.setTargetAtTime(chuff*(voice.levels[1]*Math.min(1,pace*4)+
+      voice.levels[2]*load*(.65+.35*Math.min(1,pace*2))),t,engine==='Steam'?.009:.1)
     wind.gain.setTargetAtTime(.34*pace**1.8,t,.18)
     wind.pitch.setTargetAtTime(650+1100*pace,t,.2)
     rail.gain.setTargetAtTime(maglev?0:.2*pace,t,.1)

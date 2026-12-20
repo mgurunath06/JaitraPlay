@@ -88,6 +88,19 @@ export const Cab=memo(function Cab({maglev=false,speed,notch,brake,wipers,night=
 })
 
 export function VehiclePicture({ id }: { id: Coach | Config['engine'] }) {
+  if(id==='Steam' || id==='Freight') return <svg viewBox="0 0 104 36" aria-hidden="true" className="lp-picture">
+    {id==='Steam' ? <>
+      <path fill="#253440" d="M5 25V13H11V5H19V13H43V4H63V25ZM67 25V13L77 8L91 12H99V25Z"/>
+      <path fill="#efb738" d="M4 19H62V21H4ZM47 8H58V15H47Z"/>
+      <circle cx="24" cy="5" r="4" fill="#94a3b8"/>
+    </> : <>
+      <path fill="#16865b" d="M4 25V12L10 6H42V25Z"/>
+      <path fill="#fbd45a" d="M4 15H42V18H4Z"/>
+      <path fill="#243340" d="M46 16L58 7L72 11L85 5L100 16Z"/>
+      <path fill="#954833" d="M46 14H100V25H46Z"/>
+    </>}
+    {[13,26,39,74,92].map(x => <circle key={x} cx={x} cy="27" r="6" fill="#222" stroke="#aaa"/>)}
+  </svg>
   if(id==='L0') return <svg viewBox="0 0 104 36" aria-hidden="true" className="lp-picture">
     <path d="M3 24Q4 19 22 17T55 4H99V25H3Z" fill="white" stroke="#41505c"/>
     <path d="M38 14L54 7H95V14Z" fill="#163449"/>

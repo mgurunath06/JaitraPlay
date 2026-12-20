@@ -39,6 +39,10 @@ export class Driver {
     const error = target - v
     u.brake = error < -0.1 ? Math.min(1, -error * 0.75) : 0
     u.notch = error <= 0 ? 0 : cruise || route[segment].grade > 0 ? 8 : Math.min(8, Math.ceil(error * 6))
+    // On the ruling gradient, notch 8 spins the sanded freight wheels.
+    // Once helpers arrive hold all three just below the dry adhesion limit.
+    if (train.config.engine === 'Freight' && train.banker === 'paired' && u.notch === 8)
+      u.notch = 7
     return u
   }
 }

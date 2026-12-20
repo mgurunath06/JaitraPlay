@@ -47,10 +47,13 @@ export function compare(config: Config, actual?: Trip, progress?:(value:Comparis
     add(config.trial ? 'Service' : 'Trial', { trial: !config.trial })
     for (const middle of [2, 6, 10, 14])
       if (middle !== config.middle) add((middle + 2) + ' cars', { middle })
+  } else if (config.engine === 'Freight') {
+    for (const n of [10,20,40])
+      if (n !== cars.length) add(n + ' wagons', { coaches: [...Array(n).fill('coal'), 'slr'] })
   } else for (const engine of ['WAP7', 'WDP4D', 'VB8', 'VB16'] as const)
     if (engine !== config.engine) add(engine, { engine, middle: undefined, second: engines[engine].cars ? undefined : config.second, coaches: engines[engine].cars ? []
       : cars.length ? config.coaches : [...Array(Math.min(24, ratings(config).cars)).fill('chair'), 'slr'] })
-  if (!engines[config.engine].cars) {
+  if (config.engine !== 'Freight' && !engines[config.engine].cars) {
     for (const delta of [-4, -8, 4, 8, 12]) {
       const count = cars.length + delta
       if (count < 1 || count > 24) continue
@@ -61,7 +64,7 @@ export function compare(config: Config, actual?: Trip, progress?:(value:Comparis
   const hill = config.route.some(s => s.summit)
   if (hill && config.banker !== 'paired') add('with banker', { banker: 'paired' })
   if (hill && (base.neededBanker || config.banker === 'paired')) add('without banker', { banker: 'off' })
-  if (options.length < 3) add('-12', { coaches: [...cars.slice(0, -12), 'slr'] })
+  if (config.engine !== 'Freight' && options.length < 3) add('-12', { coaches: [...cars.slice(0, -12), 'slr'] })
 
   return rank()
 
@@ -77,6 +80,8 @@ export function compare(config: Config, actual?: Trip, progress?:(value:Comparis
       lesson = `With ${lighter.label.slice(1)} fewer coaches you climbed without help!`
     else if (fastest !== base)
       lesson = `Quickest trip (${fastest.label}) took ${Math.round(fastest.seconds)} seconds!`
+    if (config.engine === 'Steam')
+      lesson = 'Steam starts slowly because it pulls with only 135 kN and carries a heavy tender. ' + lesson
     return { results, lesson }
   }
 }

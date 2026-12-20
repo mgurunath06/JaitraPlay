@@ -25,6 +25,50 @@ export function prototypeFor(kind:string,level:number) {
   const motor=diesel||electric, nose=kind==='cab'||kind==='E5cab', vb=nose||kind==='VB'||kind==='VBS'||bullet, van=kind==='slr'
   const paint=kind==='WAG9'?0x187045:diesel?blue:electric||vb?ivory:red
   const stripe=bullet?0xe13a82:kind==='VBS'?0xed8c26:kind==='WAG9'?yellow:diesel?ivory:electric?red:vb?blue:silver
+  if(kind==='Steam') {
+    const brass=0xdaaa52, green=0x164b41
+    part(red,0,1.12,-4.2,3,.32,14.4)
+    part(green,0,2.61,-5.62,2.32,10.8,2.32,Math.PI/2,0,0,cylinder)
+    part(black,0,2.61,-10,2.36,2.44,2.36,Math.PI/2,0,0,cylinder)
+    part(brass,0,2.61,-11.26,1.76,.1,1.76,Math.PI/2,0,0,cylinder)
+    part(black,0,2.61,-11.34,1.64,.1,1.64,Math.PI/2,0,0,cylinder)
+    part(ivory,0,3.23,-11.46,.42,.24,.42,Math.PI/2,0,0,cylinder)
+    for(const z of [-8,-5,-2]) part(brass,0,2.61,z,2.36,.08,2.36,Math.PI/2,0,0,cylinder)
+    part(black,0,3.96,-9.8,.59,1,.59,0,0,0,cylinder)
+    part(brass,0,4.43,-9.8,.76,.14,.76,0,0,0,cylinder)
+    part(green,0,3.83,-5,.92,.67,.92,0,0,0,cylinder)
+    part(green,0,2.68,1,3,2.9,3.6)
+    part(glass,0,3.18,1,3.04,1.12,2.52)
+    part(black,0,4.18,1,3.28,.19,4)
+    part(green,0,2,7.36,3.05,2.38,8)
+    part(brass,0,2.5,7.36,3.08,.1,8)
+    for(let j=4;j<=10;j++) part(black,0,3.13,j,2.84,.45+.38*Math.sin((j-4)/2),1)
+    for(const side of [-1,1]) {
+      for(const z of [-10,-8.7,1,4.5,6,9,10.5,-6.6,-4.55,-2.5]) {
+        const d=z>-7&&z<0?1.85:1
+        part(black,side*1.08,d/2,z,d,.31,d,0,0,Math.PI/2,cylinder)
+        if(!far) {
+          part(red,side*1.26,d/2,z,d*.8,.06,d*.8,0,0,Math.PI/2,cylinder)
+          part(silver,side*1.31,d/2,z,.32,.09,.32,0,0,Math.PI/2,cylinder)
+        }
+      }
+      part(grey,side*1.35,1,-8.35,.62,1.65,.62,Math.PI/2,0,0,cylinder)
+      part(silver,side*1.42,.86,-5.2,.12,.17,6)
+    }
+    return pieces.map(group=>group.length?mergeGeometries(group):null)
+  }
+  if(kind==='brakeVan') {
+    part(black,0,1.1,0,3,.35,22.8)
+    part(0x984935,0,2.5,0,3,2.6,15)
+    part(glass,0,3,0,3.04,.78,15.04)
+    part(ivory,0,3.9,0,3.25,.22,17)
+    for(const z of [-11,11]) {
+      part(yellow,0,2.24,z,3,.1,.1)
+      for(const x of [-1.4,0,1.4]) part(yellow,x,1.73,z,.09,1,.09)
+    }
+    part(red,0,2.25,11.1,.43,.43,.2)
+    return pieces.map(group=>group.length?mergeGeometries(group):null)
+  }
   if(kind.startsWith('L0')) {
     const cab=kind==='L0cab'
     // Taper a rounded shell over the leading 15 m, keeping the belly level.
@@ -77,6 +121,16 @@ export function prototypeFor(kind:string,level:number) {
       part(silver,0,2.78,0,2.92,21,2.92,Math.PI/2,0,0,cylinder)
       for(const z of [-8,-3,3,8]) part(black,0,2.78,z,3,.18,3,Math.PI/2,0,0,cylinder)
       part(grey,0,4.32,0,1,.27,1)
+    } else if(kind==='BOXN') {
+      for(const side of [-1,1]) {
+        part(0x984935,1.48*side,2.21,0,.14,2,22)
+        part(0x984935,0,2.21,10.95*side,3,2,.15)
+        if(!far) for(let z=-10;z<=10;z+=2) part(grey,1.58*side,2.21,z,.1,2,.13)
+      }
+      part(black,0,2.13,0,2.87,1.76,21.8)
+      for(const z of [-8,-4,0,4,8])
+        part(black,0,2.96,z,2.8,1.58,5,0,0,0,new T.DodecahedronGeometry(.5))
+      return pieces.map(group=>group.length?mergeGeometries(group):null)
     } else if(kind==='coal'||kind==='flat'||kind==='covered') {
       const h=kind==='coal'?1.95:2.94
       for(const z of [-5.5,5.5]) {
@@ -320,6 +374,7 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     const rear=train.engine.cars && i===train.engine.cars-1
     const cab=!i||rear
     const kind=i>=train.cars.length-(train.banker==='paired'?2:0)?'WAG9':
+      engine==='Freight'?(!i?'WAG9':coaches[i-1]==='slr'?'brakeVan':'BOXN'):
       engine==='L0'?(cab?'L0cab':'L0'):
       engine==='E5'?(cab?'E5cab':'E5'):
       train.engine.cars?(cab?'cab':engine==='VBS'?'VBS':'VB'):
@@ -340,13 +395,14 @@ export function fleet(scene:T.Scene,train:Train,grime:T.Texture) {
     if(rear) temp.rotateY(Math.PI)
     temp.updateMatrix()
     place(kind,level,temp.matrix)
-    if(level===0&&kind!=='slr') lettering(kind,temp.matrix)
+    if(level===0&&!['slr','Steam','BOXN','brakeVan'].includes(kind)) lettering(kind,temp.matrix)
     if(engine==='L0') return
     temp.translateZ(11.55+T.MathUtils.clamp(force/800,-.18,.18))
     temp.updateMatrix()
     hitches.visible=true
     hitches.setMatrixAt(hitches.count++,temp.matrix)
     hitches.instanceMatrix.needsUpdate=true
+    if(kind==='Steam') return
     const motor=kind==='WAG9'||kind.startsWith('WAP7')||kind==='WDP4D'
     for(let offset=-8;offset<=8;offset+=16) {
       const point=track?.(offset)

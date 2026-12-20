@@ -30,6 +30,8 @@ const shed = {
   WAP7: ['⚡', 'WAP-7', 'Electric engine! It needs the wire on top!'],
   WDP4D: ['⛽', 'WDP-4D', 'This diesel can travel without overhead wires!'],
   WAP7HS: ['⚡', 'WAP-7HS', 'High-speed gearing lets me reach 160 km/h.'],
+  Steam: ['🚂', 'Heritage Steam', 'My coal fire makes steam. Hold the horn to blow my whistle!'],
+  Freight: ['🪨', 'Coal Freight', 'My heavy coal wagons need a long stop. Brake early!'],
   WAG9: ['🚂', 'WAG-9', 'Strong freight engine!'],
   VB: ['🚄', 'Vande Bharat', 'Motors along the train share the work, so we accelerate faster! 160 service · 180 design.'],
   VBS: ['🌙', 'VB Sleeper', 'Vande Bharat Sleeper can reach 200 on the speed track!'],
@@ -57,7 +59,9 @@ function restore(): Build {
       b.engine = 'VB'
     }
     if (b && keys(shed).includes(b.engine) && keys(places).includes(b.place)
-      && Array.isArray(b.cars) && b.cars.length <= 24
+      && Array.isArray(b.cars) && (b.engine === 'Freight'
+        ? [10,20,40].includes(b.cars.length) && b.cars.every((c: Kind) => c === 'coal')
+        : b.cars.length <= 24)
       && b.cars.every((c: Kind) => keys(stock).includes(c))
       && !configError({ ...b, route: routes[b.place as Build['place']], coaches: [] })) return b
   } catch { /* Storage is optional. */ }
@@ -134,6 +138,8 @@ export default function LocoPilot({ home }: { home: () => void }) {
     try { localStorage.setItem('locopilot.sky', JSON.stringify(next)) } catch { /* Play offline. */ }
   }
   function change(next: Build, message: string, undo = false) {
+    if (build.engine === 'Freight' && next.engine !== 'Freight' && next.cars === build.cars)
+      next = { ...next, cars: initial.cars }
     remember(undo ? history.slice(0, -1) : [...history.slice(-99), build])
     set(next)
     say(message)
@@ -175,7 +181,8 @@ export default function LocoPilot({ home }: { home: () => void }) {
               if (reason) return say(name + '. ' + reason)
               rotate(turn + 1)
               change({ ...build, engine: id, place: nextPlace,
-                second: modular(id) ? undefined : build.second, trial: id === engine && build.trial,
+                cars: id === 'Freight' && id !== engine ? Array(10).fill('coal') : cars,
+                second: id === 'Freight' || modular(id) ? undefined : build.second, trial: id === engine && build.trial,
                 middle: id === engine ? middle : id === 'L0' ? 5 : 0, banker: modular(id) ? undefined : build.banker }, name + '! ' + fact)
             }}><VehiclePicture id={id}/>{icon} {name}{reason && <small>Needs wires</small>}</button>
         })}
@@ -184,7 +191,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
     <div className="lp-options">
       {keys(places).map(id => {
         const [icon, name] = places[id]
-        const diesel = id === 'desert' && engine !== 'WDP4D'
+        const diesel = id === 'desert' && engine !== 'WDP4D' && engine !== 'Steam'
         const next = id in guideways ? 'L0' : id === 'hsr' ? 'E5' : diesel ? 'WDP4D' : engine === 'L0' || engine === 'E5' ? 'VB' : engine
         return <button key={id} className={'lp-card ' + id} aria-pressed={place === id}
           onClick={() => change({ ...build, place: id, engine: next,
@@ -218,7 +225,12 @@ export default function LocoPilot({ home }: { home: () => void }) {
         👮<em key={wave} className={wave ? 'lp-wave' : ''}>⚑</em>
       </button>
     </div>
-    {unit ? <div className="lp-options">
+    {engine === 'Freight' ? <div className="lp-options">
+      {[10,20,40].map(n => <button key={n} aria-pressed={cars.length === n}
+        onClick={() => change({ ...build, cars: Array(n).fill('coal') }, n + ' coal wagons and a brake van!')}>
+        <VehiclePicture id="coal"/>{n} coal wagons</button>)}
+      <span>🔒 Brake van last</span>
+    </div> : unit ? <div className="lp-options">
       {engine === 'L0' ? <>
         <span>🇮🇳 Bharat Maglev · 500 km/h · Magnets lift us above the guideway!</span>
         {[7, 12, 16].map(n => <button key={n} aria-pressed={count === n}
@@ -239,7 +251,7 @@ export default function LocoPilot({ home }: { home: () => void }) {
         ? change({ ...build, cars: cars.slice(0, -1) }, 'Removed ' + stock[cars[cars.length-1]][1])
         : say('Only the engine and guard van remain!')}>− Last car</button>
       <span>🚂 + 🚂 Double-header</span>
-      {keys(shed).filter((id): id is Loco => !modular(id)).map(id =>
+      {keys(shed).filter((id): id is Loco => !modular(id) && id !== 'Steam' && id !== 'Freight').map(id =>
         <button key={id} aria-label={'Second ' + id} aria-pressed={build.second === id} onClick={() => {
           const second = build.second === id ? undefined : id
           const error = configError({ ...train.config, second })

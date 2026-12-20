@@ -93,7 +93,7 @@ export class Train {
     this.pipe[delay] = this.brake
     let pull = 0
     const floating = this.config.engine === 'L0'
-    const maxBrake = floating ? .65 : this.engine.cars ? 1.1 : 0.8
+    const maxBrake = floating ? .65 : this.engine.cars ? 1.1 : this.config.engine === 'Freight' ? .55 : 0.8
     for (let i = 0; i < cars.length; i++) {
       const c = cars[i]
       const v = c.v
@@ -126,7 +126,7 @@ export class Train {
       c.brake += ((floating ? this.brake : this.pipe[delay]) - c.brake) * (dt / 0.45)
       if ((delay -= 7) < 0) delay += this.pipe.length
       const braking = maxBrake * c.brake
-      if (c.te && braking && (i > 0 || this.config.engine !== 'WDP4D'))
+      if (c.te && braking && (i > 0 || this.config.engine !== 'WDP4D' && this.config.engine !== 'Steam'))
         this.regen += 0.7 * Math.min(c.power, braking * c.mass * v) * dt / 3600
       // Forward-only controls: static reactions hold at zero instead of reversing.
       // Guidance losses saturate while aerodynamic resistance grows quadratically.
