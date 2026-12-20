@@ -143,6 +143,7 @@ export function runningSound(engine:Config['engine'],length:number) {
     return response.arrayBuffer()
   }).then(data=>ctx.decodeAudioData(data)).then(sample=>{
     horn=sample
+    nextHorn=prepareHorn()
     performance.mark('locopilot:horn-ready')
   }).catch(error=>{
     if(ctx.state!=='closed') console.warn('Loco Pilot horn recording unavailable',error)
@@ -156,6 +157,7 @@ export function runningSound(engine:Config['engine'],length:number) {
   // Buffer sources are single-use. Wire the next one while the horn is up.
   function prepareHorn() {
     const source=ctx.createBufferSource(),gain=ctx.createGain()
+    source.buffer=horn
     source.loop=true
     gain.gain.value=0
     source.connect(gain).connect(clip)
@@ -167,7 +169,6 @@ export function runningSound(engine:Config['engine'],length:number) {
   function hornOn(pressed=performance.now()) {
     if(blast) return
     const {source,gain}=nextHorn,t=ctx.currentTime
-    source.buffer=horn
     gain.gain.setValueAtTime(0,t)
     gain.gain.linearRampToValueAtTime(.85,t+.004)
     source.start()

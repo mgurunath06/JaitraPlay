@@ -157,7 +157,7 @@ function Journey({train,exit,arrive,takeFiles,surface,sky}:{
           nextChunk=ahead+200
           idle=window.requestIdleCallback(()=>{
             idle=0
-            world?.preloadChunk(ahead)
+            graphics?.preloadChunk(ahead)
           })
         }
       }

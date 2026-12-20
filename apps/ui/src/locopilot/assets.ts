@@ -146,7 +146,7 @@ export function sceneryFiles() {
 export function scenery(world:ReturnType<typeof buildScene>,files=sceneryFiles()) {
   const {scene,stock,plants}=world
   const {own,surface,closed}=files
-  const plantUpdates:(()=>void)[]=[]
+  const plantUpdates:((pending?:T.Group)=>void)[]=[]
   const plantTemplates=new T.Group()
   plantTemplates.visible=false
   scene.add(plantTemplates)
@@ -277,14 +277,18 @@ export function scenery(world:ReturnType<typeof buildScene>,files=sceneryFiles()
       return lod
     }
     plantTemplates.add(instances([new T.Matrix4()]))
-    plantUpdates.push(()=>{
-      const chunk=plants.find(({group})=>group.visible&&!planted.has(group))
+    plantUpdates.push(pending=>{
+      const chunk=plants.find(({group})=>(pending?group===pending:group.visible)&&!planted.has(group))
       if(!chunk) return
       const {group,trees,bushes,fallback}=chunk
       planted.add(group)
       const list=bush?bushes:trees
       if(!list.length) return
-      group.add(instances(list))
+      const lod=instances(list)
+      if(pending) lod.traverse(mesh=>{
+        if(mesh instanceof T.InstancedMesh) mesh.computeBoundingSphere()
+      })
+      group.add(lod)
       if(!bush) fallback.forEach(mesh=>mesh.visible=false)
     })
   }
@@ -317,7 +321,7 @@ export function scenery(world:ReturnType<typeof buildScene>,files=sceneryFiles()
   })
   return {ready,wind,environment:files.environment.catch(error=>{
     if(!closed()) console.warn('Loco Pilot environment unavailable',error)
-  }),update(){
-    for(const update of plantUpdates) update()
+  }),update(pending?:T.Group){
+    for(const update of plantUpdates) update(pending)
   },close:files.close,dispose:files.dispose}
 }

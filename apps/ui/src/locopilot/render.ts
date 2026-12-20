@@ -362,5 +362,10 @@ export function pipeline(renderer:T.WebGLRenderer,world:ReturnType<typeof buildS
     assets.close()
     if(!warming) release()
   }
-  return {draw,dispose,warm,useEnvironment}
+  // Prepare vegetation and culling bounds in the same idle slot as the terrain.
+  function preloadChunk(base:number) {
+    const group=world.preloadChunk(base)
+    if(group) assets.update(group)
+  }
+  return {draw,dispose,warm,useEnvironment,preloadChunk}
 }

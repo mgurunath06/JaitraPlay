@@ -477,7 +477,13 @@ export function buildScene(train: Train, replayTracks=0, streaming=false,plan:Pl
   let selected=-1, cutTime=0, post=0
   const candidates:number[]=[]
   function preloadChunk(base:number) {
-    if(streaming&&base<train.length+600&&!chunks.has(base)) buildChunk(base).visible=false
+    if(!streaming||base>=train.length+600||chunks.has(base)) return
+    const group=buildChunk(base)
+    group.visible=false
+    group.traverse(mesh=>{
+      if(mesh instanceof T.InstancedMesh) mesh.computeBoundingSphere()
+    })
+    return group
   }
   function showChunks(focus:number,quality:number,budget=0) {
     const range=850-quality*135

@@ -69,10 +69,11 @@ it('sounds the recorded horn while held, gives a tap a short blast and ducks eve
 
   context.currentTime=10
   const held=sources.at(-1)!
+  expect(held.buffer).toBe(recording)
+  expect(held.started).toBeUndefined()
   speaker.hornOn()
   expect(sources.at(-1)).toBe(held)
   expect(held.started).toBe(0)
-  expect(held.buffer).toBe(recording)
   expect(held.loop).toBe(true)
   expect(others.calls.at(-1)).toEqual(['target',.45,10])
   context.currentTime=14
